@@ -232,6 +232,15 @@ Enable slides by default and tune extraction parameters:
 }
 ```
 
+Daemon-backed browser slide requests inherit `ocr`, `sceneThreshold`, `max`, and
+`minDuration` from this file. Explicit request values take precedence, including
+`false` for OCR and `0` for the minimum gap. Config changes apply to the next
+request without restarting the daemon.
+
+The browser still decides whether to request slides. The daemon keeps artifacts
+under `~/.summarize/slides`; `enabled` and `dir` in this section apply only to CLI
+runs. Browser media mode uses its own extraction settings.
+
 ## Speaker identification
 
 Define reusable names and context for diarized YouTube transcripts:
