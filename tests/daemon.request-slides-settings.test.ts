@@ -40,49 +40,47 @@ afterEach(() => {
 });
 
 describe("parseSummarizeRequest slides settings", () => {
-  it("inherits configured extraction defaults without allowing a configured output path", async () => {
-    const home = createConfigHome({ max: 12, minDuration: 3, ocr: true, dir: "/tmp/elsewhere" });
+  it.each([
+    {
+      name: "inherits configured defaults while keeping the output path confined",
+      config: { max: 12, minDuration: 3, ocr: true, dir: "/tmp/elsewhere" },
+      fields: {},
+      toolsAvailable: true,
+      expected: { ocr: true, maxSlides: 12, minDurationSeconds: 3, autoTuneThreshold: true },
+    },
+    {
+      name: "preserves explicit request overrides including false and zero",
+      config: { max: 12, minDuration: 3, ocr: true, sceneThreshold: 0.2 },
+      fields: { slidesOcr: false, slidesMax: 2, slidesMinDuration: 0, slidesSceneThreshold: 0.5 },
+      toolsAvailable: true,
+      expected: {
+        ocr: false,
+        maxSlides: 2,
+        minDurationSeconds: 0,
+        sceneThreshold: 0.5,
+        autoTuneThreshold: false,
+      },
+    },
+    {
+      name: "disables configured OCR when tesseract is unavailable",
+      config: { ocr: true, max: 12 },
+      fields: {},
+      toolsAvailable: false,
+      expected: { ocr: false, maxSlides: 12 },
+    },
+  ])("$name", async ({ config, fields, toolsAvailable, expected }) => {
+    const home = createConfigHome(config);
     const parsed = await parseSummarizeRequest({
-      req: createJsonRequest({ url: "https://example.com/video.mp4", slides: true }),
+      req: createJsonRequest({ url: "https://example.com/video.mp4", slides: true, ...fields }),
       res: createResponse(),
       cors: {},
       env: { HOME: home },
-      resolveToolPath,
+      resolveToolPath: toolsAvailable ? resolveToolPath : () => null,
     });
-
     expect(parsed?.slidesSettings).toMatchObject({
       enabled: true,
-      ocr: true,
       outputDir: join(home, ".summarize", "slides"),
-      maxSlides: 12,
-      minDurationSeconds: 3,
-      autoTuneThreshold: true,
-    });
-  });
-
-  it("preserves explicit request overrides including false and zero", async () => {
-    const home = createConfigHome({ max: 12, minDuration: 3, ocr: true, sceneThreshold: 0.2 });
-    const parsed = await parseSummarizeRequest({
-      req: createJsonRequest({
-        url: "https://example.com/video.mp4",
-        slides: true,
-        slidesOcr: false,
-        slidesMax: 2,
-        slidesMinDuration: 0,
-        slidesSceneThreshold: 0.5,
-      }),
-      res: createResponse(),
-      cors: {},
-      env: { HOME: home },
-      resolveToolPath,
-    });
-
-    expect(parsed?.slidesSettings).toMatchObject({
-      ocr: false,
-      maxSlides: 2,
-      minDurationSeconds: 0,
-      sceneThreshold: 0.5,
-      autoTuneThreshold: false,
+      ...expected,
     });
   });
 
@@ -122,18 +120,6 @@ describe("parseSummarizeRequest slides settings", () => {
       expect(parsed?.slidesSettings).toBeNull();
     },
   );
-
-  it("disables configured OCR when tesseract is unavailable while preserving other defaults", async () => {
-    const home = createConfigHome({ ocr: true, max: 12 });
-    const parsed = await parseSummarizeRequest({
-      req: createJsonRequest({ url: "https://example.com/video.mp4", slides: true }),
-      res: createResponse(),
-      cors: {},
-      env: { HOME: home },
-      resolveToolPath: () => null,
-    });
-    expect(parsed?.slidesSettings).toMatchObject({ ocr: false, maxSlides: 12 });
-  });
 
   it("accepts the largest extension page-text payload plus JSON overhead", async () => {
     const body = {
