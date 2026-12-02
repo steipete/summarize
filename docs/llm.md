@@ -155,6 +155,21 @@ summarize https://example.com --model openai/meta-llama/Llama-3.3-70B-Instruct-T
 Custom hosts use chat completions by default. The model id after `openai/` is passed through
 verbatim.
 
+Local OpenAI-compatible servers work the same way. For example,
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) serves MLX models on Apple Silicon at
+`http://localhost:8000/v1`. By default it does not check the key, but `OPENAI_API_KEY` must still
+be set:
+
+```bash
+rapid-mlx serve qwen3.5-4b-4bit --port 8000   # in another terminal
+export OPENAI_BASE_URL=http://localhost:8000/v1
+export OPENAI_API_KEY=not-needed
+summarize https://example.com --model openai/default
+```
+
+`openai/default` uses the model the server has loaded. You can also pass a model id from
+`GET /v1/models`, such as `openai/mlx-community/Qwen3.5-4B-MLX-4bit`.
+
 ## Ollama
 
 Use `--model ollama/<model>` (e.g. `ollama/qwen3:14b`, `ollama/gemma3:12b`) to talk to a local
