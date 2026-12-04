@@ -140,6 +140,31 @@ describe("cli --extract with local files and stdin", () => {
     expect(mocks.streamSimple).not.toHaveBeenCalled();
   });
 
+  it("reports piped input as stdin in JSON output", async () => {
+    const stdout = captureStream();
+
+    await runCli(["--extract", "--json", "--metrics", "off", "-"], {
+      env: { HOME: root },
+      fetch: unexpectedFetch,
+      stdin: Readable.from(["Piped text content."]),
+      stdout: stdout.stream,
+      stderr: captureStream().stream,
+    });
+
+    const payload = JSON.parse(stdout.getText()) as {
+      input: Record<string, unknown>;
+      extracted: Record<string, unknown>;
+    };
+    expect(payload.input).toMatchObject({ kind: "stdin", format: "markdown" });
+    expect(payload.input).not.toHaveProperty("filePath");
+    expect(payload.extracted).toMatchObject({
+      kind: "asset",
+      source: "-",
+      mediaType: "text/plain",
+      content: "Piped text content.",
+    });
+  });
+
   it("converts piped binary documents using the sniffed file type", async () => {
     const execFile = createMarkitdownMock("Piped PDF content.\n");
     const stdout = captureStream();

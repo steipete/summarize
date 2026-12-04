@@ -39,7 +39,7 @@ export async function outputExtractedAsset({
     clearProgressForStdout: () => void;
     restoreProgressAfterStdout?: (() => void) | null;
   };
-  sourceKind: "file" | "asset-url";
+  sourceKind: "file" | "asset-url" | "stdin";
   sourceLabel: string;
   attachment: {
     mediaType: string;
@@ -62,9 +62,11 @@ export async function outputExtractedAsset({
   if (flags.json) {
     const payload = {
       input: {
-        ...(sourceKind === "file"
-          ? { kind: "file" as const, filePath: sourceLabel }
-          : { kind: "asset-url" as const, url: sourceLabel }),
+        ...(sourceKind === "asset-url"
+          ? { kind: "asset-url" as const, url: sourceLabel }
+          : sourceKind === "file"
+            ? { kind: "file" as const, filePath: sourceLabel }
+            : { kind: "stdin" as const }),
         timeoutMs: flags.timeoutMs,
         format: flags.format,
         preprocess: flags.preprocessMode,

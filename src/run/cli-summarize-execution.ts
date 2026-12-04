@@ -64,10 +64,12 @@ export function createCliSummarizeExecutor(options: {
       return;
     }
     if (result.kind === "asset-extraction") {
+      // Stdin is read through a temp file that is removed before output; report stdin itself.
+      const fromStdin = options.request.input.kind === "stdin";
       await outputExtractedAsset({
         ...options.extractionOutputContext,
-        sourceKind: result.input.sourceKind,
-        sourceLabel: result.input.source,
+        sourceKind: fromStdin ? "stdin" : result.input.sourceKind,
+        sourceLabel: fromStdin ? "-" : result.input.source,
         attachment: result.input,
         extracted: result.extracted,
         elapsedMs: result.elapsedMs,
