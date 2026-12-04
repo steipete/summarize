@@ -10,6 +10,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  windows-process-security:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install patched dependencies
+        run: |
+          corepack enable
+          corepack install
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify Windows process escaping and RSA rejection
+        run: pnpm exec vitest run --maxWorkers=2 tests/dependency.cross-spawn-security.test.ts tests/dependency.forge-security.test.ts
+
   macos-release-build:
     runs-on: xcode-27
     env:
