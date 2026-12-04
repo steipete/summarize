@@ -2,6 +2,9 @@
 
 ## 0.26.2 - Unreleased
 
+- Anthropic: replace the retired Sonnet 4.5 defaults with Sonnet 5.5 and adapt CLI, document, and direct browser requests to its thinking and sampling requirements (#582).
+- Maintenance: update stabilized provider, HTTP, media, localization, browser typings, and Oxc/test dependencies while retaining Node 24 and security overrides (#580, thanks @dependabot).
+- Docs: add a local Rapid-MLX example for the OpenAI-compatible provider (#581, thanks @raullenchai).
 - Update stabilized extraction, provider, media, browser-test, and Oxc dependencies while retaining the Node 24 floor and security patches. Thanks @dependabot!
 - Preserve localized elapsed-time metrics with the updated ICU parser by using explicit measure-unit skeletons in all 14 locales.
 

@@ -93,10 +93,10 @@
   },
   "dependencies": {
     "@mozilla/readability": "0.6.0",
-    "intl-messageformat": "12.1.5",
+    "intl-messageformat": "12.2.1",
     "linkedom": "^0.18.15",
     "sanitize-html": "^2.18.2",
-    "undici": "8.12.4"
+    "undici": "8.13.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
