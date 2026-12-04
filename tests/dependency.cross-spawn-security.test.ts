@@ -56,8 +56,8 @@ describe("cross-spawn security backport", () => {
               PATHEXT: ".CMD;.EXE",
             },
           });
-          expect(result.error).toBeUndefined();
-          expect(result.status).toBe(0);
+          expect(result.error).toBeFalsy();
+          expect(result.status, result.stderr).toBe(0);
           expect(JSON.parse(result.stdout)).toEqual(args);
         }
       } finally {
