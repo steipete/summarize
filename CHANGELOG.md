@@ -2,6 +2,7 @@
 
 ## 0.26.2 - Unreleased
 
+- Security: backport cross-spawn's Windows command/argument-injection fixes while preserving the seven-day dependency hold, and update stabilized node-forge to reject unsupported RSA private keys.
 - Anthropic: replace the retired Sonnet 4.5 defaults with Sonnet 5.5 and adapt CLI, document, and direct browser requests to its thinking and sampling requirements (#582).
 - Maintenance: update stabilized provider, HTTP, media, localization, browser typings, and Oxc/test dependencies while retaining Node 24 and security overrides (#580, thanks @dependabot).
 - Docs: add a local Rapid-MLX example for the OpenAI-compatible provider (#581, thanks @raullenchai).
