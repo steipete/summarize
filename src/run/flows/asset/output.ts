@@ -10,7 +10,7 @@ export async function outputExtractedAsset({
   io,
   flags,
   hooks,
-  url,
+  sourceKind,
   sourceLabel,
   attachment,
   extracted,
@@ -39,7 +39,7 @@ export async function outputExtractedAsset({
     clearProgressForStdout: () => void;
     restoreProgressAfterStdout?: (() => void) | null;
   };
-  url: string;
+  sourceKind: "file" | "asset-url";
   sourceLabel: string;
   attachment: {
     mediaType: string;
@@ -62,8 +62,9 @@ export async function outputExtractedAsset({
   if (flags.json) {
     const payload = {
       input: {
-        kind: "asset-url" as const,
-        url,
+        ...(sourceKind === "file"
+          ? { kind: "file" as const, filePath: sourceLabel }
+          : { kind: "asset-url" as const, url: sourceLabel }),
         timeoutMs: flags.timeoutMs,
         format: flags.format,
         preprocess: flags.preprocessMode,

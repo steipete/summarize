@@ -63,32 +63,34 @@ describe("cli stdin support", () => {
     ).rejects.toThrow("Stdin is empty");
   });
 
-  it("errors on --extract with stdin", async () => {
+  it("prints piped text with --extract", async () => {
     const testContent = "This is a test document for extraction.";
+    const stdout = collectStream();
 
-    await expect(
-      runCli(["--extract", "-"], {
-        env: { HOME: home },
-        fetch: vi.fn() as unknown as typeof fetch,
-        stdin: createStdinStream(testContent),
-        stdout: noopStream(),
-        stderr: noopStream(),
-      }),
-    ).rejects.toThrow("--extract is not supported for piped stdin input");
+    await runCli(["--extract", "-"], {
+      env: { HOME: home },
+      fetch: vi.fn() as unknown as typeof fetch,
+      stdin: createStdinStream(testContent),
+      stdout: stdout.stream,
+      stderr: noopStream(),
+    });
+
+    expect(stdout.getText()).toBe(`${testContent}\n`);
   });
 
   it("allows --markdown-mode llm for stdin", async () => {
     const testContent = "Test content for markdown mode.";
+    const stdout = collectStream();
 
-    await expect(
-      runCli(["--extract", "--format", "md", "--markdown-mode", "llm", "-"], {
-        env: { HOME: home },
-        fetch: vi.fn() as unknown as typeof fetch,
-        stdin: createStdinStream(testContent),
-        stdout: noopStream(),
-        stderr: noopStream(),
-      }),
-    ).rejects.toThrow("--extract is not supported for piped stdin input");
+    await runCli(["--extract", "--format", "md", "--markdown-mode", "llm", "-"], {
+      env: { HOME: home },
+      fetch: vi.fn() as unknown as typeof fetch,
+      stdin: createStdinStream(testContent),
+      stdout: stdout.stream,
+      stderr: noopStream(),
+    });
+
+    expect(stdout.getText()).toContain(testContent);
   });
 
   it("rejects --markdown-mode readability for stdin", async () => {

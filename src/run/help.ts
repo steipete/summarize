@@ -233,11 +233,7 @@ export function buildProgram(locale: CliLocale = "en") {
         ),
       ),
     )
-    .option(
-      "--extract",
-      t("print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported"),
-      false,
-    )
+    .option("--extract", t("help.option.extract"), false)
     .addOption(
       new Option("--extract-only", t("help.option.deprecated.alias.for.extract")).hideHelp(),
     )

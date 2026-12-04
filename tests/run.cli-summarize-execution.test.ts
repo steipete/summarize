@@ -216,7 +216,7 @@ describe("CLI summarize execution", () => {
 
     expect(mocks.outputExtractedAsset).toHaveBeenCalledWith({
       ...fixture.extractionOutputContext,
-      url: "https://example.com/file.pdf",
+      sourceKind: "asset-url",
       sourceLabel: "https://example.com/file.pdf",
       attachment: result.input,
       extracted,

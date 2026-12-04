@@ -51,7 +51,7 @@ export function createCliSummarizeExecutor(options: {
   progress: CliInputProgress;
   extractionOutputContext: Omit<
     Parameters<typeof outputExtractedAsset>[0],
-    "url" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
+    "sourceKind" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
   >;
 }): () => Promise<SummarizeResult> {
   const present = async (result: SummarizeResult) => {
@@ -66,7 +66,7 @@ export function createCliSummarizeExecutor(options: {
     if (result.kind === "asset-extraction") {
       await outputExtractedAsset({
         ...options.extractionOutputContext,
-        url: result.input.source,
+        sourceKind: result.input.sourceKind,
         sourceLabel: result.input.source,
         attachment: result.input,
         extracted: result.extracted,
