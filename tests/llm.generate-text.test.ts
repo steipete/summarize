@@ -22,6 +22,38 @@ vi.mock("@earendil-works/pi-ai/compat", () => ({
 }));
 
 describe("llm generate/stream", () => {
+  it.each([false, true])("adapts Sonnet 5.5 SDK payloads (stream=%s)", async (stream) => {
+    const args = {
+      modelId: "anthropic/claude-sonnet-5-5",
+      apiKeys: {
+        anthropicApiKey: "k",
+        openaiApiKey: null,
+        openrouterApiKey: null,
+        googleApiKey: null,
+        xaiApiKey: null,
+      },
+      prompt: { userText: "hi" },
+      timeoutMs: 2000,
+      fetchImpl: globalThis.fetch.bind(globalThis),
+    };
+    if (stream) {
+      const result = await streamTextWithModelId(args);
+      for await (const _ of result.textStream) {
+        /* consume */
+      }
+    } else {
+      await generateTextWithModelId(args);
+    }
+    const calls = stream ? mocks.streamSimple.mock.calls : mocks.completeSimple.mock.calls;
+    const options = calls.at(-1)?.[2] as { onPayload?: (body: unknown) => unknown };
+    expect(
+      options.onPayload?.({
+        model: "claude-sonnet-5-5",
+        temperature: 0.2,
+        thinking: { type: "disabled" },
+      }),
+    ).toEqual({ model: "claude-sonnet-5-5", thinking: { type: "between_tools" } });
+  });
   beforeEach(() => {
     vi.stubEnv("OPENAI_BASE_URL", "https://openai.example.com/v1");
     vi.stubGlobal(

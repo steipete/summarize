@@ -102,7 +102,7 @@ export function createMarkdownConverters(
       return resolveMarkdownModel("openrouter/openai/gpt-5-mini");
     }
     if (ctx.model.apiStatus.anthropicConfigured) {
-      return resolveMarkdownModel("anthropic/claude-sonnet-4-5");
+      return resolveMarkdownModel("anthropic/claude-sonnet-5-5");
     }
     if (ctx.model.apiStatus.xaiApiKey) {
       return resolveMarkdownModel("xai/grok-4-fast-non-reasoning");

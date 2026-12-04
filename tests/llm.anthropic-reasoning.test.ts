@@ -1,6 +1,9 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { prepareAnthropicReasoning } from "../src/llm/providers/anthropic.js";
+import {
+  normalizeAnthropicPayload,
+  prepareAnthropicReasoning,
+} from "../src/llm/providers/anthropic.js";
 
 function makeBase(
   modelId: string,
@@ -22,6 +25,16 @@ function makeBase(
 }
 
 describe("prepareAnthropicReasoning", () => {
+  it("enables adaptive reasoning for Sonnet 5.5 before it reaches the SDK registry", () => {
+    const result = prepareAnthropicReasoning({
+      baseModel: makeBase("claude-sonnet-5-5", false),
+      isSyntheticCustomGateway: false,
+      reasoningEffort: "high",
+    });
+    expect(result.reasoning).toBe("high");
+    expect(result.model.reasoning).toBe(true);
+    expect(result.model.compat?.forceAdaptiveThinking).toBe(true);
+  });
   it("returns the base model untouched when no effort is requested", () => {
     const baseModel = makeBase("claude-opus-4-5", true);
     const result = prepareAnthropicReasoning({
@@ -101,5 +114,45 @@ describe("prepareAnthropicReasoning", () => {
     expect(result.model.baseUrl).toBe(baseModel.baseUrl);
     // The original model object must not be mutated.
     expect(baseModel.compat).toBeUndefined();
+  });
+});
+
+describe("Sonnet 5.5 payload compatibility", () => {
+  it.each(["claude-sonnet-5-5", "claude-sonnet-5-5-20261117"])(
+    "omits rejected controls for %s",
+    (model) => {
+      expect(
+        normalizeAnthropicPayload({
+          model,
+          temperature: 0.2,
+          top_p: 0.8,
+          top_k: 10,
+          thinking: { type: "disabled" },
+        }),
+      ).toEqual({ model, thinking: { type: "between_tools" } });
+    },
+  );
+
+  it("preserves explicit adaptive reasoning and effort", () => {
+    expect(
+      normalizeAnthropicPayload({
+        model: "claude-sonnet-5-5",
+        thinking: { type: "adaptive" },
+        output_config: { effort: "high" },
+      }),
+    ).toEqual({
+      model: "claude-sonnet-5-5",
+      thinking: { type: "adaptive" },
+      output_config: { effort: "high" },
+    });
+  });
+
+  it("keeps explicit older model payloads unchanged", () => {
+    const payload = {
+      model: "claude-sonnet-4-6",
+      temperature: 0.2,
+      thinking: { type: "disabled" },
+    };
+    expect(normalizeAnthropicPayload(payload)).toBe(payload);
   });
 });

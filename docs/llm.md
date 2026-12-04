@@ -18,6 +18,8 @@ installed, auto mode can use local CLI models via `cli.enabled` or implicit auto
 - Default model: `auto`
 - Override with `SUMMARIZE_MODEL`, config file (`model`), or `--model`.
 
+Anthropic defaults use Claude Sonnet 5.5. Its requests omit unsupported sampling controls and use `between_tools` thinking when no reasoning effort is requested, preserving summaries without up-front thinking. Explicit model selections remain unchanged.
+
 ## Env
 
 - `.env` (optional): when running the CLI, `summarize` also reads `.env` in the current working directory and merges it into the environment (real env vars win).
@@ -72,7 +74,7 @@ installed, auto mode can use local CLI models via `cli.enabled` or implicit auto
     - `ollama/llama3.1:8b`
     - `xai/grok-4-fast-non-reasoning`
     - `google/gemini-2.0-flash`
-    - `anthropic/claude-sonnet-4-5`
+    - `anthropic/claude-sonnet-5-5`
     - `openrouter/meta-llama/llama-3.3-70b-instruct:free` (force OpenRouter)
 - `--cli [provider]`
   - Examples: `--cli claude`, `--cli Gemini`, `--cli codex`, `--cli agent`, `--cli openclaw`, `--cli opencode`, `--cli copilot`, `--cli agy`, `--cli pi`, `--cli devin`, `--cli grok` (equivalent to `--model cli/<provider>`); `--cli` alone uses auto selection with CLI enabled.
@@ -154,6 +156,21 @@ summarize https://example.com --model openai/meta-llama/Llama-3.3-70B-Instruct-T
 
 Custom hosts use chat completions by default. The model id after `openai/` is passed through
 verbatim.
+
+Local OpenAI-compatible servers work the same way. For example,
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) serves MLX models on Apple Silicon at
+`http://localhost:8000/v1`. By default it does not check the key, but `OPENAI_API_KEY` must still
+be set:
+
+```bash
+rapid-mlx serve qwen3.5-4b-4bit --port 8000   # in another terminal
+export OPENAI_BASE_URL=http://localhost:8000/v1
+export OPENAI_API_KEY=not-needed
+summarize https://example.com --model openai/default
+```
+
+`openai/default` uses the model the server has loaded. You can also pass a model id from
+`GET /v1/models`, such as `openai/mlx-community/Qwen3.5-4B-MLX-4bit`.
 
 ## Ollama
 

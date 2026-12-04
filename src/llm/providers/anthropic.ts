@@ -20,6 +20,31 @@ function effortToThinkingLevel(
   return effort;
 }
 
+function isSonnet55(modelId: string): boolean {
+  return /^claude-sonnet-5-5(?:-\d{8})?$/.test(modelId);
+}
+
+export function normalizeAnthropicPayload(payload: unknown): unknown {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const body = payload as Record<string, unknown>;
+  if (typeof body.model !== "string" || !isSonnet55(body.model)) {
+    return payload;
+  }
+  // Sonnet 5.5 rejects sampling controls and disabled thinking. Preserve the
+  // default of no up-front thinking without discarding explicit reasoning.
+  const { temperature: _temperature, top_p: _topP, top_k: _topK, ...rest } = body;
+  const thinking = body.thinking as { type?: string; display?: string } | undefined;
+  return {
+    ...rest,
+    thinking:
+      !thinking || thinking.type === "disabled"
+        ? { type: "between_tools" }
+        : thinking.type === "enabled"
+          ? { type: "adaptive", ...(thinking.display ? { display: thinking.display } : {}) }
+          : thinking,
+  };
+}
+
 /**
  * Decide the model and `reasoning` option to pass into the pi-ai Anthropic
  * adapter. Shared by non-streaming and streaming text dispatch.
@@ -55,7 +80,7 @@ export function prepareAnthropicReasoning({
   const reasoning = effortToThinkingLevel(reasoningEffort);
   if (!reasoning) return { model: baseModel };
   if (!baseModel.reasoning) {
-    if (isSyntheticCustomGateway) {
+    if (isSyntheticCustomGateway || isSonnet55(baseModel.id)) {
       return {
         model: {
           ...baseModel,
@@ -150,6 +175,7 @@ export async function completeAnthropicText({
     ...(typeof temperature === "number" ? { temperature } : {}),
     ...(typeof maxOutputTokens === "number" ? { maxTokens: maxOutputTokens } : {}),
     ...(reasoning ? { reasoning } : {}),
+    onPayload: normalizeAnthropicPayload,
     apiKey,
     signal,
   });
@@ -192,7 +218,7 @@ export async function completeAnthropicDocument({
   const url = new URL(`${baseUrl.replace(/\/$/, "")}/v1/messages`);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  const payload = {
+  const payload = normalizeAnthropicPayload({
     model: modelId,
     max_tokens: maxOutputTokens ?? 4096,
     ...(system ? { system } : {}),
@@ -212,7 +238,7 @@ export async function completeAnthropicDocument({
         ],
       },
     ],
-  };
+  });
 
   try {
     const response = await fetchImpl(url, {
