@@ -42,11 +42,11 @@ afterEach(() => {
 describe("parseSummarizeRequest slides settings", () => {
   it.each([
     {
-      name: "inherits configured defaults while keeping the output path confined",
+      name: "inherits numeric defaults and keeps OCR off when the browser omits slidesOcr",
       config: { max: 12, minDuration: 3, ocr: true, dir: "/tmp/elsewhere" },
       fields: {},
       toolsAvailable: true,
-      expected: { ocr: true, maxSlides: 12, minDurationSeconds: 3, autoTuneThreshold: true },
+      expected: { ocr: false, maxSlides: 12, minDurationSeconds: 3, autoTuneThreshold: true },
     },
     {
       name: "preserves explicit request overrides including false and zero",
@@ -62,9 +62,16 @@ describe("parseSummarizeRequest slides settings", () => {
       },
     },
     {
-      name: "disables configured OCR when tesseract is unavailable",
+      name: "honors the browser OCR opt-in when config disables CLI OCR",
+      config: { ocr: false, max: 12 },
+      fields: { slidesOcr: true },
+      toolsAvailable: true,
+      expected: { ocr: true, maxSlides: 12 },
+    },
+    {
+      name: "disables requested OCR when tesseract is unavailable",
       config: { ocr: true, max: 12 },
-      fields: {},
+      fields: { slidesOcr: true },
       toolsAvailable: false,
       expected: { ocr: false, maxSlides: 12 },
     },

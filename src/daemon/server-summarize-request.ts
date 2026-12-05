@@ -56,7 +56,6 @@ function resolveRequestSlidesSettings({
   const defaults = loadSummarizeConfig({ env }).config?.slides;
   const effectiveInput = {
     ...input,
-    slidesOcr: request.slidesOcr ?? defaults?.ocr,
     slidesSceneThreshold: request.slidesSceneThreshold ?? defaults?.sceneThreshold,
     slidesSceneThresholdExplicit:
       input.slidesSceneThresholdExplicit || typeof defaults?.sceneThreshold === "number",
