@@ -84,7 +84,7 @@ export type SummarizeAssetArgs = {
 };
 
 export type PresentAssetSummaryArgs = {
-  sourceKind: "file" | "asset-url";
+  sourceKind: "file" | "asset-url" | "stdin";
   sourceLabel: string;
   attachment: Pick<AssetAttachment, "kind" | "mediaType" | "filename">;
 };

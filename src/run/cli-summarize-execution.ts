@@ -8,7 +8,7 @@ import type {
 } from "../application/summarize-contracts.js";
 import type { CliInputProgress } from "./cli-input-progress.js";
 import { presentCliSummarizeResult } from "./cli-summarize-output.js";
-import { presentMediaFileResult } from "./flows/asset/media.js";
+import { presentMediaFileResult, type MediaFileExecutionResult } from "./flows/asset/media.js";
 import { outputExtractedAsset } from "./flows/asset/output.js";
 import { presentAssetSummary } from "./flows/asset/summary.js";
 import type { AssetSummaryContext, PresentAssetSummaryArgs } from "./flows/asset/types.js";
@@ -43,6 +43,14 @@ function toDelegatedAssetSummaryArgs(
   };
 }
 
+function toStdinMediaExtraction(details: MediaFileExecutionResult): MediaFileExecutionResult {
+  if (details.kind !== "extraction") return details;
+  return {
+    ...details,
+    extractionArgs: { ...details.extractionArgs, sourceKind: "stdin", sourceLabel: "-" },
+  };
+}
+
 export function createCliSummarizeExecutor(options: {
   request: SummarizeRequest;
   runtime: SummarizeRuntime;
@@ -54,6 +62,8 @@ export function createCliSummarizeExecutor(options: {
     "sourceKind" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
   >;
 }): () => Promise<SummarizeResult> {
+  // Stdin is read through a temp file removed before output; extraction reports stdin itself.
+  const fromStdin = options.request.input.kind === "stdin";
   const present = async (result: SummarizeResult) => {
     if (result.kind === "asset-summary") {
       await presentAssetSummary(
@@ -64,8 +74,6 @@ export function createCliSummarizeExecutor(options: {
       return;
     }
     if (result.kind === "asset-extraction") {
-      // Stdin is read through a temp file that is removed before output; report stdin itself.
-      const fromStdin = options.request.input.kind === "stdin";
       await outputExtractedAsset({
         ...options.extractionOutputContext,
         sourceKind: fromStdin ? "stdin" : result.input.sourceKind,
@@ -79,7 +87,10 @@ export function createCliSummarizeExecutor(options: {
       return;
     }
     if (result.kind === "asset-media") {
-      await presentMediaFileResult(options.presentationContext, result.details);
+      await presentMediaFileResult(
+        options.presentationContext,
+        fromStdin ? toStdinMediaExtraction(result.details) : result.details,
+      );
       return;
     }
     if (result.kind === "summary" && result.details.kind === "delegated-asset") {

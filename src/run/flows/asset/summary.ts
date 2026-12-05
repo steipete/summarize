@@ -78,6 +78,7 @@ export function buildAssetJsonInput(ctx: AssetSummaryContext, args: PresentAsset
     model: ctx.requestedModelLabel,
     language: formatOutputLanguageForJson(ctx.outputLanguage),
   };
+  if (args.sourceKind === "stdin") return { kind: "stdin" as const, ...shared };
   return args.sourceKind === "file"
     ? { kind: "file" as const, filePath: args.sourceLabel, ...shared }
     : { kind: "asset-url" as const, url: args.sourceLabel, ...shared };
