@@ -246,6 +246,8 @@ export async function executeMediaFile(
     // For URLs, use directly. For local files, convert to file:// URL.
     // yt-dlp can handle both http(s) URLs and file:// URLs.
     const fileUrl = isUrl ? absolutePath : pathToFileURL(absolutePath).href;
+    // Cap only printed extraction output; summaries still receive the full transcript.
+    const maxCharacters = ctx.extractMode ? (ctx.maxExtractCharacters ?? null) : null;
 
     // Fetch the link content (will trigger transcription for media)
     // Using file:// URL ensures the provider chain can handle local files properly
@@ -257,6 +259,7 @@ export async function executeMediaFile(
       transcriptTimestamps: ctx.transcriptTimestamps,
       transcriptDiarization: ctx.transcriptDiarization,
       fileMtime, // Include file modification time for cache invalidation
+      ...(typeof maxCharacters === "number" ? { maxCharacters } : {}),
     });
 
     if (ctx.speakerIdentification) {
@@ -267,7 +270,7 @@ export async function executeMediaFile(
         openaiApiKey: openaiKey,
         openaiBaseUrl: ctx.apiStatus.providerBaseUrls.openai,
         timeoutMs: ctx.timeoutMs,
-        maxContentCharacters: null,
+        maxContentCharacters: maxCharacters,
         fetchImpl: ctx.trackedFetch,
       });
       extracted = identified.extracted;
