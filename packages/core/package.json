@@ -1,6 +1,6 @@
 {
   "name": "@steipete/summarize-core",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "description": "Summarize core library (content extraction + prompts).",
   "repository": {
     "type": "git",

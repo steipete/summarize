@@ -1,13 +1,17 @@
 # Changelog
 
-## 0.26.2 - Unreleased
+## 0.27.1 - Unreleased
 
-- Security: backport cross-spawn's Windows command/argument-injection fixes while preserving the seven-day dependency hold, and update stabilized node-forge to reject unsupported RSA private keys.
+## 0.27.0 - 2026-12-05
+
+**Highlights:** Sonnet 5.5 defaults across CLI and browser requests, Windows command-injection and RSA security fixes, and reliable localized elapsed-time metrics.
+
 - Anthropic: replace the retired Sonnet 4.5 defaults with Sonnet 5.5 and adapt CLI, document, and direct browser requests to its thinking and sampling requirements (#582).
-- Maintenance: update stabilized provider, HTTP, media, localization, browser typings, and Oxc/test dependencies while retaining Node 24 and security overrides (#580, thanks @dependabot).
-- Docs: add a local Rapid-MLX example for the OpenAI-compatible provider (#581, thanks @raullenchai).
-- Update stabilized extraction, provider, media, browser-test, and Oxc dependencies while retaining the Node 24 floor and security patches. Thanks @dependabot!
+- Security: backport cross-spawn's Windows command/argument-injection fixes while preserving the seven-day dependency hold, and update stabilized node-forge to reject unsupported RSA private keys.
 - Preserve localized elapsed-time metrics with the updated ICU parser by using explicit measure-unit skeletons in all 14 locales.
+- Maintenance: update stabilized provider, HTTP, media, localization, browser typings, and Oxc/test dependencies while retaining Node 24 and security overrides (#580, thanks @dependabot).
+- Update stabilized extraction, provider, media, browser-test, and Oxc dependencies while retaining the Node 24 floor and security patches. Thanks @dependabot!
+- Docs: add a local Rapid-MLX example for the OpenAI-compatible provider (#581, thanks @raullenchai).
 
 ## 0.26.1 - 2026-11-15
 
