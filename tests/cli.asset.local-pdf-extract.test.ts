@@ -56,27 +56,6 @@ describe("cli --extract with local PDF files", () => {
     }
   });
 
-  it("rejects --extract on a non-PDF local file with a helpful error", async () => {
-    const root = mkdtempSync(join(tmpdir(), "summarize-extract-txt-"));
-    try {
-      const txtPath = join(root, "notes.txt");
-      writeFileSync(txtPath, "Hello world", "utf8");
-
-      await expect(
-        runCli(["--extract", "--plain", txtPath], {
-          env: { HOME: root },
-          fetch: vi.fn(async () => {
-            throw new Error("unexpected fetch");
-          }) as unknown as typeof fetch,
-          stdout: collectStream().stream,
-          stderr: collectStream().stream,
-        }),
-      ).rejects.toThrow(/--extract for local files is only supported for media files/i);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("errors with a helpful message when uvx is not available", async () => {
     const root = mkdtempSync(join(tmpdir(), "summarize-extract-pdf-no-uvx-"));
     try {

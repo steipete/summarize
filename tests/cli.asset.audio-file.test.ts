@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
@@ -143,6 +144,60 @@ describe("cli asset inputs (media files)", () => {
       expect(stderr.getText()).toBe("");
     },
   );
+
+  it("reports piped media extraction as stdin in the JSON envelope", async () => {
+    const root = mkdtempSync(join(tmpdir(), "summarize-media-extract-stdin-"));
+    const cacheDir = join(root, "onnx");
+    const modelDir = join(cacheDir, "parakeet");
+    mkdirSync(modelDir, { recursive: true });
+    writeFileSync(join(modelDir, "model.onnx"), "fixture");
+    writeFileSync(join(modelDir, "vocab.txt"), "fixture");
+    const wavBytes = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WAVEfmt ")]);
+
+    const stdout = collectStream();
+    const stderr = collectStream();
+
+    await runCli(
+      [
+        "--extract",
+        "--json",
+        "--metrics",
+        "off",
+        "--no-cache",
+        "--no-media-cache",
+        "--transcriber",
+        "parakeet",
+        "-",
+      ],
+      {
+        env: {
+          HOME: root,
+          SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1",
+          SUMMARIZE_ONNX_CACHE_DIR: cacheDir,
+          SUMMARIZE_ONNX_PARAKEET_CMD: JSON.stringify([
+            process.execPath,
+            "-e",
+            'process.stdout.write("Piped media transcript")',
+            "{input}",
+          ]),
+        },
+        fetch: vi.fn(async () => {
+          throw new Error("unexpected fetch");
+        }) as unknown as typeof fetch,
+        stdin: Readable.from([wavBytes]),
+        stdout: stdout.stream,
+        stderr: stderr.stream,
+      },
+    );
+
+    const payload = JSON.parse(stdout.getText()) as Record<string, any>;
+    expect(payload.input).toMatchObject({ kind: "stdin" });
+    expect(payload.input).not.toHaveProperty("filePath");
+    expect(payload.extracted.content).toContain("Piped media transcript");
+    expect(payload.extracted.transcriptionProvider).toBe("onnx-parakeet");
+    expect(payload).toMatchObject({ prompt: null, llm: null, metrics: null, summary: null });
+    expect(stderr.getText()).toBe("");
+  });
 
   it("detects missing transcription provider and provides setup guidance", async () => {
     mocks.streamSimple.mockClear();

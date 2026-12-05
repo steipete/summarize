@@ -55,7 +55,7 @@
   "markdown.conversion.off.auto.llm.force.llm.readability.for.websites.converts.html.markdown.for.youtube.transcripts.llm.mode.formats.raw.transcripts.into.clean.markdown.with.headings.and.paragraphs": "Markdown 変換: off、auto、llm（モデルの使用を強制）、readability。ウェブページは HTML から Markdown に変換します。YouTube や文字起こしでは、llm が見出しと段落を持つ読みやすい Markdown に整えます。",
   "llm.model.id.auto.name.cli.provider.model.xai.openai.nvidia.minimax.google.anthropic.zai.or.openrouter.author.slug.default.auto": "モデル ID: auto、<name>、cli/<provider>/<model>、xai/...、openai/...、nvidia/...、minimax/...、google/...、anthropic/...、zai/...、openrouter/<author>/<slug>（既定: auto）",
   "openai.service.tier.default.fast.priority.flex": "OpenAI のサービスティア: default、fast、priority、flex。",
-  "print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported": "抽出した内容を表示して終了: URL、メディア、ローカル PDF に対応。標準入力には対応していません。",
+  "help.option.extract": "抽出した内容を表示して終了: URL、メディア、ローカルファイル、標準入力に対応。",
   "stream.llm.output.auto.tty.only.on.off.note.streaming.is.disabled.in.json.mode": "モデルの出力を逐次表示: auto（TTY のみ）、on、off。--json モードでは逐次表示を無効にします。",
   "override.terminal.width.for.markdown.rendering.default.auto.detect.max.120": "Markdown の表示に使う端末幅を指定（既定: 自動検出、最大 120）",
   "extracted.plain.text": "抽出したプレーンテキスト",

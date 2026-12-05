@@ -15,8 +15,9 @@ Deprecated alias: `--extract-only`.
 ## Notes
 
 - No summarization LLM call happens in this mode.
-- Supported inputs are URLs, YouTube/direct media, Loom share/embed recordings, local audio/video, and local PDF files (`-` stdin is not supported with `--extract`).
-- Extraction can still use configured remote transcription, OCR, or Markdown providers for media/PDF inputs. For sensitive files, use local transcription/provider settings for media and `--preprocess off` when you need to block PDF/Markdown preprocessing.
+- Supported inputs are URLs, YouTube/direct media, Loom share/embed recordings, local files, and `-` stdin.
+- Local files and stdin use the same extraction as asset URLs: text-based files (plain text, Markdown, JSON, YAML, …) print unchanged, audio/video is transcribed, and PDF and Office documents (DOCX, PPTX, XLSX, …) are converted to Markdown with `uvx markitdown`. Images have no extractable text and fail with an error. Stdin is sniffed for its file type, so `cat report.pdf | summarize - --extract` converts the PDF.
+- Extraction can still use configured remote transcription, OCR, or Markdown providers for media/document inputs. For sensitive files, use local transcription/provider settings for media and `--preprocess off` when you need to block PDF/document Markdown preprocessing.
 - No extraction cap is applied. Use `--max-extract-characters <count>` to cap output if needed.
 - `--format md` may still convert HTML to Markdown (depending on `--markdown-mode` and available tools).
 - `--length` is intended for summarization guidance; extraction prints full content.

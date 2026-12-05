@@ -8,7 +8,7 @@ import type {
 } from "../application/summarize-contracts.js";
 import type { CliInputProgress } from "./cli-input-progress.js";
 import { presentCliSummarizeResult } from "./cli-summarize-output.js";
-import { presentMediaFileResult } from "./flows/asset/media.js";
+import { presentMediaFileResult, type MediaFileExecutionResult } from "./flows/asset/media.js";
 import { outputExtractedAsset } from "./flows/asset/output.js";
 import { presentAssetSummary } from "./flows/asset/summary.js";
 import type { AssetSummaryContext, PresentAssetSummaryArgs } from "./flows/asset/types.js";
@@ -43,6 +43,14 @@ function toDelegatedAssetSummaryArgs(
   };
 }
 
+function toStdinMediaExtraction(details: MediaFileExecutionResult): MediaFileExecutionResult {
+  if (details.kind !== "extraction") return details;
+  return {
+    ...details,
+    extractionArgs: { ...details.extractionArgs, sourceKind: "stdin", sourceLabel: "-" },
+  };
+}
+
 export function createCliSummarizeExecutor(options: {
   request: SummarizeRequest;
   runtime: SummarizeRuntime;
@@ -51,9 +59,11 @@ export function createCliSummarizeExecutor(options: {
   progress: CliInputProgress;
   extractionOutputContext: Omit<
     Parameters<typeof outputExtractedAsset>[0],
-    "url" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
+    "sourceKind" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
   >;
 }): () => Promise<SummarizeResult> {
+  // Stdin is read through a temp file removed before output; extraction reports stdin itself.
+  const fromStdin = options.request.input.kind === "stdin";
   const present = async (result: SummarizeResult) => {
     if (result.kind === "asset-summary") {
       await presentAssetSummary(
@@ -66,8 +76,8 @@ export function createCliSummarizeExecutor(options: {
     if (result.kind === "asset-extraction") {
       await outputExtractedAsset({
         ...options.extractionOutputContext,
-        url: result.input.source,
-        sourceLabel: result.input.source,
+        sourceKind: fromStdin ? "stdin" : result.input.sourceKind,
+        sourceLabel: fromStdin ? "-" : result.input.source,
         attachment: result.input,
         extracted: result.extracted,
         elapsedMs: result.elapsedMs,
@@ -77,7 +87,10 @@ export function createCliSummarizeExecutor(options: {
       return;
     }
     if (result.kind === "asset-media") {
-      await presentMediaFileResult(options.presentationContext, result.details);
+      await presentMediaFileResult(
+        options.presentationContext,
+        fromStdin ? toStdinMediaExtraction(result.details) : result.details,
+      );
       return;
     }
     if (result.kind === "summary" && result.details.kind === "delegated-asset") {
