@@ -55,7 +55,7 @@
   "markdown.conversion.off.auto.llm.force.llm.readability.for.websites.converts.html.markdown.for.youtube.transcripts.llm.mode.formats.raw.transcripts.into.clean.markdown.with.headings.and.paragraphs": "Konwersja do Markdown: off, auto, llm (wymuś LLM), readability. Witryny: konwertuje HTML→Markdown. YouTube/transkrypcje: tryb llm formatuje surowe transkrypcje jako Markdown z nagłówkami i akapitami.",
   "llm.model.id.auto.name.cli.provider.model.xai.openai.nvidia.minimax.google.anthropic.zai.or.openrouter.author.slug.default.auto": "Identyfikator modelu LLM: auto, <name>, cli/<provider>/<model>, xai/..., openai/..., nvidia/..., minimax/..., google/..., anthropic/..., zai/... lub openrouter/<author>/<slug> (domyślnie: auto)",
   "openai.service.tier.default.fast.priority.flex": "Poziom usługi OpenAI: default, fast, priority, flex.",
-  "print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported": "Wypisz wyodrębnioną treść i zakończ: adresy URL, multimedia i lokalne PDF-y; standardowe wejście nie jest obsługiwane.",
+  "help.option.extract": "Wypisz wyodrębnioną treść i zakończ: adresy URL, multimedia, pliki lokalne lub standardowe wejście.",
   "stream.llm.output.auto.tty.only.on.off.note.streaming.is.disabled.in.json.mode": "Strumieniowanie wyniku LLM: auto (tylko TTY), on, off. Strumieniowanie jest wyłączone w trybie --json.",
   "override.terminal.width.for.markdown.rendering.default.auto.detect.max.120": "Ustaw szerokość terminala do renderowania Markdown (domyślnie: automatycznie, maks. 120)",
   "extracted.plain.text": "wyodrębniony zwykły tekst",

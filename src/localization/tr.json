@@ -55,7 +55,7 @@
   "markdown.conversion.off.auto.llm.force.llm.readability.for.websites.converts.html.markdown.for.youtube.transcripts.llm.mode.formats.raw.transcripts.into.clean.markdown.with.headings.and.paragraphs": "Markdown dönüştürme: off, auto, llm (LLM'i zorla), readability. Web sitelerinde HTML→Markdown dönüştürür. YouTube/dökümlerde llm modu ham dökümleri başlık ve paragraflarla düzenli Markdown'a dönüştürür.",
   "llm.model.id.auto.name.cli.provider.model.xai.openai.nvidia.minimax.google.anthropic.zai.or.openrouter.author.slug.default.auto": "LLM model kimliği: auto, <name>, cli/<provider>/<model>, xai/..., openai/..., nvidia/..., minimax/..., google/..., anthropic/..., zai/... veya openrouter/<author>/<slug> (varsayılan: auto)",
   "openai.service.tier.default.fast.priority.flex": "OpenAI hizmet katmanı: default, fast, priority, flex.",
-  "print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported": "Çıkarılan içeriği yazdır ve çık: URL'ler, medya ve yerel PDF'ler; stdin desteklenmez.",
+  "help.option.extract": "Çıkarılan içeriği yazdır ve çık: URL'ler, medya, yerel dosyalar veya stdin.",
   "stream.llm.output.auto.tty.only.on.off.note.streaming.is.disabled.in.json.mode": "LLM çıktısını akış olarak ver: auto (yalnızca TTY), on, off. Not: --json modunda akış devre dışıdır.",
   "override.terminal.width.for.markdown.rendering.default.auto.detect.max.120": "Markdown işleme için terminal genişliğini geçersiz kıl (varsayılan: otomatik algıla, en fazla 120)",
   "extracted.plain.text": "çıkarılan düz metin",

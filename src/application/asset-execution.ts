@@ -85,10 +85,6 @@ async function executeResolvedAsset(
   options: AcquiredAssetExecutorOptions & { context: AssetSummaryContext },
 ): Promise<AssetSummaryExecutionResult | AssetExtractionExecutionResult> {
   if (options.request.extractOnly) {
-    const maxCharacters =
-      options.request.input.kind === "url" || options.request.input.kind === "input-url"
-        ? options.request.input.maxCharacters
-        : null;
     const extractedAsset = await extractAssetContent({
       ctx: {
         env: options.context.env,
@@ -98,7 +94,7 @@ async function executeResolvedAsset(
         preprocessMode: options.context.preprocessMode,
       },
       attachment: input.attachment,
-      ...(typeof maxCharacters === "number" ? { maxCharacters } : {}),
+      maxCharacters: options.context.maxExtractCharacters,
     });
     const report = options.context.shouldComputeReport ? await options.context.buildReport() : null;
     const result: AssetExtractionExecutionResult = {

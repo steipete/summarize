@@ -53,10 +53,12 @@ Use `--extract` to stop after extraction or transcription:
 ```bash
 summarize "https://example.com/article" --extract --format md
 summarize "./report.pdf" --extract --format md
+summarize "./notes.docx" --extract --format md
 summarize "https://youtu.be/VIDEO_ID" --extract --format md
+cat report.pdf | summarize - --extract
 ```
 
-`--extract` does not support stdin. Extraction can still call configured transcription, OCR, Firecrawl, or Markdown services; it only skips the final summary call. `--markdown-mode llm` also invokes an LLM to reshape extracted text.
+Extraction can still call configured transcription, OCR, Firecrawl, or Markdown services; it only skips the final summary call. `--markdown-mode llm` also invokes an LLM to reshape extracted text.
 
 ## YouTube, audio, and video
 

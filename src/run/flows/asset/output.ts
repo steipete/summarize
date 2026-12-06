@@ -10,7 +10,7 @@ export async function outputExtractedAsset({
   io,
   flags,
   hooks,
-  url,
+  sourceKind,
   sourceLabel,
   attachment,
   extracted,
@@ -39,7 +39,7 @@ export async function outputExtractedAsset({
     clearProgressForStdout: () => void;
     restoreProgressAfterStdout?: (() => void) | null;
   };
-  url: string;
+  sourceKind: "file" | "asset-url" | "stdin";
   sourceLabel: string;
   attachment: {
     mediaType: string;
@@ -62,8 +62,13 @@ export async function outputExtractedAsset({
   if (flags.json) {
     const payload = {
       input: {
-        kind: "asset-url" as const,
-        url,
+        // Preserve the published local-PDF JSON envelope for existing consumers.
+        ...(sourceKind === "asset-url" ||
+        (sourceKind === "file" && attachment.mediaType === "application/pdf")
+          ? { kind: "asset-url" as const, url: sourceLabel }
+          : sourceKind === "file"
+            ? { kind: "file" as const, filePath: sourceLabel }
+            : { kind: "stdin" as const }),
         timeoutMs: flags.timeoutMs,
         format: flags.format,
         preprocess: flags.preprocessMode,

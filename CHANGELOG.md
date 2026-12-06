@@ -2,6 +2,8 @@
 
 ## 0.27.1 - Unreleased
 
+- CLI extraction: support local text, Office documents, and stdin; preserve piped-input identity and honor character limits for local files and direct media while retaining full transcripts for summaries and caches (#586, #588, thanks @officialasishkumar).
+
 ## 0.27.0 - 2026-12-05
 
 **Highlights:** Sonnet 5.5 defaults across CLI and browser requests, Windows command-injection and RSA security fixes, and reliable localized elapsed-time metrics.

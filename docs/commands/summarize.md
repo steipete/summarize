@@ -11,7 +11,7 @@ summary: "Main command. URL, file, or stdin → clean text → summary."
 summarize [input] [flags]
 ```
 
-Takes a URL, local file path, or `-` for stdin and produces a summary. With `--extract`, prints cleaned content instead of summarizing; stdin is not supported in extract mode.
+Takes a URL, local file path, or `-` for stdin and produces a summary. With `--extract`, prints cleaned content instead of summarizing.
 
 ## Synopsis
 
@@ -37,8 +37,8 @@ If `[input]` is omitted, summarize prints concise help and exits.
 ### Extraction
 
 `--extract`
-: Print extracted content and exit. No LLM call. Supports URLs, YouTube/direct media, local audio/video, and local PDFs; `-` stdin is not supported. The `--extract-only` alias is hidden but still works.
-: Extraction can still use configured remote transcription, OCR, or Markdown providers for media/PDF inputs.
+: Print extracted content and exit. No LLM call. Supports URLs, YouTube/direct media, local files, and `-` stdin. Local text-based files print unchanged; PDF and Office documents convert to Markdown with `uvx markitdown`. The `--extract-only` alias is hidden but still works.
+: Extraction can still use configured remote transcription, OCR, or Markdown providers for media/document inputs.
 
 `--format <format>`
 : `md`/`markdown` or `text`/`txt`/`plain`. Controls website extraction format and whether files are preprocessed to Markdown for model compatibility. Default: `text`. Default in `--extract` mode for URLs: `md`.

@@ -55,7 +55,7 @@
   "markdown.conversion.off.auto.llm.force.llm.readability.for.websites.converts.html.markdown.for.youtube.transcripts.llm.mode.formats.raw.transcripts.into.clean.markdown.with.headings.and.paragraphs": "Conversión a Markdown: off, auto, llm (forzar LLM), readability. Web: convierte HTML→Markdown. YouTube/transcripciones: el modo llm da formato Markdown a las transcripciones con títulos y párrafos.",
   "llm.model.id.auto.name.cli.provider.model.xai.openai.nvidia.minimax.google.anthropic.zai.or.openrouter.author.slug.default.auto": "ID del modelo LLM: auto, <name>, cli/<provider>/<model>, xai/..., openai/..., nvidia/..., minimax/..., google/..., anthropic/..., zai/... u openrouter/<author>/<slug> (predeterminado: auto)",
   "openai.service.tier.default.fast.priority.flex": "Nivel de servicio de OpenAI: default, fast, priority, flex.",
-  "print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported": "Mostrar el contenido extraído y salir: URL, multimedia y PDF locales; no se admite la entrada estándar.",
+  "help.option.extract": "Mostrar el contenido extraído y salir: URL, multimedia, archivos locales o entrada estándar.",
   "stream.llm.output.auto.tty.only.on.off.note.streaming.is.disabled.in.json.mode": "Salida del LLM en streaming: auto (solo TTY), on, off. Desactivada en modo --json.",
   "override.terminal.width.for.markdown.rendering.default.auto.detect.max.120": "Establecer el ancho del terminal para mostrar Markdown (predeterminado: automático, máx. 120)",
   "extracted.plain.text": "texto sin formato extraído",
