@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 declare const __dirname: string | undefined;
 
-export const FALLBACK_VERSION = "0.27.0";
+export const FALLBACK_VERSION = "0.28.0";
 
 export function resolvePackageVersion(importMetaUrl?: string): string {
   const injected =
