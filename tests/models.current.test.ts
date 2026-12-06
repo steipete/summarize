@@ -4,6 +4,7 @@ import {
 } from "@steipete/summarize-core/runtime";
 import { describe, expect, it, vi } from "vitest";
 import {
+  completeDirectText,
   resolveDirectModel,
   streamDirectModel,
 } from "../apps/chrome-extension/src/lib/direct-provider.js";
@@ -264,6 +265,57 @@ describe("current public models", () => {
       ...output,
       { type: "function_call_output", call_id: "call-1", output: "result" },
     ]);
+  });
+
+  it("preserves partial browser summaries at the output limit without executing partial tools", async () => {
+    const result = await completeDirectText({
+      model: "openai/gpt-6-luna",
+      providerSettings: { provider: "openai", apiKeys: { openai: "test" }, baseUrls: {} },
+      system: "Summarize",
+      prompt: "Synthetic text",
+      signal: new AbortController().signal,
+      fetchImpl: async () =>
+        new Response(
+          [
+            { type: "response.output_text.delta", delta: "Partial summary" },
+            {
+              type: "response.output_item.added",
+              item: {
+                type: "function_call",
+                id: "item",
+                call_id: "call",
+                name: "lookup",
+                arguments: "{",
+              },
+            },
+            {
+              type: "response.incomplete",
+              response: { incomplete_details: { reason: "max_output_tokens" } },
+            },
+          ]
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+            .join(""),
+        ),
+    });
+    expect(result.text).toBe("Partial summary");
+    expect(result.assistant.stopReason).toBe("length");
+    expect(result.assistant.content).toEqual([{ type: "text", text: "Partial summary" }]);
+  });
+
+  it("rejects browser Responses failures other than the output limit", async () => {
+    await expect(
+      completeDirectText({
+        model: "openai/gpt-6-luna",
+        providerSettings: { provider: "openai", apiKeys: { openai: "test" }, baseUrls: {} },
+        system: "Summarize",
+        prompt: "Synthetic text",
+        signal: new AbortController().signal,
+        fetchImpl: async () =>
+          new Response(
+            `data: ${JSON.stringify({ type: "response.incomplete", response: { incomplete_details: { reason: "content_filter" } } })}\n\n`,
+          ),
+      }),
+    ).rejects.toThrow("response.incomplete");
   });
 
   it("streams browser Responses tool calls and preserves their next-turn output", async () => {

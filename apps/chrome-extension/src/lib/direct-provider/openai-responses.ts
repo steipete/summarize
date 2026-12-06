@@ -75,6 +75,7 @@ export async function* streamOpenAiResponses(
   if (!response.ok) throw await providerHttpError(response, options.config);
   let text = "";
   let completed = false;
+  let lengthLimited = false;
   const outputItems = new Map<number, Record<string, unknown>>();
   const calls = new Map<string, { id: string; name: string; arguments: string }>();
   for await (const event of parseSse(response)) {
@@ -110,9 +111,16 @@ export async function* streamOpenAiResponses(
       const call = calls.get(payload.item_id);
       if (call) call.arguments += payload.delta;
     }
-    if (payload.type === "response.completed") {
+    const result = payload.response as
+      | { output?: Array<Record<string, unknown>>; incomplete_details?: { reason?: string } }
+      | undefined;
+    if (
+      payload.type === "response.completed" ||
+      (payload.type === "response.incomplete" &&
+        result?.incomplete_details?.reason === "max_output_tokens")
+    ) {
       completed = true;
-      const result = payload.response as { output?: Array<Record<string, unknown>> } | undefined;
+      lengthLimited = payload.type === "response.incomplete";
       if (Array.isArray(result?.output)) {
         outputItems.clear();
         result.output.forEach((item, index) => outputItems.set(index, item));
@@ -121,13 +129,13 @@ export async function* streamOpenAiResponses(
     if (
       payload.type === "error" ||
       payload.type === "response.failed" ||
-      payload.type === "response.incomplete"
+      (payload.type === "response.incomplete" && !lengthLimited)
     ) {
       throw new Error(`OpenAI stream did not complete (${payload.type}).`);
     }
   }
   if (!completed) throw new Error("OpenAI stream ended before response.completed.");
-  const toolCalls = [...calls.values()].map((call) => ({
+  const toolCalls = (lengthLimited ? [] : [...calls.values()]).map((call) => ({
     type: "toolCall" as const,
     id: call.id,
     name: call.name,
@@ -137,10 +145,12 @@ export async function* streamOpenAiResponses(
     type: "assistant",
     assistant: {
       ...assistantMessage(options.config, text, toolCalls),
+      ...(lengthLimited ? { stopReason: "length" as const } : {}),
       api: "openai-responses",
       openaiResponsesOutput: [...outputItems.entries()]
         .sort(([a], [b]) => a - b)
-        .map(([, item]) => item),
+        .map(([, item]) => item)
+        .filter((item) => !lengthLimited || item.type !== "function_call"),
     },
   };
 }
