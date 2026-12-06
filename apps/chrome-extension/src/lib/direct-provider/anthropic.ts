@@ -1,3 +1,4 @@
+import { normalizeAnthropicPayload } from "@steipete/summarize-core/runtime";
 import type {
   AgentAssistantMessage as AssistantMessage,
   AgentMessage as Message,
@@ -74,25 +75,24 @@ export async function* streamAnthropic(
       "anthropic-dangerous-direct-browser-access": "true",
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      model: options.config.model,
-      system: options.system,
-      messages: toAnthropicMessages(options.messages),
-      max_tokens: options.maxTokens,
-      stream: true,
-      ...(/^claude-sonnet-5-5(?:-\d{8})?$/.test(options.config.model)
-        ? { thinking: { type: "between_tools" } }
-        : {}),
-      ...(options.tools.length > 0
-        ? {
-            tools: options.tools.map((tool) => ({
-              name: tool.name,
-              description: tool.description,
-              input_schema: tool.parameters,
-            })),
-          }
-        : {}),
-    }),
+    body: JSON.stringify(
+      normalizeAnthropicPayload({
+        model: options.config.model,
+        system: options.system,
+        messages: toAnthropicMessages(options.messages),
+        max_tokens: options.maxTokens,
+        stream: true,
+        ...(options.tools.length > 0
+          ? {
+              tools: options.tools.map((tool) => ({
+                name: tool.name,
+                description: tool.description,
+                input_schema: tool.parameters,
+              })),
+            }
+          : {}),
+      }),
+    ),
     signal: options.signal,
   });
   if (!response.ok) throw await providerHttpError(response, options.config);

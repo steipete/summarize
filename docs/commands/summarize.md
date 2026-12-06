@@ -17,7 +17,7 @@ Takes a URL, local file path, or `-` for stdin and produces a summary. With `--e
 
 ```bash
 summarize "https://example.com/article"
-summarize ./report.pdf --model openai/gpt-5-mini
+summarize ./report.pdf --model openai/gpt-6-luna
 summarize "https://youtu.be/..." --slides --slides-ocr
 pbpaste | summarize -
 summarize "https://example.com" --extract --format md > clean.md
@@ -233,11 +233,11 @@ summarize "https://www.youtube.com/watch?v=..." --slides --extract
 # Hard caps + a specific model.
 summarize "https://example.com" \
   --length 20k --max-output-tokens 2k --timeout 2m \
-  --model openai/gpt-5-mini
+  --model openai/gpt-6-luna
 
 # OpenAI fast tier with reasoning.
 summarize "https://example.com" \
-  --model openai/gpt-5.5 --fast --thinking medium
+  --model openai/gpt-6.2-sol --fast --thinking medium
 
 # Config preset (alias defined in ~/.summarize/config.json).
 summarize "https://example.com" --model mymodel

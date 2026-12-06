@@ -8,7 +8,7 @@ export type DirectModelConfig = {
 };
 
 const DEFAULT_MODELS: Record<DirectModelConfig["provider"], string> = {
-  openai: "gpt-5-mini",
+  openai: "gpt-6-luna",
   openrouter: "openai/gpt-5-mini",
   anthropic: "claude-sonnet-5-5",
   google: "gemini-3-flash",

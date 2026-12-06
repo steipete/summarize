@@ -103,6 +103,8 @@ The focused guides describe [YouTube extraction](docs/youtube.md), [media routin
 
 Model IDs use `provider/model` names. Summarize works with configured API providers, OpenAI-compatible endpoints, Ollama, OpenRouter free models, and authenticated coding CLIs such as Codex, Claude, Gemini, OpenClaw, GitHub Copilot, and Grok.
 
+The OpenAI budget default is GPT-6 Luna; `fast` selects GPT-6.2 Sol. Anthropic defaults remain Claude Sonnet 5.5, with Haiku 5.5, Opus 5.5, and Fable 5.2 available explicitly. See the [current model and reasoning guide](docs/llm.md).
+
 Configuration lives at `~/.summarize/config.json`; command-line flags take precedence. Inspect the effective setup without exposing keys:
 
 ```bash

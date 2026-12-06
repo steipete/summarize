@@ -6,7 +6,7 @@ import type {
   SpeakerIdentificationSettings,
 } from "./types.js";
 
-export const DEFAULT_SPEAKER_IDENTIFICATION_MODEL = "openai/gpt-5.5";
+export const DEFAULT_SPEAKER_IDENTIFICATION_MODEL = "openai/gpt-6.2-sol";
 export const DEFAULT_SPEAKER_IDENTIFICATION_CONFIDENCE = 0.85;
 
 export function buildSpeakerSourceKey(sourceUrl: string): string {

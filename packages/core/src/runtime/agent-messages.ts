@@ -54,6 +54,8 @@ export type AgentAssistantMessage = {
   model: string;
   responseModel?: string;
   responseId?: string;
+  /** Complete Responses output items, including encrypted reasoning, for stateless replay. */
+  openaiResponsesOutput?: Array<Record<string, unknown>>;
   usage: AgentUsage;
   stopReason: "stop" | "length" | "toolUse" | "error" | "aborted";
   errorMessage?: string;

@@ -235,7 +235,7 @@ Define reusable names and context for diarized YouTube transcripts:
   "speakers": {
     "defaultProfile": "modern-wisdom",
     "autoIdentify": true,
-    "model": "openai/gpt-5.5",
+    "model": "openai/gpt-6.2-sol",
     "minimumConfidence": 0.85,
     "profiles": {
       "modern-wisdom": {
@@ -288,7 +288,7 @@ Define presets you can select via `--model <preset>`:
 ```json
 {
   "models": {
-    "small": { "id": "openai/gpt-5-mini" },
+    "small": { "id": "openai/gpt-6-luna" },
     "or-free": {
       "rules": [
         {
@@ -307,7 +307,7 @@ Notes:
 
 - `auto` is reserved and can’t be defined as a preset.
 - `free` is built-in (OpenRouter `:free` candidates). Override it by defining `models.free` in your config, or regenerate it via `summarize refresh-free`.
-- `gpt-fast` and `fast` remain compatibility aliases for OpenAI GPT-5.5 Fast mode. Prefer `model: "openai/gpt-5.5"` plus `openai.serviceTier` / `openai.thinking`. `codex-fast` is the explicit Codex CLI fast preset.
+- `gpt-fast` and `fast` remain compatibility aliases for OpenAI GPT-6.2 Sol Fast mode. Prefer `model: "openai/gpt-6.2-sol"` plus `openai.serviceTier` / `openai.thinking`. `codex-fast` is the explicit Codex CLI fast preset.
 
 OpenAI request options can be set globally:
 
@@ -369,7 +369,7 @@ For auto selection with rules:
         "bands": [
           {
             "token": { "max": 8000 },
-            "candidates": ["openai/gpt-5-mini"]
+            "candidates": ["openai/gpt-6-luna"]
           },
           {
             "candidates": ["xai/grok-4-fast-non-reasoning"]
@@ -377,7 +377,7 @@ For auto selection with rules:
         ]
       },
       {
-        "candidates": ["openai/gpt-5-mini", "openrouter/openai/gpt-5-mini"]
+        "candidates": ["openai/gpt-6-luna", "openrouter/openai/gpt-6-luna"]
       }
     ]
   },
@@ -426,12 +426,12 @@ Examples:
       "onlyWhenNoApiKeys": true,
       "order": ["claude", "gemini", "codex", "agent", "openclaw", "opencode", "copilot"]
     },
-    "codex": { "model": "gpt-5.5" },
+    "codex": {},
     "claude": { "binary": "/usr/local/bin/claude", "extraArgs": ["--verbose"] },
     "agent": { "binary": "/usr/local/bin/agent", "model": "gpt-5.2" },
     "openclaw": { "binary": "/usr/local/bin/openclaw", "model": "main" },
-    "opencode": { "binary": "/usr/local/bin/opencode", "model": "openai/gpt-5.4" },
-    "copilot": { "binary": "/usr/local/bin/copilot", "model": "gpt-5.2" },
+    "opencode": { "binary": "/usr/local/bin/opencode" },
+    "copilot": { "binary": "/usr/local/bin/copilot" },
     "agy": { "binary": "/usr/local/bin/agy", "model": "gemini-3.8-flash-high" },
     "pi": { "binary": "/usr/local/bin/pi" },
     "devin": { "binary": "/usr/local/bin/devin" },

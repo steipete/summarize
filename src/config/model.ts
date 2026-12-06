@@ -141,7 +141,7 @@ export function parseModelConfig(
     }
     if (!id.includes("/")) {
       throw new Error(
-        `Invalid config file ${path}: "${label}.id" must be provider-prefixed (e.g. "openai/gpt-5-mini").`,
+        `Invalid config file ${path}: "${label}.id" must be provider-prefixed (e.g. "openai/gpt-6-luna").`,
       );
     }
     return { id, ...parseModelRequestOptions(raw, path, label) } satisfies ModelConfig;

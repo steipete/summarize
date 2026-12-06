@@ -155,13 +155,17 @@ export function createRunMetrics({
     }
 
     const catalog = (await getCachedLiteLlmCatalog()) ?? {};
-    const result = await tallyCosts({
-      calls,
-      resolvePricing: (modelId) => resolveLiteLlmPricingForModelId(catalog, modelId),
-    });
-    if (Object.values(result.byModel).some((row) => row.cost === null)) return null;
-    const catalogTotal = result.total?.totalUsd ?? null;
-    if (catalogTotal === null) return null;
+    let catalogTotal = 0;
+    for (const call of calls) {
+      const result = await tallyCosts({
+        calls: [call],
+        resolvePricing: (modelId) =>
+          resolveLiteLlmPricingForModelId(catalog, modelId, call.usage?.inputTokens),
+      });
+      if (Object.values(result.byModel).some((row) => row.cost === null)) return null;
+      if (result.total?.totalUsd == null) return null;
+      catalogTotal += result.total.totalUsd;
+    }
     return catalogTotal + explicitTotal + extraTotal;
   };
 

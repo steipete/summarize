@@ -10,17 +10,19 @@ read_when:
 
 Summarize can use installed CLIs (Claude, Codex, Gemini, Cursor Agent, OpenClaw, OpenCode, GitHub Copilot, Antigravity, pi, Devin, Grok) as local model backends.
 
+Use each installed CLI’s model-list/help command before pinning a model; API model availability does not imply that a third-party CLI accepts the same ID.
+
 ## Model ids
 
 - `cli/claude/<model>` (e.g. `cli/claude/sonnet`)
-- `cli/codex/<model>` (e.g. `cli/codex/gpt-5.5`)
+- `cli/codex/<model>` (or bare `cli/codex` for the installed default)
 - `cli/gemini/<model>` (e.g. `cli/gemini/flash`)
 - `cli/agent/<model>` (e.g. `cli/agent/auto`)
 - `cli/openclaw/<model>` (e.g. `cli/openclaw/main`)
 - `openclaw/<model>` (alias for the same OpenClaw CLI path)
-- `cli/opencode/<model>` (e.g. `cli/opencode/openai/gpt-5.4`)
+- `cli/opencode/<model>` (or bare `cli/opencode` for the configured default)
 - `cli/opencode` (use the OpenCode runtime default model)
-- `cli/copilot/<model>` (e.g. `cli/copilot/gpt-5.2`)
+- `cli/copilot/<model>` (or bare `cli/copilot` for the installed default)
 - `cli/copilot` (use the Copilot CLI runtime default model)
 - `cli/agy/<model>` (e.g. `cli/agy/gemini-3.8-flash-high`)
 - `cli/agy` (use the Antigravity CLI active session model)
@@ -41,7 +43,7 @@ Antigravity model selection requires agy 1.1.5 or newer. Existing `cli.agy.model
 Codex GPT Fast:
 
 - `--model codex-fast` maps to `cli/codex/gpt-fast`.
-- OpenAI fast mode is not a CLI model. Use `--model openai/gpt-5.5 --fast --thinking medium`; see `docs/openai.md`.
+- OpenAI fast mode is not a CLI model. Use `--model openai/gpt-6.2-sol --fast --thinking medium`; see `docs/openai.md`.
 
 ## Auto mode
 
@@ -153,7 +155,7 @@ Remote image and binary-file URLs are limited to native providers and CLI backen
       "onlyWhenNoApiKeys": true,
       "order": ["claude", "gemini", "codex", "agent", "openclaw", "opencode", "copilot"]
     },
-    "codex": { "model": "gpt-5.5" },
+    "codex": {},
     "gemini": { "model": "flash", "extraArgs": ["--verbose"] },
     "claude": {
       "model": "sonnet",

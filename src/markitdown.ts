@@ -80,7 +80,7 @@ def ocr_pdf_pages(file_path: str, client: openai.OpenAI, model: str) -> str:
 
 file_path = sys.argv[1]
 api_key = os.environ["OPENAI_API_KEY"]
-model = os.environ.get("MARKITDOWN_OCR_MODEL", "gpt-4o-mini")
+model = os.environ.get("MARKITDOWN_OCR_MODEL", "gpt-6-luna")
 
 if file_path.lower().endswith(".pdf"):
     client = openai.OpenAI(api_key=api_key, timeout=60.0, max_retries=1)

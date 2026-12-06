@@ -20,6 +20,10 @@ installed, auto mode can use local CLI models via `cli.enabled` or implicit auto
 
 Anthropic defaults use Claude Sonnet 5.5. Its requests omit unsupported sampling controls and use `between_tools` thinking when no reasoning effort is requested, preserving summaries without up-front thinking. Explicit model selections remain unchanged.
 
+Current Claude models share a 1M context window and 128K output ceiling. Fable 5.2 and Opus 5.5 always use adaptive thinking (`--thinking none` is rejected); Sonnet 5.5 uses `between_tools` without explicit reasoning, and Haiku 5.5 can disable thinking. All four support low, medium, high, xhigh, and max effort. Their standard input/output prices per million tokens are $8/$40, $4/$20, $2/$10, and $0.10/$0.50 respectively. Haiku prompts over 100,000 tokens cost $0.50/$2.50. See [Claude models](https://platform.claude.com/docs/en/models/overview).
+
+The model picker omits retired Claude models, including Sonnet 4.5 (retired November 30, 2026). Older models still served by the provider remain selectable; explicit configs keep their original IDs. See [Claude deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations).
+
 ## Env
 
 - `.env` (optional): when running the CLI, `summarize` also reads `.env` in the current working directory and merges it into the environment (real env vars win).
@@ -48,15 +52,15 @@ Anthropic defaults use Claude Sonnet 5.5. Its requests omit unsupported sampling
 
 - `--model <model>`
   - Examples:
-    - `cli/codex/gpt-5.5`
-    - `openai/gpt-5.5`
+    - `cli/codex`
+    - `openai/gpt-6.2-sol`
     - `codex-fast` (explicit Codex CLI GPT Fast preset)
     - `cli/claude/sonnet`
     - `cli/gemini/flash`
     - `cli/agent/auto`
     - `cli/openclaw/main`
-    - `cli/opencode/openai/gpt-5.4`
-    - `cli/copilot/gpt-5.2`
+    - `cli/opencode`
+    - `cli/copilot`
     - `cli/agy` / `cli/agy/gemini-3.8-flash-high`
     - `cli/pi/openai/gpt-5.4`
     - `cli/devin/swe-2-max`
@@ -65,8 +69,8 @@ Anthropic defaults use Claude Sonnet 5.5. Its requests omit unsupported sampling
     - `openai/gpt-5.4-mini`
     - `openai/gpt-5.4-nano`
     - `google/gemini-3-flash`
-    - `openai/gpt-5-mini`
-    - `openai/gpt-5-nano`
+    - `openai/gpt-6-luna`
+    - `openai/gpt-6.1-terra`
     - `nvidia/z-ai/glm5`
     - `minimax/MiniMax-M3`
     - `zai/glm-4.7`
@@ -75,6 +79,9 @@ Anthropic defaults use Claude Sonnet 5.5. Its requests omit unsupported sampling
     - `xai/grok-4-fast-non-reasoning`
     - `google/gemini-2.0-flash`
     - `anthropic/claude-sonnet-5-5`
+    - `anthropic/claude-haiku-5-5`
+    - `anthropic/claude-opus-5-5`
+    - `anthropic/claude-fable-5-2`
     - `openrouter/meta-llama/llama-3.3-70b-instruct:free` (force OpenRouter)
 - `--cli [provider]`
   - Examples: `--cli claude`, `--cli Gemini`, `--cli codex`, `--cli agent`, `--cli openclaw`, `--cli opencode`, `--cli copilot`, `--cli agy`, `--cli pi`, `--cli devin`, `--cli grok` (equivalent to `--model cli/<provider>`); `--cli` alone uses auto selection with CLI enabled.
@@ -187,5 +194,5 @@ for full setup, model recommendations, and limitations.
 
 - For PDF inputs, `--preprocess auto` will send the PDF directly to Anthropic/OpenAI/Gemini when a fixed model supports documents; otherwise we fall back to markitdown.
 - `--preprocess always` forces markitdown (no direct attachments).
-- When markitdown returns only page headers for an image-only PDF, summarize can retry with OpenAI vision OCR if `OPENAI_API_KEY` is available. The OCR model defaults to `gpt-4o-mini`; set `MARKITDOWN_OCR_MODEL` to override it, or `MARKITDOWN_OCR_DPI` to tune rendered page size. This sends rendered PDF pages to the OpenAI API and may incur per-page vision costs.
+- When markitdown returns only page headers for an image-only PDF, summarize can retry with OpenAI vision OCR if `OPENAI_API_KEY` is available. The OCR model defaults to `gpt-6-luna`; set `MARKITDOWN_OCR_MODEL` to override it, or `MARKITDOWN_OCR_DPI` to tune rendered page size. This sends rendered PDF pages to the OpenAI API and may incur per-page vision costs.
 - Streaming is disabled for document attachments.

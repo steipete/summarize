@@ -23,7 +23,7 @@ export function validateOpenAiReasoningEffort(
   const entry = findOpenAiGpt6Entry(stripOpenAiProviderPrefix(modelId));
   if (options?.reasoningEffort === "max" && !entry) {
     throw new Error(
-      `--thinking max is supported only for GPT-6 Astra, Sol, Luna, and GPT-6.1 Sol; received ${modelId}.`,
+      `--thinking max is supported only for GPT-6 models in the built-in catalog; received ${modelId}.`,
     );
   }
   if (options?.reasoningEffort !== "none" || !entry?.requiresReasoning) return;

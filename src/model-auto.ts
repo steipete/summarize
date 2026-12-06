@@ -284,7 +284,11 @@ export function buildAutoModelAttempts(input: AutoSelectionInput): AutoModelAtte
         return;
       }
 
-      const pricing = catalog ? resolveLiteLlmPricingForModelId(catalog, catalogModelId) : null;
+      const pricing = resolveLiteLlmPricingForModelId(
+        catalog ?? {},
+        catalogModelId,
+        input.promptTokens,
+      );
       const estimated = estimateCostUsd({
         pricing,
         promptTokens: input.promptTokens,

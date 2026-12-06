@@ -1,6 +1,11 @@
 import type { Context, Model, ThinkingLevel } from "@earendil-works/pi-ai";
 import type { Api } from "@earendil-works/pi-ai";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
+import {
+  findCurrentAnthropicModel,
+  normalizeAnthropicPayload,
+} from "@steipete/summarize-core/runtime";
+export { normalizeAnthropicPayload };
 import type { Attachment } from "../attachments.js";
 import type { OpenAiReasoningEffort } from "../model-options.js";
 import type { LlmTokenUsage } from "../types.js";
@@ -18,31 +23,6 @@ function effortToThinkingLevel(
 ): ThinkingLevel | undefined {
   if (!effort || effort === "none") return undefined;
   return effort;
-}
-
-function isSonnet55(modelId: string): boolean {
-  return /^claude-sonnet-5-5(?:-\d{8})?$/.test(modelId);
-}
-
-export function normalizeAnthropicPayload(payload: unknown): unknown {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
-  const body = payload as Record<string, unknown>;
-  if (typeof body.model !== "string" || !isSonnet55(body.model)) {
-    return payload;
-  }
-  // Sonnet 5.5 rejects sampling controls and disabled thinking. Preserve the
-  // default of no up-front thinking without discarding explicit reasoning.
-  const { temperature: _temperature, top_p: _topP, top_k: _topK, ...rest } = body;
-  const thinking = body.thinking as { type?: string; display?: string } | undefined;
-  return {
-    ...rest,
-    thinking:
-      !thinking || thinking.type === "disabled"
-        ? { type: "between_tools" }
-        : thinking.type === "enabled"
-          ? { type: "adaptive", ...(thinking.display ? { display: thinking.display } : {}) }
-          : thinking,
-  };
 }
 
 /**
@@ -77,10 +57,18 @@ export function prepareAnthropicReasoning({
   isSyntheticCustomGateway: boolean;
   reasoningEffort?: OpenAiReasoningEffort;
 }): { model: Model<Api>; reasoning?: ThinkingLevel } {
+  if (
+    reasoningEffort === "none" &&
+    findCurrentAnthropicModel(baseModel.id)?.thinking === "adaptive"
+  ) {
+    throw new Error(
+      `${baseModel.name} requires adaptive thinking; use --thinking low instead of none.`,
+    );
+  }
   const reasoning = effortToThinkingLevel(reasoningEffort);
   if (!reasoning) return { model: baseModel };
   if (!baseModel.reasoning) {
-    if (isSyntheticCustomGateway || isSonnet55(baseModel.id)) {
+    if (isSyntheticCustomGateway || findCurrentAnthropicModel(baseModel.id)) {
       return {
         model: {
           ...baseModel,

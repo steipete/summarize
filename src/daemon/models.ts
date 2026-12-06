@@ -1,5 +1,6 @@
 import { getModels } from "@earendil-works/pi-ai/compat";
 import { isOpenRouterBaseUrl } from "@steipete/summarize-core";
+import { ANTHROPIC_CURRENT_MODELS } from "@steipete/summarize-core/runtime";
 import { resolveEnvState } from "../application/environment-state.js";
 import { resolveCliAvailability } from "../application/environment.js";
 import type { CliProvider, SummarizeConfig } from "../config.js";
@@ -140,10 +141,22 @@ function pushPiAiModels({
       options.push({ id: `${prefix}${model.id}`, label: `${labelPrefix}${model.name}` });
     }
   }
+  if (provider === "anthropic") {
+    for (const model of ANTHROPIC_CURRENT_MODELS) {
+      options.push({ id: `${prefix}${model.id}`, label: `${labelPrefix}${model.name}` });
+    }
+  }
   const models = getModels(provider)
     .slice()
     .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
   for (const m of models) {
+    if (
+      provider === "anthropic" &&
+      /^(?:claude-(?:sonnet|opus)-4(?:-0|-20250514)?|claude-sonnet-4-5(?:-\d{8})?|claude-opus-4-1(?:-\d{8})?|claude-3(?:[-.].*)?)$/.test(
+        m.id,
+      )
+    )
+      continue;
     const id = `${prefix}${m.id}`;
     const label = `${labelPrefix}${m.name || m.id}`;
     options.push({ id, label });
