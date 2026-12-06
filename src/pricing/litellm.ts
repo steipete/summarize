@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { findCurrentAnthropicModel } from "@steipete/summarize-core/runtime";
 import {
   type LiteLlmCatalog,
   type LiteLlmLoadResult,
@@ -9,6 +10,7 @@ import {
   resolveLiteLlmMaxOutputTokens as resolveLiteLlmMaxOutputTokensTokentally,
   resolveLiteLlmPricing as resolveLiteLlmPricingTokentally,
 } from "tokentally/node";
+import { getCurrentAnthropicModel } from "../llm/anthropic-catalog.js";
 import { getOpenAiGpt6Model } from "../llm/openai-catalog.js";
 
 function withDefaultCacheDir(
@@ -78,12 +80,21 @@ export type LlmPerTokenPricing = { inputUsdPerToken: number; outputUsdPerToken: 
 export function resolveLiteLlmPricingForModelId(
   catalog: LiteLlmCatalog,
   modelId: string,
+  inputTokens?: number | null,
 ): LlmPerTokenPricing | null {
-  const model = getOpenAiGpt6Model(modelId.replace(/^openai\//, ""));
+  const model =
+    getOpenAiGpt6Model(modelId.replace(/^openai\//, "")) ??
+    getCurrentAnthropicModel(modelId.replace(/^anthropic\//, ""));
   if (model) {
+    const multiplier =
+      findCurrentAnthropicModel(model.id)?.id === "claude-haiku-5-5" &&
+      typeof inputTokens === "number" &&
+      inputTokens > 100_000
+        ? 5
+        : 1;
     return {
-      inputUsdPerToken: model.cost.input / 1_000_000,
-      outputUsdPerToken: model.cost.output / 1_000_000,
+      inputUsdPerToken: (model.cost.input * multiplier) / 1_000_000,
+      outputUsdPerToken: (model.cost.output * multiplier) / 1_000_000,
     };
   }
   return resolveLiteLlmPricingTokentally(catalog, modelId);
@@ -93,7 +104,11 @@ export function resolveLiteLlmMaxOutputTokensForModelId(
   catalog: LiteLlmCatalog,
   modelId: string,
 ): number | null {
-  if (getOpenAiGpt6Model(modelId.replace(/^openai\//, ""))) return 128_000;
+  if (
+    getOpenAiGpt6Model(modelId.replace(/^openai\//, "")) ||
+    getCurrentAnthropicModel(modelId.replace(/^anthropic\//, ""))
+  )
+    return 128_000;
   return resolveLiteLlmMaxOutputTokensTokentally(catalog, modelId);
 }
 
@@ -102,5 +117,6 @@ export function resolveLiteLlmMaxInputTokensForModelId(
   modelId: string,
 ): number | null {
   if (getOpenAiGpt6Model(modelId.replace(/^openai\//, ""))) return 922_000;
+  if (getCurrentAnthropicModel(modelId.replace(/^anthropic\//, ""))) return 1_000_000;
   return resolveLiteLlmMaxInputTokensTokentally(catalog, modelId);
 }

@@ -26,7 +26,7 @@ This is also the built-in default when you don’t specify a model.
 
 Model ids:
 
-- Native: `<provider>/<model>` (e.g. `openai/gpt-5-mini`, `google/gemini-3-flash`)
+- Native: `<provider>/<model>` (e.g. `openai/gpt-6-luna`, `google/gemini-3-flash`)
 - Forced OpenRouter: `openrouter/<author>/<slug>` (e.g. `openrouter/meta-llama/llama-3.3-70b-instruct:free`)
 
 Behavior:
@@ -79,7 +79,7 @@ Example:
         "bands": [
           {
             "token": { "max": 8000 },
-            "candidates": ["openai/gpt-5-mini"]
+            "candidates": ["openai/gpt-6-luna"]
           },
           {
             "candidates": ["xai/grok-4-fast-non-reasoning"]
@@ -87,7 +87,7 @@ Example:
         ]
       },
       {
-        "candidates": ["openai/gpt-5-mini", "openrouter/openai/gpt-5-mini"]
+        "candidates": ["openai/gpt-6-luna", "openrouter/openai/gpt-6-luna"]
       }
     ]
   },

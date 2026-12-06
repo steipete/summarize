@@ -192,7 +192,7 @@ export type AutoRule = {
    * Candidate model ids (ordered).
    *
    * - Native: `openai/...`, `google/...`, `xai/...`, `anthropic/...`, `zai/...`
-   * - OpenRouter (forced): `openrouter/<provider>/<model>` (e.g. `openrouter/openai/gpt-5-mini`)
+   * - OpenRouter (forced): `openrouter/<provider>/<model>` (e.g. `openrouter/openai/gpt-6-luna`)
    */
   candidates?: string[];
 

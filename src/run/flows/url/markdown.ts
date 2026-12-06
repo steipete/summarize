@@ -96,7 +96,7 @@ export function createMarkdownConverters(
       return resolveMarkdownModel("google/gemini-3-flash");
     }
     if (ctx.model.apiStatus.apiKey) {
-      return resolveMarkdownModel("openai/gpt-5-mini");
+      return resolveMarkdownModel("openai/gpt-6-luna");
     }
     if (ctx.model.apiStatus.openrouterConfigured) {
       return resolveMarkdownModel("openrouter/openai/gpt-5-mini");

@@ -218,7 +218,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
           enum: ["off", "auto", "llm", "readability"],
           description: "Markdown conversion mode (only when format=markdown)",
         },
-        model: { type: "string", description: "Model override (e.g. openai/gpt-5-mini)" },
+        model: { type: "string", description: "Model override (e.g. openai/gpt-6-luna)" },
         length: { type: "string", description: "Summary length (short|medium|long|xl|...)" },
         language: { type: "string", description: "Output language (auto or tag)" },
         prompt: { type: "string", description: "Prompt override" },

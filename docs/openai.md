@@ -12,42 +12,26 @@ Use OpenAI directly by choosing an `openai/...` model id.
 
 For the full model/provider matrix, see `docs/llm.md`.
 
-## GPT-6
+## Current models
 
-Use the documented model ids: `openai/gpt-6-astra`, `openai/gpt-6-sol`, `openai/gpt-6-luna`, or `openai/gpt-6.1-sol`.
-Summarize uses the Responses API by default for direct OpenAI text and image requests, including streaming, and for PDF inputs. `OPENAI_USE_CHAT_COMPLETIONS=1` still selects Chat Completions for text and images.
-Reasoning requests omit `temperature`, which GPT-6 rejects. GPT-6 Sol and Luna preserve temperature when explicitly using `--thinking none`; Astra and GPT-6.1 Sol require reasoning.
+As verified against the official catalog and Models API on December 5, 2026, the latest general-purpose models are GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, and GPT-6 Luna. Auto summaries and direct browser requests use `openai/gpt-6-luna` for the OpenAI budget slot; `fast` and `gpt-fast` use `openai/gpt-6.2-sol` with medium reasoning and the fast service tier.
 
 ```sh
-summarize https://summarize.sh/ --model openai/gpt-6-astra --thinking medium --fast
-summarize https://summarize.sh/ --model openai/gpt-6-sol --thinking medium
-summarize https://summarize.sh/ --model openai/gpt-6-luna --thinking low
-summarize https://summarize.sh/ --model openai/gpt-6.1-sol --thinking max
+summarize URL --model openai/gpt-6-luna --thinking low
+summarize URL --model openai/gpt-6.1-terra --thinking medium
+summarize URL --model openai/gpt-6.2-sol --thinking medium --fast
+summarize URL --model openai/gpt-6.2-astra --thinking max
 ```
 
-These explicit model ids do not change the default model or existing presets.
-The model picker and built-in pricing catalog include all four models. Standard input/output
-prices per million tokens are $10/$50 for Astra, $2/$10 for Sol and GPT-6.1 Sol, and $0.10/$0.50 for Luna.
-Cost estimates use these standard rates; they do not include cache discounts, cache writes,
-fast/flex service tiers, or long-context premiums. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
-All four GPT-6 models support `low`, `medium`, `high`, `xhigh`, and `max`. Summarize accepts `max` only for these documented model ids.
-An unsupported `--thinking none` request for Astra or GPT-6.1 Sol fails locally before sending an API request.
-See OpenAI's [GPT-6 guide](https://developers.openai.com/api/docs/guides/latest-model) and model pages for [Astra](https://developers.openai.com/api/docs/models/gpt-6-astra), [Sol](https://developers.openai.com/api/docs/models/gpt-6-sol), [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), and [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+All four accept text and images and support 1,050,000 context tokens, at most 922,000 input tokens, and 128,000 output tokens. Their standard input/output prices per million tokens are $0.10/$0.50 (Luna), $1/$5 (Terra), $2/$10 (Sol), and $8/$40 (Astra). Cost estimates exclude caching, service-tier adjustments, and long-context premiums. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
+
+All cataloged GPT-6 models support `low`, `medium`, `high`, `xhigh`, and `max`. Luna, GPT-6 Sol, and GPT-6.1 Terra also support `none`. Astra, GPT-6.1 Sol, and both GPT-6.2 models require reasoning; unsupported `none` fails locally before a request. Summarize omits sampling controls when reasoning is enabled.
+
+Direct OpenAI requests use Responses, including browser tool calls. `OPENAI_USE_CHAT_COMPLETIONS=1` still selects Chat Completions for CLI text/image summaries. Older served models, including GPT-6 and GPT-6.1 Sol, remain selectable. GPT-5, mini, nano, pro, o3, and o3-pro retire December 11, 2026; GPT-4o and GPT-4.1 families retire January 14, 2027. Explicit settings are not silently rewritten. See the official [catalog](https://developers.openai.com/api/docs/models) and [deprecations](https://developers.openai.com/api/docs/deprecations).
 
 ## Fast mode
 
-Fast mode is a service tier, not a model id. Prefer flags:
-
-```sh
-summarize URL --model openai/gpt-5.5 --fast --thinking medium
-summarize URL --model openai/gpt-5.4 --service-tier fast --thinking low
-```
-
-Compatibility aliases:
-
-- `--model gpt-fast` / `--model fast`: `openai/gpt-5.5` with fast service tier and medium thinking.
-- `--model openai/gpt-5.5-fast` or `--model openai/gpt-5.4-mini-fast`: strip the `-fast` suffix for the API model id and use fast service tier.
-- `--model codex-fast`: explicit Codex CLI fast preset.
+Fast mode is a service tier. `--fast` and `--service-tier fast` request it on the selected model. The `fast` / `gpt-fast` presets select GPT-6.2 Sol; the explicit `codex-fast` preset uses the installed Codex CLI's supported default. A `-fast` suffix on cataloged GPT-6 IDs or older GPT-5.4/5.5 IDs selects the original model and fast tier, so existing explicit aliases retain their targets.
 
 ## Env
 

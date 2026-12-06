@@ -17,9 +17,9 @@ describe("run model selection", () => {
       expect(result.requestedModelLabel).toBe(name);
       expect(result.requestedModel.kind).toBe("fixed");
       if (result.requestedModel.kind === "fixed") {
-        expect(result.requestedModel.userModelId).toBe("openai/gpt-5.5");
+        expect(result.requestedModel.userModelId).toBe("openai/gpt-6.2-sol");
         expect(result.requestedModel.transport).toBe("native");
-        expect(result.requestedModel.llmModelId).toBe("openai/gpt-5.5");
+        expect(result.requestedModel.llmModelId).toBe("openai/gpt-6.2-sol");
         expect(result.requestedModel.requiredEnv).toBe("OPENAI_API_KEY");
         expect(result.requestedModel.requestOptions).toEqual({
           serviceTier: "fast",

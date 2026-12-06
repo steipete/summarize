@@ -21,7 +21,15 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@earendil-works/pi-ai/compat", () => mocks);
 
-const models = ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"];
+const models = [
+  "gpt-6-astra",
+  "gpt-6-sol",
+  "gpt-6-luna",
+  "gpt-6.1-sol",
+  "gpt-6.1-terra",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+];
 const apiKeys = {
   openaiApiKey: "test-key",
   openrouterApiKey: null,
@@ -66,6 +74,10 @@ it.each([
   ["gpt-6-astra", "GPT-6 Astra", true],
   ["gpt-6.1-sol", "GPT-6.1 Sol", false],
   ["gpt-6.1-sol", "GPT-6.1 Sol", true],
+  ["gpt-6.2-astra", "GPT-6.2 Astra", false],
+  ["gpt-6.2-astra", "GPT-6.2 Astra", true],
+  ["gpt-6.2-sol", "GPT-6.2 Sol", false],
+  ["gpt-6.2-sol", "GPT-6.2 Sol", true],
 ] as const)("rejects %s (%s) none (stream=%s)", async (model, name, stream) => {
   const fetchImpl = mockResponse(stream);
   const generate = stream ? streamTextWithModelId : generateTextWithModelId;
@@ -416,7 +428,7 @@ describe("GPT-6 model boundaries", () => {
       totalTokens: 120,
     });
   });
-  it.each(["gpt-6-sol", "gpt-6-luna"])(
+  it.each(["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"])(
     "preserves temperature for %s with reasoning disabled",
     async (model) => {
       for (const stream of [false, true]) {
@@ -446,7 +458,7 @@ describe("GPT-6 model boundaries", () => {
       }
     },
   );
-  it.each(["gpt-6-astra", "gpt-6.1-sol"])(
+  it.each(["gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"])(
     "never enables %s temperature, including an unsupported none effort",
     (model) => {
       expect(

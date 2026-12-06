@@ -3,6 +3,7 @@ import type {
   AgentTool as Tool,
   AgentToolCall as ToolCall,
 } from "@steipete/summarize-core/runtime";
+import { streamOpenAiResponses } from "./openai-responses";
 import {
   assistantMessage,
   messageText,
@@ -68,6 +69,14 @@ export async function* streamOpenAiCompatible(
   options: ProviderStreamOptions,
 ): AsyncGenerator<DirectStreamEvent> {
   const { config } = options;
+  if (
+    config.provider === "openai" &&
+    config.baseUrl === "https://api.openai.com/v1" &&
+    /^gpt-6(?:\.\d+)?-(?:astra|sol|luna|terra)$/.test(config.model)
+  ) {
+    yield* streamOpenAiResponses(options);
+    return;
+  }
   const headers: Record<string, string> = {
     Authorization: `Bearer ${config.apiKey}`,
     "content-type": "application/json",

@@ -706,7 +706,9 @@ describe("chrome panel summarize", () => {
           new ReadableStream({
             start(controller) {
               controller.enqueue(
-                encoder.encode('data: {"choices":[{"delta":{"content":"Direct summary."}}]}\n\n'),
+                encoder.encode(
+                  'data: {"type":"response.output_text.delta","delta":"Direct summary."}\n\ndata: {"type":"response.completed"}\n\n',
+                ),
               );
               controller.enqueue(encoder.encode("data: [DONE]\n\n"));
               controller.close();
@@ -754,7 +756,7 @@ describe("chrome panel summarize", () => {
         type: "run:snapshot",
         run: expect.objectContaining({
           url: youtubeUrl,
-          model: "OpenAI · gpt-5-mini",
+          model: "OpenAI · gpt-6-luna",
           slides: true,
         }),
         markdown: "Direct summary.",
