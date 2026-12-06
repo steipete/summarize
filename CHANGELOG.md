@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.27.1 - Unreleased
+## 0.28.1 - Unreleased
+
+## 0.28.0 - 2026-12-05
+
+**Highlights:** Current OpenAI and Claude models, cheaper OpenAI defaults, reliable browser summaries, and local-document extraction.
 
 - Models: add GPT-6.2 Astra/Sol, GPT-6.1 Terra, and Claude Fable 5.2, Opus 5.5, and Haiku 5.5 with current pricing, limits, reasoning controls, and browser picker entries; preserve Sonnet 5.5 defaults and older served model configs.
 - Defaults: use GPT-6 Luna for OpenAI auto summaries and direct browser requests, and GPT-6.2 Sol for fast presets before GPT-5 mini retires; route browser GPT-6 tool calls through Responses.
