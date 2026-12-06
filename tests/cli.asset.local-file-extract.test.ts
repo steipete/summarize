@@ -93,7 +93,7 @@ describe("cli --extract with local files and stdin", () => {
     expect(mocks.streamSimple).not.toHaveBeenCalled();
   });
 
-  it("reports local files as file inputs in JSON output", async () => {
+  it("preserves the existing local PDF JSON input shape", async () => {
     const filePath = join(root, "report.pdf");
     writeFileSync(filePath, PDF_BYTES);
     const stdout = captureStream();
@@ -112,8 +112,8 @@ describe("cli --extract with local files and stdin", () => {
       llm: unknown;
       summary: unknown;
     };
-    expect(payload.input).toMatchObject({ kind: "file", filePath, format: "markdown" });
-    expect(payload.input).not.toHaveProperty("url");
+    expect(payload.input).toMatchObject({ kind: "asset-url", url: filePath, format: "markdown" });
+    expect(payload.input).not.toHaveProperty("filePath");
     expect(payload.extracted).toMatchObject({
       kind: "asset",
       source: filePath,
@@ -138,6 +138,26 @@ describe("cli --extract with local files and stdin", () => {
 
     expect(stdout.getText()).toBe("Piped text content.\n");
     expect(mocks.streamSimple).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("caps local text extraction (stdin=%s)", async (stdin) => {
+    const filePath = join(root, "notes.md");
+    const content = "First sentence stays. Second sentence is cut.";
+    writeFileSync(filePath, content);
+    const stdout = captureStream();
+
+    await runCli(
+      ["--extract", "--plain", "--max-extract-characters", "30", stdin ? "-" : filePath],
+      {
+        env: { HOME: root },
+        fetch: unexpectedFetch,
+        ...(stdin ? { stdin: Readable.from([content]) } : {}),
+        stdout: stdout.stream,
+        stderr: captureStream().stream,
+      },
+    );
+
+    expect(stdout.getText()).toBe("First sentence stays.\n");
   });
 
   it("reports piped input as stdin in JSON output", async () => {

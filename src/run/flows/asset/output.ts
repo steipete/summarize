@@ -62,7 +62,9 @@ export async function outputExtractedAsset({
   if (flags.json) {
     const payload = {
       input: {
-        ...(sourceKind === "asset-url"
+        // Preserve the published local-PDF JSON envelope for existing consumers.
+        ...(sourceKind === "asset-url" ||
+        (sourceKind === "file" && attachment.mediaType === "application/pdf")
           ? { kind: "asset-url" as const, url: sourceLabel }
           : sourceKind === "file"
             ? { kind: "file" as const, filePath: sourceLabel }

@@ -40,3 +40,5 @@ Daemon note:
 - `/v1/summarize` supports `format: "markdown"` + `markdownMode` for extract-only output (use `extractOnly: true`).
 
 Local audio/video extraction also honors `--json`: the transcript is in `.extracted.content`, with null `llm` and `summary` fields. Verbose completion output names the actual transcriber.
+
+Local PDF extraction retains its existing JSON input shape (`kind: "asset-url"`, with the file path in `url`) for compatibility. Other local documents report `kind: "file"` and `filePath`; piped input reports `kind: "stdin"` without a temporary file path. Character limits also apply to local documents, stdin, and direct media transcripts.

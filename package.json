@@ -1,6 +1,6 @@
 {
   "name": "@steipete/summarize",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "description": "Link → clean text → summary.",
   "repository": {
     "type": "git",
