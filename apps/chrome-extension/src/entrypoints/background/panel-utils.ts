@@ -138,7 +138,10 @@ export async function openOptionsWindow(tab?: OptionsTab) {
   void chrome.runtime.openOptionsPage();
 }
 
-export async function getActiveTab(windowId?: number): Promise<chrome.tabs.Tab | null> {
+export async function getActiveTab(
+  windowId?: number,
+  requireActive = false,
+): Promise<chrome.tabs.Tab | null> {
   const query =
     typeof windowId === "number"
       ? { active: true, windowId }
@@ -147,6 +150,7 @@ export async function getActiveTab(windowId?: number): Promise<chrome.tabs.Tab |
   if (isPanelContentUrl(activeTab?.url)) {
     return activeTab;
   }
+  if (requireActive) return null;
 
   const fallbackTabs = await chrome.tabs.query(
     typeof windowId === "number" ? { windowId } : { currentWindow: true },
