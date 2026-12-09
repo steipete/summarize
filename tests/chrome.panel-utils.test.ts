@@ -175,6 +175,13 @@ describe("chrome panel utils", () => {
     expect(chrome.tabs.query).toHaveBeenNthCalledWith(2, { currentWindow: true });
   });
 
+  it("does not fall back to another tab when the active tab is required", async () => {
+    vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 9, url: "about:blank" }]);
+
+    await expect(getActiveTab(7, true)).resolves.toBeNull();
+    expect(chrome.tabs.query).toHaveBeenCalledExactlyOnceWith({ active: true, windowId: 7 });
+  });
+
   it("returns null when a window has no content tabs", async () => {
     vi.mocked(chrome.tabs.query)
       .mockResolvedValueOnce([{ id: 9, url: "about:blank" }])

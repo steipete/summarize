@@ -5,7 +5,7 @@ import { buildDaemonRequestBody, buildSummarizeRequestBody } from "../lib/daemon
 import { createDaemonRecovery, isDaemonUnreachableError } from "../lib/daemon-recovery";
 import { createDaemonStatusTracker } from "../lib/daemon-status";
 import { logExtensionEvent } from "../lib/extension-logs";
-import { message as uiMessage } from "../lib/i18n";
+import { extensionMessage, message as uiMessage, resolveExtensionLocale } from "../lib/i18n";
 import type { BgToPanel, PanelCachePayload, PanelToBg } from "../lib/panel-contracts";
 import {
   isPanelContentUrl as canSummarizeUrl,
@@ -24,6 +24,7 @@ import {
   restoreSlideFrameInTab,
   seekInTab,
 } from "./background/content-script-bridge";
+import { createContextMenuController, SUMMARIZE_CONTEXT_MENU_ID } from "./background/context-menu";
 import { daemonHealth, daemonPing, friendlyFetchError } from "./background/daemon-client";
 import { primeMediaHint, type CachedExtract } from "./background/extract-cache";
 import { createHoverController, type HoverToBg } from "./background/hover-controller";
@@ -169,6 +170,24 @@ export default defineBackground(() => {
   });
   const maybeStartBrowserSlides = browserSlidesRuntime.start;
   const summarizeActiveTabWithBrowserSlides = browserSlidesRuntime.summarize;
+  const contextMenu = createContextMenuController<BackgroundPanelSession>({
+    getSession: panelSessionStore.getPanelSession,
+    getActiveTab: (windowId) => getActiveTab(windowId, true),
+    canSummarizeUrl,
+    openPanel: (windowId) => {
+      if (import.meta.env.BROWSER === "firefox") {
+        return (
+          browser as typeof browser & {
+            sidebarAction: { open: () => Promise<void> };
+          }
+        ).sidebarAction.open();
+      }
+      return chrome.sidePanel.open({ windowId });
+    },
+    summarize: (session, target) => {
+      summarizeActiveTabWithBrowserSlides(session, "manual", { expectedTab: target });
+    },
+  });
   const panelCacheRuntime = createPanelCacheRuntime<BackgroundPanelSession>({
     panelSessionStore,
     getActiveTab,
@@ -184,7 +203,8 @@ export default defineBackground(() => {
           void emitState(session, "");
         },
         summarizeActiveTab: (reason) => {
-          summarizeActiveTabWithBrowserSlides(session, reason);
+          const summarizeNormally = () => summarizeActiveTabWithBrowserSlides(session, reason);
+          if (!contextMenu.consume(session, summarizeNormally)) summarizeNormally();
         },
       });
     },
@@ -361,10 +381,42 @@ export default defineBackground(() => {
       summarizeActiveTabWithBrowserSlides(session, reason);
     },
     onTabRemoved: (tabId) => {
+      contextMenu.forgetTab(tabId);
       hoverController.abortHoverForTab(tabId);
       nativeInputArmedTabs.delete(tabId);
       artifactsArmedTabs.delete(tabId);
     },
+  });
+
+  const updateContextMenu = async () => {
+    const settings = await loadSettings();
+    const title = extensionMessage(
+      "summarize",
+      {},
+      resolveExtensionLocale(settings.uiLocale, chrome.i18n.getUILanguage()),
+    );
+    chrome.contextMenus.update(SUMMARIZE_CONTEXT_MENU_ID, { title }, () => {
+      void chrome.runtime.lastError;
+    });
+  };
+  chrome.contextMenus.create(
+    {
+      id: SUMMARIZE_CONTEXT_MENU_ID,
+      title: extensionMessage("summarize", {}, "en"),
+      contexts: ["page"],
+      documentUrlPatterns: ["http://*/*", "https://*/*"],
+    },
+    () => {
+      // The menu survives service-worker restarts; refresh its title if it already exists.
+      void chrome.runtime.lastError;
+      void updateContextMenu();
+    },
+  );
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === SUMMARIZE_CONTEXT_MENU_ID && tab) contextMenu.click(tab);
+  });
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "local" && changes.settings) void updateContextMenu();
   });
 
   // Chrome: Auto-open side panel on toolbar icon click

@@ -2,6 +2,8 @@
 
 ## 0.28.1 - Unreleased
 
+- Browser: add a localized page context-menu action that opens the panel for one manual summary without changing Auto, with tab/navigation guards (#509, thanks @BlackHoleExelion).
+
 - Daemon slides: inherit numeric extraction defaults from config while preserving request overrides, explicit browser/API OCR opt-in, and confined artifact paths (#590, thanks @cmce6171).
 
 - CLI config: support a persistent request `timeout`, with explicit `--timeout` flags taking precedence and the two-minute default preserved (#578, thanks @curtisholtt).

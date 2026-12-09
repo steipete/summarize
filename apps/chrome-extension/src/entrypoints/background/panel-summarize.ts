@@ -18,6 +18,7 @@ import type { Settings } from "../../lib/settings";
 import type { BrowserLocalMediaTranscript } from "./browser-local-transcript";
 import { createCachedExtract, type CachedExtract } from "./cached-extract";
 import type { ExtractResponse } from "./content-script-bridge";
+import type { ContextMenuTarget } from "./context-menu";
 import type { ExtractorContext } from "./extractors/router";
 import { ensurePreparedPanelTranscript, preparePanelContent } from "./panel-content-preparation";
 import { summarizePanelDirectly } from "./panel-direct-summary";
@@ -80,10 +81,10 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
 }: {
   session: Session;
   reason: string;
-  opts?: { refresh?: boolean; inputMode?: "page" | "video" };
+  opts?: { refresh?: boolean; inputMode?: "page" | "video"; expectedTab?: ContextMenuTarget };
   loadSettings: () => Promise<Settings>;
   emitState: (session: Session, status: string) => Promise<void>;
-  getActiveTab: (windowId?: number) => Promise<chrome.tabs.Tab | null>;
+  getActiveTab: (windowId?: number, requireActive?: boolean) => Promise<chrome.tabs.Tab | null>;
   canSummarizeUrl: (url?: string | null) => boolean;
   panelSessionStore: StoreLike<Session>;
   sendStatus: (status: LocalizedText) => void;
@@ -141,8 +142,10 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
     await new Promise((resolve) => setTimeout(resolve, 220));
   }
 
-  const tab = await getActiveTab(session.windowId);
+  const tab = await getActiveTab(session.windowId, Boolean(opts?.expectedTab));
   if (!tab?.id || !canSummarizeUrl(tab.url)) return;
+  if (opts?.expectedTab && (tab.id !== opts.expectedTab.id || tab.url !== opts.expectedTab.url))
+    return;
   const tabId = tab.id;
   const tabUrl = tab.url ?? "";
   const extractionPlan = planMediaExtraction({

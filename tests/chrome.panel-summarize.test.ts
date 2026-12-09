@@ -85,6 +85,30 @@ function createHarness() {
 }
 
 describe("chrome panel summarize", () => {
+  it("honors a manual context-menu request with Auto off and rejects a changed target", async () => {
+    const harness = createHarness();
+    const loadSettings = vi.fn(async () => ({
+      ...defaultSettings,
+      token: "token",
+      autoSummarize: false,
+      summaryRuntime: "daemon" as const,
+      slideRuntime: "daemon" as const,
+    }));
+    await harness.summarize({
+      reason: "manual",
+      loadSettings,
+      opts: { expectedTab: { id: 8, url: youtubeUrl } },
+    });
+    expect(harness.fetchImpl).not.toHaveBeenCalled();
+    await harness.summarize({
+      reason: "manual",
+      loadSettings,
+      opts: { expectedTab: { id: 7, url: youtubeUrl } },
+    });
+    expect(harness.fetchImpl).toHaveBeenCalledOnce();
+    expect((await loadSettings()).autoSummarize).toBe(false);
+  });
+
   it("uses one daemon summarize request for YouTube slides", async () => {
     const harness = createHarness();
 

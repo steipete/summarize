@@ -95,6 +95,7 @@ export default defineConfig({
       permissions: [
         "tabs",
         "activeTab",
+        "contextMenus",
         "storage",
         ...(browser === "firefox" ? [] : ["offscreen" as const]),
         ...(browser === "firefox" ? [] : ["sidePanel" as const]),
