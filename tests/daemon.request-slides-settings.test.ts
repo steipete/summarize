@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type http from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_MAX_CHARS } from "../apps/chrome-extension/src/lib/settings.js";
 import {
   parseSummarizeRequest,
@@ -22,7 +25,109 @@ function createResponse(): http.ServerResponse {
 
 const resolveToolPath = (binary: string) => (binary === "tesseract" ? "/usr/bin/tesseract" : null);
 
+const configHomes: string[] = [];
+
+function createConfigHome(slides: Record<string, unknown>) {
+  const home = mkdtempSync(join(tmpdir(), "summarize-daemon-slides-"));
+  configHomes.push(home);
+  mkdirSync(join(home, ".summarize"));
+  writeFileSync(join(home, ".summarize", "config.json"), JSON.stringify({ slides }));
+  return home;
+}
+
+afterEach(() => {
+  for (const home of configHomes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
 describe("parseSummarizeRequest slides settings", () => {
+  it.each([
+    {
+      name: "inherits numeric defaults and keeps OCR off when the browser omits slidesOcr",
+      config: { max: 12, minDuration: 3, ocr: true, dir: "/tmp/elsewhere" },
+      fields: {},
+      toolsAvailable: true,
+      expected: { ocr: false, maxSlides: 12, minDurationSeconds: 3, autoTuneThreshold: true },
+    },
+    {
+      name: "preserves explicit request overrides including false and zero",
+      config: { max: 12, minDuration: 3, ocr: true, sceneThreshold: 0.2 },
+      fields: { slidesOcr: false, slidesMax: 2, slidesMinDuration: 0, slidesSceneThreshold: 0.5 },
+      toolsAvailable: true,
+      expected: {
+        ocr: false,
+        maxSlides: 2,
+        minDurationSeconds: 0,
+        sceneThreshold: 0.5,
+        autoTuneThreshold: false,
+      },
+    },
+    {
+      name: "honors the browser OCR opt-in when config disables CLI OCR",
+      config: { ocr: false, max: 12 },
+      fields: { slidesOcr: true },
+      toolsAvailable: true,
+      expected: { ocr: true, maxSlides: 12 },
+    },
+    {
+      name: "disables requested OCR when tesseract is unavailable",
+      config: { ocr: true, max: 12 },
+      fields: { slidesOcr: true },
+      toolsAvailable: false,
+      expected: { ocr: false, maxSlides: 12 },
+    },
+  ])("$name", async ({ config, fields, toolsAvailable, expected }) => {
+    const home = createConfigHome(config);
+    const parsed = await parseSummarizeRequest({
+      req: createJsonRequest({ url: "https://example.com/video.mp4", slides: true, ...fields }),
+      res: createResponse(),
+      cors: {},
+      env: { HOME: home },
+      resolveToolPath: toolsAvailable ? resolveToolPath : () => null,
+    });
+    expect(parsed?.slidesSettings).toMatchObject({
+      enabled: true,
+      outputDir: join(home, ".summarize", "slides"),
+      ...expected,
+    });
+  });
+
+  it("inherits an explicit configured scene threshold and reloads config between requests", async () => {
+    const home = createConfigHome({ max: 12, sceneThreshold: 0.2 });
+    for (const maxSlides of [12, 9]) {
+      writeFileSync(
+        join(home, ".summarize", "config.json"),
+        JSON.stringify({ slides: { max: maxSlides, sceneThreshold: 0.2 } }),
+      );
+      const parsed = await parseSummarizeRequest({
+        req: createJsonRequest({ url: "https://example.com/video.mp4", slides: true }),
+        res: createResponse(),
+        cors: {},
+        env: { HOME: home },
+        resolveToolPath,
+      });
+      expect(parsed?.slidesSettings).toMatchObject({
+        maxSlides,
+        sceneThreshold: 0.2,
+        autoTuneThreshold: false,
+      });
+    }
+  });
+
+  it.each([{}, { slides: false }])(
+    "does not enable unrequested slides from config: %o",
+    async (fields) => {
+      const home = createConfigHome({ enabled: true, ocr: true, max: 12 });
+      const parsed = await parseSummarizeRequest({
+        req: createJsonRequest({ url: "https://example.com/video.mp4", ...fields }),
+        res: createResponse(),
+        cors: {},
+        env: { HOME: home },
+        resolveToolPath,
+      });
+      expect(parsed?.slidesSettings).toBeNull();
+    },
+  );
+
   it("accepts the largest extension page-text payload plus JSON overhead", async () => {
     const body = {
       url: "https://example.com/article",

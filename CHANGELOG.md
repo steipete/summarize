@@ -2,6 +2,8 @@
 
 ## 0.28.1 - Unreleased
 
+- Daemon slides: inherit numeric extraction defaults from config while preserving request overrides, explicit browser/API OCR opt-in, and confined artifact paths (#590, thanks @cmce6171).
+
 - CLI config: support a persistent request `timeout`, with explicit `--timeout` flags taking precedence and the two-minute default preserved (#578, thanks @curtisholtt).
 
 ## 0.28.0 - 2026-12-05

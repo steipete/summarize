@@ -1,5 +1,6 @@
 import type http from "node:http";
 import type { SummarizeRequestBody } from "@steipete/summarize-core/runtime";
+import { loadSummarizeConfig } from "../config.js";
 import { resolveRunOverrides, type RunOverrides } from "../run/run-settings.js";
 import type { SlideSettings } from "../slides/index.js";
 import { resolveSlideSettings } from "../slides/index.js";
@@ -49,10 +50,22 @@ function resolveRequestSlidesSettings({
     slidesMinDuration: request.slidesMinDuration,
     cwd: resolveHomeDir(env),
   };
-  const settings = resolveSlideSettings(input);
+  const requestedSettings = resolveSlideSettings(input);
+  if (!requestedSettings) return null;
+
+  const defaults = loadSummarizeConfig({ env }).config?.slides;
+  const effectiveInput = {
+    ...input,
+    slidesSceneThreshold: request.slidesSceneThreshold ?? defaults?.sceneThreshold,
+    slidesSceneThresholdExplicit:
+      input.slidesSceneThresholdExplicit || typeof defaults?.sceneThreshold === "number",
+    slidesMax: request.slidesMax ?? defaults?.max,
+    slidesMinDuration: request.slidesMinDuration ?? defaults?.minDuration,
+  };
+  const settings = defaults ? resolveSlideSettings(effectiveInput) : requestedSettings;
   if (!settings?.ocr || resolveToolPath("tesseract", env, "TESSERACT_PATH") !== null)
     return settings;
-  return resolveSlideSettings({ ...input, slidesOcr: false });
+  return resolveSlideSettings({ ...effectiveInput, slidesOcr: false });
 }
 
 export type ParsedSummarizeRequest = {
