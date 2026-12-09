@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.28.1 - Unreleased
+## 0.29.1 - Unreleased
+
+## 0.29.0 - 2026-12-09
+
+**Highlights:** Manual page summaries from the browser context menu, persistent CLI request timeouts, and reliable configured slide extraction defaults.
 
 - Browser: add a localized page context-menu action that opens the panel for one manual summary without changing Auto, with tab/navigation guards (#509, thanks @BlackHoleExelion).
 
