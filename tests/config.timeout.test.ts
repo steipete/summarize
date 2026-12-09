@@ -1,12 +1,19 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { loadSummarizeConfig } from "../src/config.js";
 import { resolveRunnerFlags } from "../src/run/runner-flags.js";
 
+const homes: string[] = [];
+
+afterEach(() => {
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
 function makeHome(config: unknown): string {
   const home = mkdtempSync(join(tmpdir(), "summarize-timeout-config-"));
+  homes.push(home);
   mkdirSync(join(home, ".summarize"), { recursive: true });
   writeFileSync(join(home, ".summarize", "config.json"), JSON.stringify(config), "utf8");
   return home;
