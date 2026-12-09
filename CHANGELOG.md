@@ -2,6 +2,8 @@
 
 ## 0.28.1 - Unreleased
 
+- CLI config: support a persistent request `timeout`, with explicit `--timeout` flags taking precedence and the two-minute default preserved (#578, thanks @curtisholtt).
+
 ## 0.28.0 - 2026-12-05
 
 **Highlights:** Current OpenAI and Claude models, cheaper OpenAI defaults, reliable browser summaries, and local-document extraction.
