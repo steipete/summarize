@@ -34,7 +34,11 @@ describe("refresh-free catalog", () => {
       expect.objectContaining({ id: "vendor/model:free" }),
     ]);
     expect(fetchImpl).toHaveBeenCalledWith("https://openrouter.ai/api/v1/models", {
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        "HTTP-Referer": "https://github.com/steipete/summarize",
+        "X-Title": "summarize",
+      },
     });
   });
 

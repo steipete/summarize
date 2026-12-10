@@ -270,6 +270,7 @@ function formatProvider(hint: string): string {
   if (hint === "gemini") return "Gemini";
   if (hint === "openai") return "Whisper/OpenAI";
   if (hint === "fal") return "Whisper/FAL";
+  if (hint === "openrouter") return "OpenRouter";
   return "Whisper";
 }
 

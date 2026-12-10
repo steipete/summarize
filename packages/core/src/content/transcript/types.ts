@@ -37,6 +37,7 @@ export interface ProviderFetchOptions {
   openaiApiKey?: string | null;
   assemblyaiApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   elevenlabsApiKey?: string | null;
   mediaCache?: MediaCache | null;
   resolveTwitterCookies?: ResolveTwitterCookies | null;

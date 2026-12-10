@@ -4,6 +4,9 @@ export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = "gemini-2.5-flash";
 export const GEMINI_TRANSCRIPTION_MODEL_ENV = "SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL";
 export const DEFAULT_DEEPGRAM_TRANSCRIPTION_MODEL = "nova-3";
 export const DEEPGRAM_TRANSCRIPTION_MODEL_ENV = "SUMMARIZE_DEEPGRAM_TRANSCRIPTION_MODEL";
+export const DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL = "openai/whisper-large-v3-turbo";
+export const OPENROUTER_TRANSCRIPTION_ENV = "SUMMARIZE_OPENROUTER_TRANSCRIPTION";
+export const OPENROUTER_TRANSCRIPTION_MODEL_ENV = "SUMMARIZE_OPENROUTER_TRANSCRIPTION_MODEL";
 export const TRANSCRIPTION_PROVIDER_ENV_LIST = [
   "GROQ_API_KEY",
   "ASSEMBLYAI_API_KEY",
@@ -123,6 +126,35 @@ export function resolveGeminiTranscriptionModel(env?: Env): string {
 export function resolveDeepgramTranscriptionModel(env?: Env): string {
   const source = env ?? process.env;
   return source[DEEPGRAM_TRANSCRIPTION_MODEL_ENV]?.trim() || DEFAULT_DEEPGRAM_TRANSCRIPTION_MODEL;
+}
+
+export function isOpenRouterTranscriptionEnabled(env?: Env): boolean {
+  const source = env ?? process.env;
+  if (normalizeApiKey(source[OPENROUTER_TRANSCRIPTION_MODEL_ENV])) return true;
+  const raw = normalizeApiKey(source[OPENROUTER_TRANSCRIPTION_ENV]);
+  if (!raw) return false;
+  return /^(?:1|true|yes|on)$/i.test(raw);
+}
+
+export function resolveOpenRouterTranscriptionApiKey({
+  env,
+  openrouterApiKey,
+}: {
+  env?: Env;
+  openrouterApiKey?: string | null;
+}): string | null {
+  const explicit = normalizeApiKey(openrouterApiKey);
+  if (explicit) return explicit;
+  const source = env ?? process.env;
+  if (!isOpenRouterTranscriptionEnabled(source)) return null;
+  return normalizeApiKey(source.OPENROUTER_API_KEY);
+}
+
+export function resolveOpenRouterTranscriptionModel(env?: Env): string {
+  const source = env ?? process.env;
+  return (
+    source[OPENROUTER_TRANSCRIPTION_MODEL_ENV]?.trim() || DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL
+  );
 }
 
 export function buildMissingTranscriptionProviderMessage(): string {

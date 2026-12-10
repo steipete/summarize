@@ -1,3 +1,5 @@
+import { OPENROUTER_ATTRIBUTION_HEADERS } from "@steipete/summarize-core";
+
 function truncateList(items: string[], max: number): string {
   const normalized = items.map((item) => item.trim()).filter(Boolean);
   if (normalized.length <= max) return normalized.join(", ");
@@ -32,7 +34,7 @@ async function resolveOpenRouterProvidersForModels({
       const url = `https://openrouter.ai/api/v1/models/${encodeURIComponent(parsed.author)}/${encodeURIComponent(parsed.slug)}/endpoints`;
       try {
         const response = await fetchImpl(url, {
-          headers: { Accept: "application/json" },
+          headers: { Accept: "application/json", ...OPENROUTER_ATTRIBUTION_HEADERS },
           signal: AbortSignal.timeout(Math.min(timeoutMs, 15_000)),
         });
         if (!response.ok) return;

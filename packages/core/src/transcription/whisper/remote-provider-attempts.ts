@@ -11,6 +11,11 @@ import { transcribeWithFal } from "./fal.js";
 import { isFfmpegAvailable } from "./ffmpeg.js";
 import { transcribeFileWithGemini, transcribeWithGemini } from "./gemini.js";
 import { transcribeWithOpenAi } from "./openai.js";
+import {
+  transcribeFileWithOpenRouter,
+  transcribeWithOpenRouter,
+  type OpenRouterTranscriptionResult,
+} from "./openrouter.js";
 import type {
   ProviderResult,
   TranscriptionBytes,
@@ -73,13 +78,31 @@ export async function attemptRemoteProvider(
       case "fal":
         if (source.kind !== "bytes") throw new Error("FAL transcription requires prepared bytes");
         return transcribeWithFal(source.bytes, source.mediaType, options.falApiKey!);
+      case "openrouter":
+        return source.kind === "file"
+          ? transcribeFileWithOpenRouter({
+              filePath: source.filePath,
+              mediaType: source.mediaType,
+              filename: source.filename,
+              apiKey: options.openrouterApiKey!,
+              env: options.env,
+            })
+          : transcribeWithOpenRouter(
+              source.bytes,
+              source.mediaType,
+              source.filename,
+              options.openrouterApiKey!,
+              { env: options.env },
+            );
     }
   });
 }
 
 async function callProvider(
   provider: Exclude<CloudProvider, "openai">,
-  transcribe: () => Promise<string | null | DeepgramTranscriptionResult>,
+  transcribe: () => Promise<
+    string | null | DeepgramTranscriptionResult | OpenRouterTranscriptionResult
+  >,
 ): Promise<ProviderResult> {
   const label = cloudProviderLabel(provider, true);
   try {
@@ -101,7 +124,8 @@ async function callProvider(
     return {
       kind: "error",
       error:
-        (provider === "assemblyai" || provider === "deepgram") && error instanceof Error
+        (provider === "assemblyai" || provider === "deepgram" || provider === "openrouter") &&
+        error instanceof Error
           ? error
           : wrapError(`${label} transcription failed`, error),
     };

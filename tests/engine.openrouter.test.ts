@@ -57,9 +57,13 @@ describe("OpenRouter routing diagnostics", () => {
   it("keeps sorted, unique provider hints from a successful response", async () => {
     const requests: string[] = [];
     let accept: string | undefined;
+    let referer: string | string[] | undefined;
+    let title: string | string[] | undefined;
     const fetchImpl = await providerServer((request, response) => {
       requests.push(request.url ?? "");
       accept = request.headers.accept;
+      referer = request.headers["http-referer"];
+      title = request.headers["x-title"];
       sendProviders(response, ["Provider B", "Provider A", "Provider B"]);
     });
 
@@ -72,6 +76,8 @@ describe("OpenRouter routing diagnostics", () => {
     expect(message).toContain("Providers to allow: Provider A, Provider B.");
     expect(requests).toEqual(["/api/v1/models/vendor/model%3Afree/endpoints"]);
     expect(accept).toBe("application/json");
+    expect(referer).toBe("https://github.com/steipete/summarize");
+    expect(title).toBe("summarize");
   });
 
   it("cancels a stalled body after response headers arrive", async () => {
