@@ -39,6 +39,12 @@ Configuration-only allowlists stay separate: legacy `apiKeys` names belong to `s
 Keep it selection-focused.
 Do not add provider-specific capability branches there unless the registry cannot express them.
 
+OpenRouter's default model in the browser extension's Direct mode and the CLI's
+OpenRouter fallback for LLM Markdown conversion is `openai/gpt-6-luna`.
+OpenRouter lists `openai/gpt-5-mini` as expiring on December 11, 2026 in its
+[model catalog API](https://openrouter.ai/api/v1/models). Update any explicit
+pins to it yourself; saved model choices and custom Direct endpoints are unchanged.
+
 ## Execution
 
 - `src/llm/generate-text.ts`
