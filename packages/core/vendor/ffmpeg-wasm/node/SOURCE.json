@@ -1,6 +1,29 @@
 {
   "repository": "https://github.com/openclaw/ffmpeg-wasm",
-  "commit": "19d425b80db2bfe2621f653de65599494aed4072",
-  "ffmpegVersion": "n8.1.1",
-  "license": "LGPL-2.1-or-later"
+  "tag": "v0.1.2",
+  "commit": "b26a676230fb959093319f31c669e7481af218c3",
+  "ffmpegVersion": "n9.0.2",
+  "emscriptenVersion": "6.0.11",
+  "lameCommit": "2badea1974ae36cb8312afe99cff1e6b3b5decee",
+  "libvpxVersion": "v1.17.0",
+  "license": "LGPL-2.1-or-later",
+  "artifact": {
+    "url": "https://github.com/openclaw/ffmpeg-wasm/actions/runs/48789378824/artifacts/16523834823",
+    "sha256": "bc0ca323568e96ac845b22ac104bb438ef8338ea9062ceafa9da32d229015c08"
+  },
+  "sha256": {
+    "COPYING.GPLv2": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+    "COPYING.GPLv3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "COPYING.LGPLv2.1": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "COPYING.LGPLv3": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+    "LICENSE.libvpx": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615",
+    "LICENSE.md": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
+    "PATENTS.libvpx": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+    "ffmpeg.js": "97bd46fc2debd6bfc4963584659a35cf380e5c8319c7a80373f3733b58895d87",
+    "ffmpeg_g": "97bd46fc2debd6bfc4963584659a35cf380e5c8319c7a80373f3733b58895d87",
+    "ffmpeg_g.wasm": "2a5e261576aacc590fe97c8aaa918410dab74e0a9af204785345f38564c5fab7",
+    "ffprobe.js": "b43dea03ca635b775e7a3c1d9fd4927f2812b0a8b41908c5eb634dfa65afb80f",
+    "ffprobe_g": "b43dea03ca635b775e7a3c1d9fd4927f2812b0a8b41908c5eb634dfa65afb80f",
+    "ffprobe_g.wasm": "1c213bb105b791e55683a3f0a9e30060285d6d57c02b792f8fc6750aa498afdc"
+  }
 }
