@@ -1,12 +1,15 @@
 # Changelog
 
-## 0.29.1 - Unreleased
+## 0.29.2 - Unreleased
+
+## 0.29.1 - 2026-12-12
+
+**Highlights:** Select GPT-6.3 Astra in the CLI or browser, see provider errors in Direct mode, and get security fixes for css-what.
 
 - OpenAI: select GPT-6.3 Astra in the CLI or browser picker with built-in pricing, reasoning checks, and Fast support. Existing model pins and defaults are unchanged.
-- Security: require patched css-what across all selector consumers to prevent selector injection and stack exhaustion on deeply nested selectors.
-
 - Browser Direct mode: surface provider stream errors instead of returning empty answers or executing incomplete tool calls for Anthropic, Google, and OpenAI-compatible providers (#598, thanks @SebTardif).
 - OpenRouter: align Direct Auto and CLI Markdown fallbacks with the native OpenAI Luna default, preserving explicit pins and custom Direct endpoints and disabling reasoning for Luna tool calls (#601, thanks @Anandb71).
+- Security: require patched css-what across all selector consumers to prevent selector injection and stack exhaustion on deeply nested selectors.
 - Maintenance: refresh stabilized provider, HTTP, media, browser-test, Oxc, and GitHub Actions dependencies; replace the Windows escaping backport with patched upstream cross-spawn while retaining Node 24 and the seven-day adoption hold (#596, #597, thanks @dependabot).
 
 ## 0.29.0 - 2026-12-09
