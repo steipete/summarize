@@ -2,6 +2,8 @@
 
 ## 0.29.1 - Unreleased
 
+- Maintenance: refresh stabilized provider, HTTP, media, browser-test, Oxc, and GitHub Actions dependencies; replace the Windows escaping backport with patched upstream cross-spawn while retaining Node 24 and the seven-day adoption hold (#596, #597, thanks @dependabot).
+
 ## 0.29.0 - 2026-12-09
 
 **Highlights:** Manual page summaries from the browser context menu, persistent CLI request timeouts, and reliable configured slide extraction defaults.

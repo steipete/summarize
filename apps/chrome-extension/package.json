@@ -24,14 +24,14 @@
     "@huggingface/transformers": "4.3.2",
     "@mozilla/readability": "0.6.0",
     "@steipete/summarize-core": "workspace:*",
-    "googlevideo": "5.0.1",
+    "googlevideo": "5.1.0",
     "markdown-it": "^15.0.3",
-    "mediabunny": "1.66.4",
+    "mediabunny": "1.66.5",
     "preact": "11.2.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
-    "@types/chrome": "^0.3.7",
+    "@playwright/test": "1.65.2",
+    "@types/chrome": "^0.3.9",
     "typescript": "^7.0.2",
     "web-ext": "10.8.0",
     "wxt": "0.21.5"

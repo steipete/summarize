@@ -65,29 +65,29 @@
     "typecheck": "pnpm -C packages/core typecheck && tsc -p tsconfig.build.json --noEmit && pnpm -C apps/chrome-extension typecheck"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^1.5.2",
+    "@earendil-works/pi-ai": "^1.8.0",
     "@steipete/summarize-core": "workspace:*",
     "bpe-lite": "^0.5.2",
     "commander": "^15.1.0",
     "file-type": "^22.3.0",
     "json5": "^2.2.3",
-    "markdansi": "^0.3.8",
+    "markdansi": "^0.3.9",
     "mime": "^4.1.2",
     "osc-progress": "^0.3.4",
     "tokentally": "^0.1.7",
-    "undici": "8.13.1"
+    "undici": "8.14.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/sanitize-html": "^2.16.2",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
-    "oxc-parser": "^0.160.0",
-    "oxfmt": "0.80.0",
-    "oxlint": "^1.93.0",
-    "oxlint-tsgolint": "^7.0.2007",
+    "oxc-parser": "^0.161.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=24"

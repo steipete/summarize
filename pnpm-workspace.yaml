@@ -13,8 +13,8 @@ minimumReleaseAge: 10080
 overrides:
   adm-zip: 0.6.1
   "brace-expansion@^1.0.0": 1.1.22
-  # Backport 7.1.1's Windows escaping fixes until that release passes the seven-day hold.
-  cross-spawn: 7.0.6
+  # Retain the Windows escaping fixes after the upstream release's seven-day hold.
+  cross-spawn: 7.1.2
   image-size: 2.1.0
   "js-yaml@^4.0.0": 4.3.2
   # 0.18.14 selects a non-module CSSOM browser bundle; allow the fixed line after cooldown.
@@ -26,7 +26,7 @@ overrides:
   shell-quote: 1.12.0
   source-map-js: 1.2.2
   tmp: 0.2.7
-  "cheerio>undici": 7.30.2
+  "cheerio>undici": 7.30.5
   uuid: 14.0.3
   vite: 8.3.8
   # Provider requests use plain JSON schemas, not the SDKs' optional Zod helpers.
@@ -42,5 +42,3 @@ overrides:
 patchedDependencies:
   # Upstream rejects unsafe destinations but still continues after a directory error.
   adm-zip@0.6.1: patches/adm-zip@0.6.1.patch
-  # Exact 7.1.1 runtime fixes for GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, and GHSA-w3gc-668g-rf8f.
-  cross-spawn@7.0.6: patches/cross-spawn@7.0.6.patch
