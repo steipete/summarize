@@ -11,7 +11,7 @@ const spawnRequire = createRequire(eslintRequire.resolve("cross-spawn"));
 const escape = spawnRequire("./lib/util/escape.js");
 const spawn = eslintRequire("cross-spawn");
 
-describe("cross-spawn security backport", () => {
+describe("cross-spawn Windows escaping security", () => {
   it("rejects line breaks and quotes entire command names", () => {
     expect(() => escape.argument("one\ntwo")).toThrow(TypeError);
     expect(() => escape.command("one\rtwo")).toThrow(TypeError);
