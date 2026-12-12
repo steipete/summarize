@@ -31,7 +31,7 @@ Direct OpenAI requests use Responses, including browser tool calls. `OPENAI_USE_
 
 ## Fast mode
 
-GPT-6.3 Astra supports Fast (priority) via `--fast` or `openai/gpt-6.3-astra-fast`. It does not support Ultrafast or Pro mode. `--thinking max` is a reasoning effort, not Pro mode.
+GPT-6.3 Astra supports Fast (priority) via `--fast` or `openai/gpt-6.3-astra-fast`. It does not support Flex, Ultrafast, or Pro mode. `--thinking max` is a reasoning effort, not Pro mode.
 
 Fast mode is a service tier. `--fast` and `--service-tier fast` request it on the selected model. The `fast` / `gpt-fast` presets select GPT-6.2 Sol; the explicit `codex-fast` preset uses the installed Codex CLI's supported default. A `-fast` suffix on cataloged GPT-6 IDs or older GPT-5.4/5.5 IDs selects the original model and fast tier, so existing explicit aliases retain their targets.
 

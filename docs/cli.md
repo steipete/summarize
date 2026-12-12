@@ -44,7 +44,7 @@ Codex GPT Fast:
 
 - `--model codex-fast` maps to `cli/codex/gpt-fast`.
 - OpenAI fast mode is not a CLI model. Use `--model openai/gpt-6.2-sol --fast --thinking medium`; see `docs/openai.md`.
-- For GPT-6.3 Astra, use `--model openai/gpt-6.3-astra --thinking high`. Fast is optional; Pro and Ultrafast are unavailable.
+- For GPT-6.3 Astra, use `--model openai/gpt-6.3-astra --thinking high`. Fast is optional; Flex, Pro, and Ultrafast are unavailable.
 
 ## Auto mode
 

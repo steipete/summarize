@@ -26,7 +26,7 @@ export function validateOpenAiRequestOptions(
       throw new Error(`${entry.name} does not support Pro mode. Use --thinking max instead.`);
     }
     const tier = options?.serviceTier?.trim().toLowerCase();
-    if (tier === "ultrafast" || tier === "pro") {
+    if (tier === "ultrafast" || tier === "pro" || tier === "flex") {
       throw new Error(
         `${entry.name} does not support ${tier}. Use the default or fast service tier.`,
       );

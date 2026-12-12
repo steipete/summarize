@@ -120,7 +120,7 @@ it("resolves GPT-6.3 Astra with published limits and standard pricing", () => {
   ).toThrow("does not support Pro mode");
 });
 
-it.each(["ultrafast", "pro"])(
+it.each(["ultrafast", "pro", "flex"])(
   "rejects %s for GPT-6.3 Astra before sending",
   async (serviceTier) => {
     for (const stream of [false, true]) {
