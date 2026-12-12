@@ -9,6 +9,7 @@ import {
   messageText,
   parseSse,
   providerHttpError,
+  providerStreamError,
   safeJsonObject,
   type DirectStreamEvent,
   type ProviderStreamOptions,
@@ -101,6 +102,8 @@ export async function* streamAnthropic(
   const pendingCalls = new Map<number, { id: string; name: string; arguments: string }>();
   for await (const event of parseSse(response)) {
     const payload = safeJsonObject(event.data);
+    const streamError = providerStreamError(event.event, payload, "Anthropic stream failed.");
+    if (streamError) throw streamError;
     if (event.event === "content_block_start") {
       const index = typeof payload.index === "number" ? payload.index : 0;
       const block =

@@ -2,6 +2,8 @@
 
 ## 0.29.1 - Unreleased
 
+- Browser Direct mode: surface provider stream errors instead of returning empty answers or executing incomplete tool calls for Anthropic, Google, and OpenAI-compatible providers (#598, thanks @SebTardif).
+
 ## 0.29.0 - 2026-12-09
 
 **Highlights:** Manual page summaries from the browser context menu, persistent CLI request timeouts, and reliable configured slide extraction defaults.
