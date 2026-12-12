@@ -6,6 +6,7 @@ import { statSync } from "node:fs";
  */
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isOpenRouterTranscriptionEnabled } from "@steipete/summarize-core";
 import {
   createLinkPreviewClient,
   resolveTranscriptionAvailability,
@@ -94,6 +95,9 @@ export async function executeMediaFile(
   const falKey = ctx.env.FAL_KEY ?? ctx.apiStatus.falApiKey;
   const assemblyaiKey = ctx.env.ASSEMBLYAI_API_KEY ?? ctx.apiStatus.assemblyaiApiKey;
   const deepgramKey = ctx.env.DEEPGRAM_API_KEY ?? ctx.apiStatus.deepgramApiKey;
+  const openrouterKey = isOpenRouterTranscriptionEnabled(ctx.envForRun)
+    ? (ctx.env.OPENROUTER_API_KEY ?? ctx.apiStatus.openrouterApiKey)
+    : null;
   const elevenlabsKey = ctx.env.ELEVENLABS_API_KEY ?? ctx.apiStatus.elevenlabsApiKey;
 
   // Helper to check if a binary is available on PATH
@@ -128,6 +132,7 @@ export async function executeMediaFile(
     groqApiKey: groqKey,
     assemblyaiApiKey: assemblyaiKey ?? ctx.apiStatus.assemblyaiApiKey,
     deepgramApiKey: deepgramKey,
+    openrouterApiKey: openrouterKey,
     elevenlabsApiKey: elevenlabsKey,
     geminiApiKey: geminiKey,
     openaiApiKey: openaiKey,

@@ -1,5 +1,12 @@
 type Env = Record<string, string | undefined>;
 
+export const OPENROUTER_HTTP_REFERER = "https://github.com/steipete/summarize";
+export const OPENROUTER_APP_TITLE = "summarize";
+export const OPENROUTER_ATTRIBUTION_HEADERS = {
+  "HTTP-Referer": OPENROUTER_HTTP_REFERER,
+  "X-Title": OPENROUTER_APP_TITLE,
+} as const;
+
 export function normalizeBaseUrl(raw: string | null | undefined): string | null {
   const trimmed = typeof raw === "string" ? raw.trim() : "";
   return trimmed.length > 0 ? trimmed : null;

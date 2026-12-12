@@ -1,3 +1,4 @@
+import { isOpenRouterTranscriptionEnabled } from "@steipete/summarize-core";
 import { fetchYoutubeSourceMetrics, NEGATIVE_TTL_MS } from "@steipete/summarize-core/content";
 import * as urlUtils from "@steipete/summarize-core/content/url";
 import { buildExtractCacheKey } from "../../../cache.js";
@@ -100,6 +101,9 @@ export function createUrlExtractionSession({
       groqApiKey: model.apiStatus.groqApiKey,
       assemblyaiApiKey: model.apiStatus.assemblyaiApiKey,
       deepgramApiKey: model.apiStatus.deepgramApiKey,
+      openrouterApiKey: isOpenRouterTranscriptionEnabled(io.envForRun)
+        ? model.apiStatus.openrouterApiKey
+        : null,
       elevenlabsApiKey: model.apiStatus.elevenlabsApiKey,
       openaiApiKey: model.apiStatus.openaiApiKey,
       geminiApiKey: model.apiStatus.googleApiKey,

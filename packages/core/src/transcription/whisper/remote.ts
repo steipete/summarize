@@ -71,7 +71,7 @@ export async function transcribeWithRemoteFallbacks(
         notes.push(
           `Media too large for Whisper upload (${formatBytes(fileSize!)}); install ffmpeg to enable chunked transcription`,
         );
-        if (remaining.includes("deepgram")) {
+        if (remaining.includes("deepgram") || remaining.includes("openrouter")) {
           notes.push(
             `Falling back to ${formatCloudFallbackTargets(remaining)} without truncating the media`,
           );

@@ -30,6 +30,7 @@ export interface LinkPreviewClientOptions {
   groqApiKey?: string | null;
   assemblyaiApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   elevenlabsApiKey?: string | null;
   geminiApiKey?: string | null;
   openaiApiKey?: string | null;
@@ -53,6 +54,8 @@ export function createLinkPreviewClient(options: LinkPreviewClientOptions = {}):
   const assemblyaiApiKey =
     typeof options.assemblyaiApiKey === "string" ? options.assemblyaiApiKey : null;
   const deepgramApiKey = typeof options.deepgramApiKey === "string" ? options.deepgramApiKey : null;
+  const openrouterApiKey =
+    typeof options.openrouterApiKey === "string" ? options.openrouterApiKey : null;
   const elevenlabsApiKey =
     typeof options.elevenlabsApiKey === "string" ? options.elevenlabsApiKey : null;
   const geminiApiKey = typeof options.geminiApiKey === "string" ? options.geminiApiKey : null;
@@ -64,6 +67,7 @@ export function createLinkPreviewClient(options: LinkPreviewClientOptions = {}):
     groqApiKey,
     assemblyaiApiKey,
     deepgramApiKey,
+    openrouterApiKey,
     elevenlabsApiKey,
     geminiApiKey,
     openaiApiKey,
@@ -90,6 +94,7 @@ export function createLinkPreviewClient(options: LinkPreviewClientOptions = {}):
         groqApiKey,
         assemblyaiApiKey,
         deepgramApiKey,
+        openrouterApiKey,
         elevenlabsApiKey,
         geminiApiKey,
         openaiApiKey,

@@ -1,12 +1,17 @@
 import { ASSEMBLYAI_TRANSCRIPTION_MODEL_ID } from "./assemblyai.js";
+import { DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL } from "./provider-setup.js";
 
-export type CloudProvider = "assemblyai" | "gemini" | "openai" | "fal" | "deepgram";
+export type CloudProvider = "assemblyai" | "gemini" | "openai" | "fal" | "deepgram" | "openrouter";
 
 type CloudProviderDescriptor = {
   provider: CloudProvider;
   label: string;
   standaloneLabel: string;
-  modelId: (args: { geminiModelId: string; deepgramModelId: string }) => string;
+  modelId: (args: {
+    geminiModelId: string;
+    deepgramModelId: string;
+    openrouterModelId?: string;
+  }) => string;
 };
 
 type CloudProviderKeyState = {
@@ -15,6 +20,7 @@ type CloudProviderKeyState = {
   openaiApiKey: string | null;
   falApiKey: string | null;
   deepgramApiKey: string | null;
+  openrouterApiKey: string | null;
 };
 
 type CloudProviderAvailability = {
@@ -23,6 +29,7 @@ type CloudProviderAvailability = {
   hasOpenai: boolean;
   hasFal: boolean;
   hasDeepgram: boolean;
+  hasOpenRouter?: boolean;
 };
 
 const CLOUD_PROVIDER_DESCRIPTORS: readonly CloudProviderDescriptor[] = [
@@ -56,6 +63,13 @@ const CLOUD_PROVIDER_DESCRIPTORS: readonly CloudProviderDescriptor[] = [
     standaloneLabel: "Deepgram",
     modelId: ({ deepgramModelId }) => `deepgram/${deepgramModelId}`,
   },
+  {
+    provider: "openrouter",
+    label: "OpenRouter",
+    standaloneLabel: "OpenRouter",
+    modelId: ({ openrouterModelId }) =>
+      `openrouter/${openrouterModelId || DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL}`,
+  },
 ] as const;
 
 function getCloudProviderDescriptor(provider: CloudProvider): CloudProviderDescriptor {
@@ -73,6 +87,7 @@ function resolveCloudProviderOrderFromAvailability(
     openaiApiKey: availability.hasOpenai ? "1" : null,
     falApiKey: availability.hasFal ? "1" : null,
     deepgramApiKey: availability.hasDeepgram ? "1" : null,
+    openrouterApiKey: availability.hasOpenRouter ? "1" : null,
   });
 }
 
@@ -83,6 +98,7 @@ export function resolveCloudProviderOrder(state: Partial<CloudProviderKeyState>)
   if (state.openaiApiKey) order.push("openai");
   if (state.falApiKey) order.push("fal");
   if (state.deepgramApiKey) order.push("deepgram");
+  if (state.openrouterApiKey) order.push("openrouter");
   return order;
 }
 
@@ -104,13 +120,19 @@ export function buildCloudModelIdChain({
   availability,
   geminiModelId,
   deepgramModelId,
+  openrouterModelId,
 }: {
   availability: CloudProviderAvailability;
   geminiModelId: string;
   deepgramModelId: string;
+  openrouterModelId?: string;
 }): string | null {
   const parts = resolveCloudProviderOrderFromAvailability(availability).map((provider) =>
-    getCloudProviderDescriptor(provider).modelId({ geminiModelId, deepgramModelId }),
+    getCloudProviderDescriptor(provider).modelId({
+      geminiModelId,
+      deepgramModelId,
+      openrouterModelId,
+    }),
   );
   return parts.length > 0 ? parts.join("->") : null;
 }

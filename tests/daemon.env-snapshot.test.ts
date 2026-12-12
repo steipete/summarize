@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import { buildEnvSnapshotFromEnv } from "../src/daemon/env-snapshot.js";
 
 describe("daemon environment snapshot", () => {
-  it("preserves the Gemini transcription model override", () => {
+  it("preserves the Gemini and OpenRouter transcription model overrides", () => {
     expect(
       buildEnvSnapshotFromEnv({
         SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL: " gemini-2.5-pro ",
+        SUMMARIZE_OPENROUTER_TRANSCRIPTION: " 1 ",
+        SUMMARIZE_OPENROUTER_TRANSCRIPTION_MODEL: " openai/whisper-large-v3 ",
       }),
     ).toEqual({
       SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL: "gemini-2.5-pro",
+      SUMMARIZE_OPENROUTER_TRANSCRIPTION: "1",
+      SUMMARIZE_OPENROUTER_TRANSCRIPTION_MODEL: "openai/whisper-large-v3",
     });
   });
 
