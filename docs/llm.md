@@ -54,6 +54,7 @@ The model picker omits retired Claude models, including Sonnet 4.5 (retired Nove
   - Examples:
     - `cli/codex`
     - `openai/gpt-6.2-sol`
+    - `openai/gpt-6.3-astra` (requires reasoning; see [OpenAI models](openai.md))
     - `codex-fast` (explicit Codex CLI GPT Fast preset)
     - `cli/claude/sonnet`
     - `cli/gemini/flash`

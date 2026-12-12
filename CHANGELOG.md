@@ -2,6 +2,7 @@
 
 ## 0.29.1 - Unreleased
 
+- OpenAI: select GPT-6.3 Astra in the CLI or browser picker with built-in pricing, reasoning checks, and Fast support. Existing model pins and defaults are unchanged.
 - Security: require patched css-what across all selector consumers to prevent selector injection and stack exhaustion on deeply nested selectors.
 
 - Browser Direct mode: surface provider stream errors instead of returning empty answers or executing incomplete tool calls for Anthropic, Google, and OpenAI-compatible providers (#598, thanks @SebTardif).

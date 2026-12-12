@@ -19,6 +19,7 @@ describe("LiteLLM pricing catalog", () => {
     ["gpt-6.1-terra", 1, 5],
     ["gpt-6.2-astra", 8, 40],
     ["gpt-6.2-sol", 2, 10],
+    ["gpt-6.3-astra", 8, 40],
   ] as const)("knows published %s prices and limits without a cache", (id, input, output) => {
     expect(resolveLiteLlmPricingForModelId({}, `openai/${id}`)).toEqual({
       inputUsdPerToken: input / 1_000_000,

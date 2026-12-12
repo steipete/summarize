@@ -214,58 +214,77 @@ describe("current public models", () => {
     expect(body.thinking).toEqual({ type: entry.thinking });
   });
 
-  it("preserves complete encrypted reasoning and output order in the next browser request", async () => {
-    const output = [
-      { type: "reasoning", id: "reason-1", summary: [], encrypted_content: "synthetic-reasoning" },
-      { type: "function_call", id: "item-1", call_id: "call-1", name: "lookup", arguments: "{}" },
-    ];
-    const bodies: Array<Record<string, unknown>> = [];
-    const settings = { provider: "openai" as const, apiKeys: { openai: "test" }, baseUrls: {} };
-    const fetchImpl = vi.fn(async (_url, init) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return new Response(
-        `data: ${JSON.stringify({ type: "response.completed", response: { output } })}\n\n`,
-      );
-    });
-    let assistant;
-    for await (const event of streamDirectModel({
-      model: "openai/gpt-6.2-sol",
-      providerSettings: settings,
-      system: "Help",
-      messages: [],
-      signal: new AbortController().signal,
-      fetchImpl,
-    })) {
-      if (event.type === "assistant") assistant = event.assistant;
-    }
-    expect(assistant?.openaiResponsesOutput).toEqual(output);
-    if (!assistant) throw new Error("Missing assistant");
-    for await (const _ of streamDirectModel({
-      model: "openai/gpt-6.2-sol",
-      providerSettings: settings,
-      system: "Help",
-      messages: [
-        assistant,
+  it.each(["openai/gpt-6.2-astra", "openai/gpt-6.3-astra"])(
+    "resolves %s Fast without changing the pinned model",
+    (model) => {
+      expect(parseRequestedModelId(`${model}-fast`)).toMatchObject({
+        llmModelId: model,
+        requestOptions: { serviceTier: "fast" },
+      });
+    },
+  );
+
+  it.each(["openai/gpt-6.2-sol", "openai/gpt-6.3-astra"])(
+    "preserves complete encrypted reasoning and output order in the next %s browser request",
+    async (model) => {
+      const output = [
         {
-          role: "toolResult",
-          toolCallId: "call-1",
-          toolName: "lookup",
-          content: [{ type: "text", text: "result" }],
-          isError: false,
-          timestamp: 1,
+          type: "reasoning",
+          id: "reason-1",
+          summary: [],
+          encrypted_content: "synthetic-reasoning",
         },
-      ],
-      signal: new AbortController().signal,
-      fetchImpl,
-    })) {
-      /* consume */
-    }
-    expect(bodies[1].input).toEqual([
-      { role: "developer", content: "Help" },
-      ...output,
-      { type: "function_call_output", call_id: "call-1", output: "result" },
-    ]);
-  });
+        { type: "function_call", id: "item-1", call_id: "call-1", name: "lookup", arguments: "{}" },
+      ];
+      const bodies: Array<Record<string, unknown>> = [];
+      const settings = { provider: "openai" as const, apiKeys: { openai: "test" }, baseUrls: {} };
+      const fetchImpl = vi.fn(async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response(
+          `data: ${JSON.stringify({ type: "response.completed", response: { output } })}\n\n`,
+        );
+      });
+      let assistant;
+      for await (const event of streamDirectModel({
+        model,
+        providerSettings: settings,
+        system: "Help",
+        messages: [],
+        signal: new AbortController().signal,
+        fetchImpl,
+      })) {
+        if (event.type === "assistant") assistant = event.assistant;
+      }
+      expect(assistant?.openaiResponsesOutput).toEqual(output);
+      if (!assistant) throw new Error("Missing assistant");
+      for await (const _ of streamDirectModel({
+        model,
+        providerSettings: settings,
+        system: "Help",
+        messages: [
+          assistant,
+          {
+            role: "toolResult",
+            toolCallId: "call-1",
+            toolName: "lookup",
+            content: [{ type: "text", text: "result" }],
+            isError: false,
+            timestamp: 1,
+          },
+        ],
+        signal: new AbortController().signal,
+        fetchImpl,
+      })) {
+        /* consume */
+      }
+      expect(bodies[1].model).toBe(model.slice("openai/".length));
+      expect(bodies[1].input).toEqual([
+        { role: "developer", content: "Help" },
+        ...output,
+        { type: "function_call_output", call_id: "call-1", output: "result" },
+      ]);
+    },
+  );
 
   it("preserves partial browser summaries at the output limit without executing partial tools", async () => {
     const result = await completeDirectText({
