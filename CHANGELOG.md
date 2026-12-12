@@ -2,6 +2,8 @@
 
 ## 0.29.1 - Unreleased
 
+- OpenRouter: align Direct Auto and CLI Markdown fallbacks with the native OpenAI Luna default, preserving explicit pins and custom Direct endpoints and disabling reasoning for Luna tool calls (#601, thanks @Anandb71).
+
 ## 0.29.0 - 2026-12-09
 
 **Highlights:** Manual page summaries from the browser context menu, persistent CLI request timeouts, and reliable configured slide extraction defaults.
