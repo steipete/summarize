@@ -65,6 +65,32 @@ export function safeJsonObject(raw: string): Record<string, unknown> {
   }
 }
 
+function providerErrorText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function providerStreamError(
+  eventName: string,
+  payload: Record<string, unknown>,
+  fallback: string,
+): Error | null {
+  const nested = payload.error;
+  const nestedRecord =
+    nested && typeof nested === "object" ? (nested as Record<string, unknown>) : null;
+  const failed =
+    eventName === "error" ||
+    payload.type === "error" ||
+    typeof nested === "string" ||
+    nestedRecord !== null;
+  if (!failed) return null;
+  const message =
+    providerErrorText(nested) ||
+    providerErrorText(nestedRecord?.message) ||
+    providerErrorText(payload.message) ||
+    fallback;
+  return new Error(message);
+}
+
 export async function* parseSse(
   response: Response,
 ): AsyncGenerator<{ event: string; data: string }> {

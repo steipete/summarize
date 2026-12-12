@@ -9,6 +9,7 @@ import {
   messageText,
   parseSse,
   providerHttpError,
+  providerStreamError,
   safeJsonObject,
   type DirectStreamEvent,
   type ProviderStreamOptions,
@@ -107,6 +108,8 @@ export async function* streamOpenAiCompatible(
   for await (const event of parseSse(response)) {
     if (event.data === "[DONE]") break;
     const payload = safeJsonObject(event.data);
+    const streamError = providerStreamError(event.event, payload, "OpenAI stream failed.");
+    if (streamError) throw streamError;
     const choice = Array.isArray(payload.choices)
       ? (payload.choices[0] as Record<string, unknown> | undefined)
       : undefined;
