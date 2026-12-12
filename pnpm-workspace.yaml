@@ -15,6 +15,7 @@ overrides:
   "brace-expansion@^1.0.0": 1.1.22
   # Retain the Windows escaping fixes after the upstream release's seven-day hold.
   cross-spawn: 7.1.2
+  css-what: 8.1.0
   image-size: 2.1.0
   "js-yaml@^4.0.0": 4.3.2
   # 0.18.14 selects a non-module CSSOM browser bundle; allow the fixed line after cooldown.
