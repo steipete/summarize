@@ -14,13 +14,24 @@ export function openAiGpt6RequiresReasoning(modelId: string): boolean {
   return findOpenAiGpt6Entry(stripOpenAiProviderPrefix(modelId))?.requiresReasoning ?? false;
 }
 
-export function validateOpenAiReasoningEffort(
+export function validateOpenAiRequestOptions(
   provider: string,
   modelId: string,
   options: ModelRequestOptions | undefined,
 ): void {
   if (provider !== "openai") return;
   const entry = findOpenAiGpt6Entry(stripOpenAiProviderPrefix(modelId));
+  if (entry?.id === "gpt-6.3-astra") {
+    if (options?.reasoningEffort?.trim().toLowerCase() === "pro") {
+      throw new Error(`${entry.name} does not support Pro mode. Use --thinking max instead.`);
+    }
+    const tier = options?.serviceTier?.trim().toLowerCase();
+    if (tier === "ultrafast" || tier === "pro") {
+      throw new Error(
+        `${entry.name} does not support ${tier}. Use the default or fast service tier.`,
+      );
+    }
+  }
   if (options?.reasoningEffort === "max" && !entry) {
     throw new Error(
       `--thinking max is supported only for GPT-6 models in the built-in catalog; received ${modelId}.`,

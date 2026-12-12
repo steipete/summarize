@@ -28,7 +28,7 @@ import { completeGoogleText } from "./providers/google.js";
 import { enableMinimaxReasoningSplit } from "./providers/minimax.js";
 import { resolveOpenAiCompatibleGatewayModel, resolveXaiModel } from "./providers/models.js";
 import { completeOpenAiText } from "./providers/openai.js";
-import { validateOpenAiReasoningEffort } from "./providers/openai/request-options.js";
+import { validateOpenAiRequestOptions } from "./providers/openai/request-options.js";
 import { extractText, throwIfAssistantMessageFailed } from "./providers/shared.js";
 import type { OpenAiClientConfig } from "./providers/types.js";
 import type { LlmTokenUsage } from "./types.js";
@@ -94,7 +94,7 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
     onRetry,
   } = args;
   const parsed = parseGatewayStyleModelId(modelId);
-  validateOpenAiReasoningEffort(parsed.provider, parsed.model, requestOptions);
+  validateOpenAiRequestOptions(parsed.provider, parsed.model, requestOptions);
   const providerProfile = getGatewayProviderProfile(parsed.provider);
   const effectiveTemperature = resolveEffectiveTemperature({
     provider: parsed.provider,

@@ -32,7 +32,7 @@ import {
 import { completeOpenAiText, streamOpenAiText } from "./providers/openai.js";
 import {
   isOpenAiGpt6ModelId,
-  validateOpenAiReasoningEffort,
+  validateOpenAiRequestOptions,
 } from "./providers/openai/request-options.js";
 import { isApiOpenAiBaseUrl } from "./providers/openai/transport.js";
 import { extractText } from "./providers/shared.js";
@@ -249,7 +249,7 @@ export async function streamTextWithContext({
   requestOptions,
 }: StreamTextWithContextArgs): Promise<StreamTextResult> {
   const parsed = parseGatewayStyleModelId(modelId);
-  validateOpenAiReasoningEffort(parsed.provider, parsed.model, requestOptions);
+  validateOpenAiRequestOptions(parsed.provider, parsed.model, requestOptions);
   const providerProfile = getGatewayProviderProfile(parsed.provider);
   if (!supportsStreaming(parsed.provider)) {
     throw createUnsupportedFunctionalityError(

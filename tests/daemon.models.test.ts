@@ -21,6 +21,7 @@ describe("daemon /v1/models", () => {
       "gpt-6.1-terra",
       "gpt-6.2-astra",
       "gpt-6.2-sol",
+      "gpt-6.3-astra",
     ]) {
       expect(result.options.filter((option) => option.id === `openai/${id}`)).toHaveLength(1);
     }
