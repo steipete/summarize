@@ -4,6 +4,7 @@
 
 - Browser Direct mode: surface provider stream errors instead of returning empty answers or executing incomplete tool calls for Anthropic, Google, and OpenAI-compatible providers (#598, thanks @SebTardif).
 - OpenRouter: align Direct Auto and CLI Markdown fallbacks with the native OpenAI Luna default, preserving explicit pins and custom Direct endpoints and disabling reasoning for Luna tool calls (#601, thanks @Anandb71).
+- Maintenance: refresh stabilized provider, HTTP, media, browser-test, Oxc, and GitHub Actions dependencies; replace the Windows escaping backport with patched upstream cross-spawn while retaining Node 24 and the seven-day adoption hold (#596, #597, thanks @dependabot).
 
 ## 0.29.0 - 2026-12-09
 
