@@ -7,9 +7,12 @@ export type DirectModelConfig = {
   apiKey: string;
 };
 
+export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+export const OPENROUTER_LUNA_MODEL = "openai/gpt-6-luna";
+
 const DEFAULT_MODELS: Record<DirectModelConfig["provider"], string> = {
   openai: "gpt-6-luna",
-  openrouter: "openai/gpt-5-mini",
+  openrouter: OPENROUTER_LUNA_MODEL,
   anthropic: "claude-sonnet-5-5",
   google: "gemini-3-flash",
   xai: "grok-4-fast-non-reasoning",
@@ -21,7 +24,7 @@ const DEFAULT_MODELS: Record<DirectModelConfig["provider"], string> = {
 
 const DEFAULT_BASE_URLS: Record<DirectModelConfig["provider"], string> = {
   openai: "https://api.openai.com/v1",
-  openrouter: "https://openrouter.ai/api/v1",
+  openrouter: OPENROUTER_BASE_URL,
   anthropic: "https://api.anthropic.com",
   google: "https://generativelanguage.googleapis.com/v1beta",
   xai: "https://api.x.ai/v1",
@@ -115,9 +118,15 @@ export function resolveDirectModel(
       ? "openrouter"
       : resolveAutoProvider(settings);
   assertActiveProvider(provider);
+  const configuredBaseUrl = settings.baseUrls[provider]?.trim();
+  const baseUrl = trimTrailingSlash(configuredBaseUrl || DEFAULT_BASE_URLS[provider]);
+  const defaultModel =
+    provider === "openrouter" && baseUrl !== OPENROUTER_BASE_URL
+      ? "openai/gpt-5-mini"
+      : DEFAULT_MODELS[provider];
   const model =
     !parsed.model || requestedModel === "auto" || requestedModel === "gpt-fast"
-      ? DEFAULT_MODELS[provider]
+      ? defaultModel
       : requestedModel === "free" && provider === "openrouter"
         ? "openrouter/free"
         : parsed.model;
@@ -128,11 +137,10 @@ export function resolveDirectModel(
   if (!apiKey) {
     throw new Error(`Add an API key for ${providerLabel(provider)} in Settings > Runtime.`);
   }
-  const configuredBaseUrl = settings.baseUrls[provider]?.trim();
   return {
     provider,
     model,
     apiKey,
-    baseUrl: trimTrailingSlash(configuredBaseUrl || DEFAULT_BASE_URLS[provider]),
+    baseUrl,
   };
 }

@@ -3,6 +3,7 @@ import type {
   AgentTool as Tool,
   AgentToolCall as ToolCall,
 } from "@steipete/summarize-core/runtime";
+import { OPENROUTER_BASE_URL, OPENROUTER_LUNA_MODEL } from "./config";
 import { streamOpenAiResponses } from "./openai-responses";
 import {
   assistantMessage,
@@ -86,6 +87,10 @@ export async function* streamOpenAiCompatible(
     headers["HTTP-Referer"] = "https://summarize.sh";
     headers["X-Title"] = "Summarize";
   }
+  const openRouterLuna =
+    config.provider === "openrouter" &&
+    config.baseUrl === OPENROUTER_BASE_URL &&
+    config.model === OPENROUTER_LUNA_MODEL;
   const response = await options.fetchImpl(`${config.baseUrl}/chat/completions`, {
     method: "POST",
     headers,
@@ -97,6 +102,7 @@ export async function* streamOpenAiCompatible(
         ? { max_completion_tokens: options.maxTokens }
         : { max_tokens: options.maxTokens }),
       ...(config.provider === "minimax" ? { reasoning_split: true } : {}),
+      ...(openRouterLuna && options.tools.length > 0 ? { reasoning: { effort: "none" } } : {}),
       ...(options.tools.length > 0 ? { tools: toOpenAiTools(options.tools) } : {}),
     }),
     signal: options.signal,

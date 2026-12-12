@@ -99,7 +99,7 @@ export function createMarkdownConverters(
       return resolveMarkdownModel("openai/gpt-6-luna");
     }
     if (ctx.model.apiStatus.openrouterConfigured) {
-      return resolveMarkdownModel("openrouter/openai/gpt-5-mini");
+      return resolveMarkdownModel("openrouter/openai/gpt-6-luna");
     }
     if (ctx.model.apiStatus.anthropicConfigured) {
       return resolveMarkdownModel("anthropic/claude-sonnet-5-5");
