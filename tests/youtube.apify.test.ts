@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  apifyYoutubeCacheTag,
   DEFAULT_APIFY_YOUTUBE_ACTOR,
   fetchTranscriptWithApify,
   resolveApifyYoutubeActor,
 } from "../packages/core/src/content/transcript/providers/youtube/apify.js";
+import { daemonTranscriptNamespace } from "../src/daemon/transcript-namespace.js";
 
 describe("YouTube Apify transcript provider", () => {
   it("returns null when token is missing", async () => {
@@ -147,5 +149,25 @@ describe("resolveApifyYoutubeActor", () => {
     expect(resolve("a/b/c")).toBe(DEFAULT_APIFY_YOUTUBE_ACTOR);
     expect(resolve("../acts")).toBe(DEFAULT_APIFY_YOUTUBE_ACTOR);
     expect(resolve("someone/name?token=x")).toBe(DEFAULT_APIFY_YOUTUBE_ACTOR);
+  });
+});
+
+describe("Apify Actor cache identity", () => {
+  it("keeps default cache keys and separates custom Actors", () => {
+    expect(apifyYoutubeCacheTag({})).toBeNull();
+    expect(
+      apifyYoutubeCacheTag({ SUMMARIZE_APIFY_YOUTUBE_ACTOR: DEFAULT_APIFY_YOUTUBE_ACTOR }),
+    ).toBeNull();
+    expect(apifyYoutubeCacheTag({ SUMMARIZE_APIFY_YOUTUBE_ACTOR: "someone/name" })).toBe(
+      "apify=someone~name",
+    );
+    expect(apifyYoutubeCacheTag({ SUMMARIZE_APIFY_YOUTUBE_ACTOR: "a/b/c" })).toBeNull();
+  });
+
+  it("gives the daemon a separate transcript namespace for a custom Actor", () => {
+    expect(daemonTranscriptNamespace({})).toBe("yt:auto");
+    expect(daemonTranscriptNamespace({ SUMMARIZE_APIFY_YOUTUBE_ACTOR: "someone/name" })).toBe(
+      "yt:auto:apify=someone~name",
+    );
   });
 });

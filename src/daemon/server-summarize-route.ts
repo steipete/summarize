@@ -20,6 +20,7 @@ import {
   toExtractOnlySlidesPayload,
 } from "./server-summarize-execution.js";
 import { parseSummarizeRequest } from "./server-summarize-request.js";
+import { daemonTranscriptNamespace } from "./transcript-namespace.js";
 import { assertDaemonUrlFetchAllowed, createDaemonUrlFetchGuard } from "./url-fetch-guard.js";
 
 type ResolveToolPath = (
@@ -133,7 +134,10 @@ export async function handleSummarizeRoute({
       }
     }
 
-    await refreshCacheStoreIfMissing({ cacheState, transcriptNamespace: "yt:auto" });
+    await refreshCacheStoreIfMissing({
+      cacheState,
+      transcriptNamespace: daemonTranscriptNamespace(env),
+    });
     if (extractOnly) {
       const extractTask = (async () => {
         try {

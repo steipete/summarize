@@ -29,6 +29,16 @@ export function resolveApifyYoutubeActor(env?: Record<string, string | undefined
   return parts.join("~");
 }
 
+/**
+ * Cache tag for the configured Actor, or null for the default Actor. Callers add it to the
+ * transcript and extraction cache keys, so switching Actors never returns another Actor's
+ * cached transcript, while caches written with the default Actor keep their keys.
+ */
+export function apifyYoutubeCacheTag(env?: Record<string, string | undefined>): string | null {
+  const actor = resolveApifyYoutubeActor(env);
+  return actor === DEFAULT_APIFY_YOUTUBE_ACTOR ? null : `apify=${actor}`;
+}
+
 function joinTextLines(items: unknown): string | null {
   if (!Array.isArray(items)) return null;
   const lines: string[] = [];

@@ -1,4 +1,8 @@
-import { fetchYoutubeSourceMetrics, NEGATIVE_TTL_MS } from "@steipete/summarize-core/content";
+import {
+  apifyYoutubeCacheTag,
+  fetchYoutubeSourceMetrics,
+  NEGATIVE_TTL_MS,
+} from "@steipete/summarize-core/content";
 import * as urlUtils from "@steipete/summarize-core/content/url";
 import { buildExtractCacheKey } from "../../../cache.js";
 import {
@@ -121,6 +125,7 @@ export function createUrlExtractionSession({
     onProgress,
   });
 
+  const apifyCacheTag = apifyYoutubeCacheTag(io.envForRun);
   const fetchWithCache = async (
     targetUrl: string,
     { bypassExtractCache = false }: { bypassExtractCache?: boolean } = {},
@@ -144,6 +149,7 @@ export function createUrlExtractionSession({
               markdownMode: options.markdownMode ?? null,
               transcriptTimestamps: options.transcriptTimestamps ?? false,
               transcriptDiarization: options.transcriptDiarization ?? null,
+              ...(apifyCacheTag ? { apifyYoutubeActor: apifyCacheTag } : {}),
               speakerIdentification: flags.speakerIdentification
                 ? {
                     sourceKey: flags.speakerIdentification.sourceKey,
