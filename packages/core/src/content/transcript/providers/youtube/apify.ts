@@ -1,18 +1,38 @@
 import { fetchWithTimeout } from "../../../link-preview/fetch-with-timeout.js";
 import { isRecord } from "../../utils.js";
 
-const PINTO_YOUTUBE_TRANSCRIPT_SCRAPER_ACTOR = "faVsWy9VTSNVIhWpR";
+/** Pinto Studio's "Youtube Transcript Scraper". */
+export const DEFAULT_APIFY_YOUTUBE_ACTOR = "faVsWy9VTSNVIhWpR";
+export const APIFY_YOUTUBE_ACTOR_ENV = "SUMMARIZE_APIFY_YOUTUBE_ACTOR";
 
-type ApifyTranscriptItem = Record<string, unknown> & {
-  data?: unknown;
-};
+const ACTOR_PART = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-function normalizePintoTranscript(raw: unknown): string | null {
-  if (!isRecord(raw)) return null;
-  const data = raw.data;
-  if (!Array.isArray(data)) return null;
+/**
+ * Accepts an Actor id (`faVsWy9VTSNVIhWpR`), `username/actor-name`, `username~actor-name`
+ * or an Apify Store link, and returns the form the Apify API takes in its path.
+ * Anything else falls back to the default Actor.
+ */
+export function resolveApifyYoutubeActor(env?: Record<string, string | undefined>): string {
+  const raw = (env ?? process.env)[APIFY_YOUTUBE_ACTOR_ENV]?.trim();
+  if (!raw) return DEFAULT_APIFY_YOUTUBE_ACTOR;
+
+  let value = raw;
+  const storeLink = /^(?:https?:\/\/)?(?:www\.|console\.)?apify\.com\/(?:actors\/)?([^?#]+)/i.exec(
+    value,
+  );
+  if (storeLink?.[1]) value = storeLink[1].replace(/\/+$/, "");
+
+  const parts = value.split(/[/~]/);
+  if (parts.length > 2 || !parts.every((part) => ACTOR_PART.test(part))) {
+    return DEFAULT_APIFY_YOUTUBE_ACTOR;
+  }
+  return parts.join("~");
+}
+
+function joinTextLines(items: unknown): string | null {
+  if (!Array.isArray(items)) return null;
   const lines: string[] = [];
-  for (const item of data) {
+  for (const item of items) {
     if (!isRecord(item)) continue;
     const text = typeof item.text === "string" ? item.text.trim() : "";
     if (text) lines.push(text);
@@ -20,10 +40,28 @@ function normalizePintoTranscript(raw: unknown): string | null {
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
+/**
+ * Reads one dataset item. Supports Pinto Studio's `data: [{ text }]` and the common
+ * shapes of other transcript Actors: a `text` or `transcript` string, or a
+ * `transcript` / `segments` array of `{ text }`.
+ */
+function normalizeApifyTranscriptItem(item: Record<string, unknown>): string | null {
+  const fromSegments =
+    joinTextLines(item.data) ?? joinTextLines(item.transcript) ?? joinTextLines(item.segments);
+  if (fromSegments) return fromSegments;
+
+  for (const key of ["text", "transcript"] as const) {
+    const value = item[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
 export const fetchTranscriptWithApify = async (
   fetchImpl: typeof fetch,
   apifyApiToken: string | null,
   url: string,
+  actor: string = DEFAULT_APIFY_YOUTUBE_ACTOR,
 ): Promise<string | null> => {
   if (!apifyApiToken) {
     return null;
@@ -32,12 +70,15 @@ export const fetchTranscriptWithApify = async (
   try {
     const response = await fetchWithTimeout(
       fetchImpl,
-      `https://api.apify.com/v2/acts/${PINTO_YOUTUBE_TRANSCRIPT_SCRAPER_ACTOR}/run-sync-get-dataset-items?token=${apifyApiToken}`,
+      `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?token=${apifyApiToken}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // `videoUrl` is Pinto Studio's input; `videos` is the list input most other
+        // transcript Actors take. Apify passes fields an Actor doesn't define through unused.
         body: JSON.stringify({
           videoUrl: url,
+          videos: [url],
         }),
       },
       45_000,
@@ -56,8 +97,7 @@ export const fetchTranscriptWithApify = async (
       if (!isRecord(item)) {
         continue;
       }
-      const recordItem = item as ApifyTranscriptItem;
-      const normalized = normalizePintoTranscript(recordItem);
+      const normalized = normalizeApifyTranscriptItem(item);
       if (normalized) {
         return normalized;
       }

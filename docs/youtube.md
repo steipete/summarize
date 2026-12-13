@@ -34,6 +34,7 @@ YouTube URLs use transcript-first extraction.
 - If no transcript is available, we still extract `ytInitialPlayerResponse.videoDetails.shortDescription` so YouTube links can still summarize meaningfully.
 - Apify is an optional fallback (needs `APIFY_API_TOKEN`).
   - By default, we use the actor id `faVsWy9VTSNVIhWpR` (Pinto Studio’s “Youtube Transcript Scraper”).
+  - Set `SUMMARIZE_APIFY_YOUTUBE_ACTOR` to use another Actor: an Actor id, `username/actor-name`, or its Apify Store link. It is called with `videoUrl` and `videos: [url]` in the input, and its dataset items are read from Pinto Studio's `data: [{ text }]`, a `text` or `transcript` string, or a `transcript` / `segments` array of `{ text }`.
 - `yt-dlp` requires the `yt-dlp` binary (either set `YT_DLP_PATH` or have it on `PATH`) and either local `whisper.cpp` or one of `GROQ_API_KEY`, `ASSEMBLYAI_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `FAL_KEY`, or `DEEPGRAM_API_KEY`.
   - Remote cloud fallback order after Groq/local providers is AssemblyAI, Gemini, OpenAI, FAL, then Deepgram.
   - Gemini handles larger uploads via the Files API and defaults to `gemini-2.5-flash`; override with `SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL`.

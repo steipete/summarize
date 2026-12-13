@@ -9,7 +9,7 @@ import type {
 } from "../../types.js";
 import { extractYouTubeVideoId } from "../../utils.js";
 import { extractYoutubeiTranscriptConfig, fetchTranscriptFromTranscriptEndpoint } from "./api.js";
-import { fetchTranscriptWithApify } from "./apify.js";
+import { fetchTranscriptWithApify, resolveApifyYoutubeActor } from "./apify.js";
 import {
   extractYoutubeDurationSeconds,
   extractYoutubePlayerMetadata,
@@ -169,6 +169,7 @@ export async function tryApifyTranscript(
     flow.options.fetch,
     flow.options.apifyApiToken,
     flow.context.url,
+    resolveApifyYoutubeActor(flow.options.env),
   );
   if (!transcript) return null;
 
