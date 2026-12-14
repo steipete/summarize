@@ -1,3 +1,4 @@
+import { apifyYoutubeCacheTag } from "@steipete/summarize-core/content";
 import type { Command } from "commander";
 import { createSummarizeExecutionResources } from "../application/execution-resources.js";
 import { isTranscribableAssetPath } from "../application/input-acquisition.js";
@@ -183,7 +184,10 @@ export async function executeCliSummarizeCommand(options: {
     remember: rememberSpeakers,
   });
 
-  const transcriptNamespace = `yt:${youtubeMode}`;
+  const apifyCacheTag = apifyYoutubeCacheTag(envForRun);
+  const transcriptNamespace = apifyCacheTag
+    ? `yt:${youtubeMode}:${apifyCacheTag}`
+    : `yt:${youtubeMode}`;
   const cacheState = await createCacheStateFromConfig({
     envForRun,
     config,

@@ -42,6 +42,7 @@ export {
   normalizeNetworkHostname,
 } from "./network-safety.js";
 export { fetchYoutubeSourceMetrics } from "./link-preview/content/youtube-source-metrics.js";
+export { apifyYoutubeCacheTag } from "./transcript/providers/youtube/apify.js";
 export {
   attachDnsPinnedAddresses,
   isNativeOrBoundGlobalFetch,

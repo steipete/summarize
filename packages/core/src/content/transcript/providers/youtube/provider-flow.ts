@@ -9,7 +9,11 @@ import type {
 } from "../../types.js";
 import { extractYouTubeVideoId } from "../../utils.js";
 import { extractYoutubeiTranscriptConfig, fetchTranscriptFromTranscriptEndpoint } from "./api.js";
-import { fetchTranscriptWithApify } from "./apify.js";
+import {
+  DEFAULT_APIFY_YOUTUBE_ACTOR,
+  fetchTranscriptWithApify,
+  resolveApifyYoutubeActor,
+} from "./apify.js";
 import {
   extractYoutubeDurationSeconds,
   extractYoutubePlayerMetadata,
@@ -165,17 +169,23 @@ export async function tryApifyTranscript(
   flow.pushHint(hint, "apify");
   flow.attemptedProviders.push("apify");
 
+  const actor = resolveApifyYoutubeActor(flow.options.env);
   const transcript = await fetchTranscriptWithApify(
     flow.options.fetch,
     flow.options.apifyApiToken,
     flow.context.url,
+    actor,
   );
   if (!transcript) return null;
 
   return {
     text: normalizeTranscriptText(transcript),
     source: "apify",
-    metadata: { provider: "apify", ...(flow.durationMetadata ?? {}) },
+    metadata: {
+      provider: "apify",
+      ...(actor !== DEFAULT_APIFY_YOUTUBE_ACTOR ? { apifyActor: actor } : {}),
+      ...(flow.durationMetadata ?? {}),
+    },
     attemptedProviders: flow.attemptedProviders,
   };
 }

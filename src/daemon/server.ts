@@ -22,6 +22,7 @@ import { DaemonRuntime, resolveDaemonMaxActiveSummaries } from "./server-runtime
 import { handleSessionRoutes } from "./server-session-routes.js";
 import type { SessionEvent } from "./server-session.js";
 import { handleSummarizeRoute } from "./server-summarize-route.js";
+import { daemonTranscriptNamespace } from "./transcript-namespace.js";
 import { isWindowsContainerEnvironment } from "./windows-container.js";
 
 export { corsHeaders, isTrustedOrigin } from "./server-http.js";
@@ -65,7 +66,7 @@ export async function runDaemonServer({
     envForRun: env,
     config: summarizeConfig,
     noCacheFlag: false,
-    transcriptNamespace: "yt:auto",
+    transcriptNamespace: daemonTranscriptNamespace(env),
   });
   const mediaCache = await createMediaCacheFromConfig({
     envForRun: env,
