@@ -23,6 +23,7 @@ import {
   canHandle as canHandleYoutube,
   fetchTranscript as fetchYoutube,
 } from "./providers/youtube.js";
+import { cachedApifyActorMatches } from "./providers/youtube/apify.js";
 import { resolveTranscriptionConfig } from "./transcription-config.js";
 import type {
   ProviderContext,
@@ -131,8 +132,9 @@ export const resolveTranscriptForLink = async (
   const embeddedVideoIdentityMismatch = Boolean(
     cacheOutcome.cached && embeddedYoutubeUrl && resourceKey && cachedVideoIdentity !== resourceKey,
   );
+  const apifyActorMismatch = !cachedApifyActorMatches(cacheOutcome.cached, deps.env);
 
-  if (cacheOutcome.resolution && !embeddedVideoIdentityMismatch) {
+  if (cacheOutcome.resolution && !embeddedVideoIdentityMismatch && !apifyActorMismatch) {
     return {
       ...cacheOutcome.resolution,
       diagnostics,
@@ -145,7 +147,17 @@ export const resolveTranscriptForLink = async (
       "Cached transcript ignored because the embedded YouTube video changed or could not be verified",
     );
   }
-  if (embeddedYoutubeUrl && (!cacheOutcome.resolution || embeddedVideoIdentityMismatch)) {
+  if (apifyActorMismatch && cacheOutcome.resolution) {
+    diagnostics.cacheStatus = "miss";
+    diagnostics.notes = appendNote(
+      diagnostics.notes,
+      "Cached transcript ignored because it came from a different Apify Actor",
+    );
+  }
+  if (
+    embeddedYoutubeUrl &&
+    (!cacheOutcome.resolution || embeddedVideoIdentityMismatch || apifyActorMismatch)
+  ) {
     const embeddedCacheOutcome = await readTranscriptCache({
       url: embeddedYoutubeUrl,
       cacheMode,
@@ -163,7 +175,12 @@ export const resolveTranscriptForLink = async (
         : null;
     const embeddedCachedIdentity =
       embeddedCacheOutcome.cached?.resourceKey ?? embeddedCachedVideoId;
-    if (embeddedCacheOutcome.resolution && resourceKey && embeddedCachedIdentity === resourceKey) {
+    if (
+      embeddedCacheOutcome.resolution &&
+      resourceKey &&
+      embeddedCachedIdentity === resourceKey &&
+      cachedApifyActorMatches(embeddedCacheOutcome.cached, deps.env)
+    ) {
       return {
         ...embeddedCacheOutcome.resolution,
         diagnostics: {
@@ -285,6 +302,7 @@ export const resolveTranscriptForLink = async (
   if (
     !providerResult.text &&
     !embeddedVideoIdentityMismatch &&
+    !apifyActorMismatch &&
     cacheOutcome.cached?.content &&
     cacheMode !== "bypass" &&
     isCachedDiarizationCompatible(cacheOutcome.cached.metadata, transcriptDiarization ?? null)

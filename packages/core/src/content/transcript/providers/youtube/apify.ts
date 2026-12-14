@@ -39,6 +39,23 @@ export function apifyYoutubeCacheTag(env?: Record<string, string | undefined>): 
   return actor === DEFAULT_APIFY_YOUTUBE_ACTOR ? null : `apify=${actor}`;
 }
 
+/**
+ * True when a cached transcript can be served under the current Actor setting. Only
+ * transcripts that came from Apify depend on the Actor: results from a custom Actor carry
+ * `metadata.apifyActor`, and entries without it came from the default Actor. Callers that
+ * share one cache across settings (such as an injected link-preview cache) use this so a
+ * switch never serves the previous Actor's transcript.
+ */
+export function cachedApifyActorMatches(
+  cached: { source?: string | null; metadata?: Record<string, unknown> | null } | null,
+  env?: Record<string, string | undefined>,
+): boolean {
+  if (!cached || cached.source !== "apify") return true;
+  const stored = cached.metadata?.apifyActor;
+  const cachedActor = typeof stored === "string" && stored ? stored : DEFAULT_APIFY_YOUTUBE_ACTOR;
+  return cachedActor === resolveApifyYoutubeActor(env);
+}
+
 function joinTextLines(items: unknown): string | null {
   if (!Array.isArray(items)) return null;
   const lines: string[] = [];
@@ -77,6 +94,9 @@ export const fetchTranscriptWithApify = async (
     return null;
   }
 
+  // The default Actor gets exactly the request and parsing it always had.
+  const isDefaultActor = actor === DEFAULT_APIFY_YOUTUBE_ACTOR;
+
   try {
     const response = await fetchWithTimeout(
       fetchImpl,
@@ -84,12 +104,9 @@ export const fetchTranscriptWithApify = async (
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // `videoUrl` is Pinto Studio's input; `videos` is the list input most other
-        // transcript Actors take. Apify passes fields an Actor doesn't define through unused.
-        body: JSON.stringify({
-          videoUrl: url,
-          videos: [url],
-        }),
+        // For a custom Actor, also send `videos`, the list input most other transcript
+        // Actors take. Apify passes fields an Actor doesn't define through unused.
+        body: JSON.stringify(isDefaultActor ? { videoUrl: url } : { videoUrl: url, videos: [url] }),
       },
       45_000,
     );
@@ -107,7 +124,9 @@ export const fetchTranscriptWithApify = async (
       if (!isRecord(item)) {
         continue;
       }
-      const normalized = normalizeApifyTranscriptItem(item);
+      const normalized = isDefaultActor
+        ? joinTextLines(item.data)
+        : normalizeApifyTranscriptItem(item);
       if (normalized) {
         return normalized;
       }
