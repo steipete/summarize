@@ -125,8 +125,7 @@ export async function transcribeMediaUrl({
     totalBytes,
   });
   const shouldUseDeepgramFileUpload =
-    (Boolean(effectiveTranscription.deepgramApiKey) ||
-      Boolean(effectiveTranscription.openrouterApiKey)) &&
+    Boolean(effectiveTranscription.deepgramApiKey) &&
     (head.contentLength === null || head.contentLength > MAX_OPENAI_UPLOAD_BYTES);
   const shouldTranscribeInMemory =
     !shouldUseDeepgramFileUpload &&

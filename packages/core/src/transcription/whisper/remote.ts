@@ -54,10 +54,16 @@ export async function transcribeWithRemoteFallbacks(
 
   for (const [index, provider] of providers.entries()) {
     const remaining = providers.slice(index + 1);
-    if (run.source.kind === "file" && (provider === "openai" || provider === "fal")) {
+    if (
+      run.source.kind === "file" &&
+      (provider === "openai" || provider === "fal" || provider === "openrouter")
+    ) {
       const source = run.source;
       let partialRead = false;
-      if (provider === "openai" && fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
+      if (
+        (provider === "openai" || provider === "openrouter") &&
+        fileSize! > MAX_OPENAI_UPLOAD_BYTES
+      ) {
         if (await isFfmpegAvailable()) {
           return withMergedNotes(
             await chunking.file(
@@ -71,7 +77,7 @@ export async function transcribeWithRemoteFallbacks(
         notes.push(
           `Media too large for Whisper upload (${formatBytes(fileSize!)}); install ffmpeg to enable chunked transcription`,
         );
-        if (remaining.includes("deepgram") || remaining.includes("openrouter")) {
+        if (remaining.includes("deepgram")) {
           notes.push(
             `Falling back to ${formatCloudFallbackTargets(remaining)} without truncating the media`,
           );

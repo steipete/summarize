@@ -9,6 +9,14 @@ import { ensureWhisperFilenameExtension, readErrorDetail, toArrayBuffer } from "
 type Env = Record<string, string | undefined>;
 
 const OPENROUTER_TRANSCRIPT_BASE_URL = "https://openrouter.ai/api/v1";
+export const MAX_OPENROUTER_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+function supportsVerboseJsonFormat(model: string): boolean {
+  const normalized = model.trim().toLowerCase();
+  return (
+    !normalized.includes("gpt-4o-transcribe") && !normalized.includes("gpt-4o-mini-transcribe")
+  );
+}
 
 export type OpenRouterTranscriptionResult = {
   text: string | null;
@@ -66,27 +74,53 @@ async function transcribeOpenRouterBlob(
     timeoutMs = TRANSCRIPTION_TIMEOUT_MS,
   }: OpenRouterTranscriptionOptions,
 ): Promise<OpenRouterTranscriptionResult> {
+  if (fileBlob.size > MAX_OPENROUTER_UPLOAD_BYTES) {
+    throw new Error(
+      `OpenRouter transcription upload exceeds 25 MB limit (${fileBlob.size} bytes); chunk media before uploading`,
+    );
+  }
   const url = `${baseUrl.replace(/\/+$/, "")}/audio/transcriptions`;
   const resolvedModel = model?.trim() || resolveOpenRouterTranscriptionModel(env);
-  const form = new FormData();
-  form.append("file", fileBlob, safeName);
-  form.append("model", resolvedModel);
-  form.append("response_format", "verbose_json");
+  const preferredFormat = supportsVerboseJsonFormat(resolvedModel) ? "verbose_json" : "json";
 
-  const response = await fetchImpl(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      ...OPENROUTER_ATTRIBUTION_HEADERS,
-    },
-    body: form,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const postWithFormat = async (responseFormat: "verbose_json" | "json") => {
+    const form = new FormData();
+    form.append("file", fileBlob, safeName);
+    form.append("model", resolvedModel);
+    form.append("response_format", responseFormat);
+
+    return await fetchImpl(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        ...OPENROUTER_ATTRIBUTION_HEADERS,
+      },
+      body: form,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  };
+
+  let response = await postWithFormat(preferredFormat);
   if (!response.ok) {
     const detail = await readErrorDetail(response);
-    throw new Error(
-      `OpenRouter transcription failed (${response.status})${detail ? `: ${detail}` : ""}`,
-    );
+    if (
+      preferredFormat === "verbose_json" &&
+      response.status === 400 &&
+      detail &&
+      /verbose_json|response_format/i.test(detail)
+    ) {
+      response = await postWithFormat("json");
+      if (!response.ok) {
+        const retryDetail = await readErrorDetail(response);
+        throw new Error(
+          `OpenRouter transcription failed (${response.status})${retryDetail ? `: ${retryDetail}` : ""}`,
+        );
+      }
+    } else {
+      throw new Error(
+        `OpenRouter transcription failed (${response.status})${detail ? `: ${detail}` : ""}`,
+      );
+    }
   }
 
   const payload = await response.json().catch(() => null);
