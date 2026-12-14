@@ -54,10 +54,16 @@ export async function transcribeWithRemoteFallbacks(
 
   for (const [index, provider] of providers.entries()) {
     const remaining = providers.slice(index + 1);
-    if (run.source.kind === "file" && (provider === "openai" || provider === "fal")) {
+    if (
+      run.source.kind === "file" &&
+      (provider === "openai" || provider === "fal" || provider === "openrouter")
+    ) {
       const source = run.source;
       let partialRead = false;
-      if (provider === "openai" && fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
+      if (
+        (provider === "openai" || provider === "openrouter") &&
+        fileSize! > MAX_OPENAI_UPLOAD_BYTES
+      ) {
         if (await isFfmpegAvailable()) {
           return withMergedNotes(
             await chunking.file(

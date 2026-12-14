@@ -6,6 +6,7 @@ import {
   resolveGeminiApiKey,
   resolveGroqApiKey,
   resolveOpenAiTranscriptionApiKey,
+  resolveOpenRouterTranscriptionApiKey,
 } from "../../transcription/whisper/provider-setup.js";
 
 export type TranscriptionConfig = {
@@ -13,6 +14,7 @@ export type TranscriptionConfig = {
   groqApiKey: string | null;
   assemblyaiApiKey: string | null;
   deepgramApiKey: string | null;
+  openrouterApiKey?: string | null;
   elevenlabsApiKey: string | null;
   geminiApiKey: string | null;
   openaiApiKey: string | null;
@@ -27,6 +29,7 @@ type TranscriptionConfigInput = {
   groqApiKey?: string | null;
   assemblyaiApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   elevenlabsApiKey?: string | null;
   geminiApiKey?: string | null;
   openaiApiKey?: string | null;
@@ -67,6 +70,10 @@ export function resolveTranscriptionConfig(input: TranscriptionConfigInput): Tra
     deepgramApiKey: resolveDeepgramApiKey({
       env,
       deepgramApiKey: fromObject?.deepgramApiKey ?? input.deepgramApiKey,
+    }),
+    openrouterApiKey: resolveOpenRouterTranscriptionApiKey({
+      env,
+      openrouterApiKey: fromObject?.openrouterApiKey ?? input.openrouterApiKey,
     }),
     elevenlabsApiKey: resolveElevenLabsApiKey({
       env,

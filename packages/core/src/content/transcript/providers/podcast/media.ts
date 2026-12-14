@@ -63,6 +63,7 @@ export async function transcribeMediaUrl({
   openaiApiKey,
   falApiKey,
   deepgramApiKey,
+  openrouterApiKey,
   notes,
   progress,
 }: {
@@ -78,6 +79,7 @@ export async function transcribeMediaUrl({
   openaiApiKey?: string | null;
   falApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   notes: string[];
   progress: {
     url: string;
@@ -95,6 +97,7 @@ export async function transcribeMediaUrl({
     openaiApiKey,
     falApiKey,
     deepgramApiKey,
+    openrouterApiKey,
   });
   const effectiveEnv = effectiveTranscription.env ?? process.env;
   const remoteMediaMaxBytes = effectiveTranscription.remoteMediaMaxBytes ?? MAX_REMOTE_MEDIA_BYTES;
@@ -190,6 +193,7 @@ export async function transcribeMediaUrl({
       openaiApiKey: effectiveTranscription.openaiApiKey,
       falApiKey: effectiveTranscription.falApiKey,
       deepgramApiKey: effectiveTranscription.deepgramApiKey,
+      openrouterApiKey: effectiveTranscription.openrouterApiKey,
       totalDurationSeconds,
       env: effectiveEnv,
       onProgress: (event) => {

@@ -6,6 +6,7 @@ export type TranscriptionProvider =
   | "openai"
   | "fal"
   | "deepgram"
+  | "openrouter"
   | "whisper.cpp"
   | "onnx-parakeet"
   | "onnx-canary";

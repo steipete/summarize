@@ -11,6 +11,7 @@ import { transcribeWithFal } from "./fal.js";
 import { isFfmpegAvailable } from "./ffmpeg.js";
 import { transcribeFileWithGemini, transcribeWithGemini } from "./gemini.js";
 import { transcribeWithOpenAi } from "./openai.js";
+import { transcribeWithOpenRouter, type OpenRouterTranscriptionResult } from "./openrouter.js";
 import type {
   ProviderResult,
   TranscriptionBytes,
@@ -28,6 +29,11 @@ export async function attemptRemoteProvider(
   if (provider === "openai") {
     if (source.kind !== "bytes") throw new Error("OpenAI transcription requires prepared bytes");
     return attemptOpenAi(source, run, chunkBytes);
+  }
+  if (provider === "openrouter") {
+    if (source.kind !== "bytes")
+      throw new Error("OpenRouter transcription requires prepared bytes");
+    return attemptOpenRouter(source, run, chunkBytes);
   }
   if (provider === "fal" && !source.mediaType.toLowerCase().startsWith("audio/")) {
     notes.push(`Skipping FAL transcription: unsupported mediaType ${source.mediaType}`);
@@ -79,7 +85,9 @@ export async function attemptRemoteProvider(
 
 async function callProvider(
   provider: Exclude<CloudProvider, "openai">,
-  transcribe: () => Promise<string | null | DeepgramTranscriptionResult>,
+  transcribe: () => Promise<
+    string | null | DeepgramTranscriptionResult | OpenRouterTranscriptionResult
+  >,
 ): Promise<ProviderResult> {
   const label = cloudProviderLabel(provider, true);
   try {
@@ -101,7 +109,8 @@ async function callProvider(
     return {
       kind: "error",
       error:
-        (provider === "assemblyai" || provider === "deepgram") && error instanceof Error
+        (provider === "assemblyai" || provider === "deepgram" || provider === "openrouter") &&
+        error instanceof Error
           ? error
           : wrapError(`${label} transcription failed`, error),
     };
@@ -134,5 +143,38 @@ async function attemptOpenAi(
       }),
   });
   run.source = truncated && attempt.kind === "error" ? source : attempt.source;
+  return attempt;
+}
+
+async function attemptOpenRouter(
+  source: TranscriptionBytes,
+  run: TranscriptionRun,
+  chunkBytes?: TranscriptionChunking["bytes"],
+): Promise<ProviderResult> {
+  const { options, notes } = run;
+  let input = source;
+  let truncated = false;
+  if (source.bytes.byteLength > MAX_OPENAI_UPLOAD_BYTES) {
+    if (chunkBytes && options.openrouterApiKey && (await isFfmpegAvailable())) {
+      return { kind: "result", result: await chunkBytes(source) };
+    }
+    notes.push(
+      `Media too large for OpenRouter upload (${formatBytes(source.bytes.byteLength)}); transcribing first ${formatBytes(MAX_OPENAI_UPLOAD_BYTES)} only (install ffmpeg for full transcription)`,
+    );
+    input = { ...source, bytes: source.bytes.slice(0, MAX_OPENAI_UPLOAD_BYTES) };
+    truncated = true;
+  }
+  const attempt = await callProvider("openrouter", () =>
+    transcribeWithOpenRouter(
+      input.bytes,
+      input.mediaType,
+      input.filename,
+      options.openrouterApiKey!,
+      { env: options.env },
+    ),
+  );
+  if (truncated && attempt.kind === "error") {
+    run.source = source;
+  }
   return attempt;
 }

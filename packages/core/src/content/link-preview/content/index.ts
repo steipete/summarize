@@ -66,6 +66,7 @@ export async function fetchLinkContent(
     groqApiKey: deps.groqApiKey,
     assemblyaiApiKey: deps.assemblyaiApiKey,
     deepgramApiKey: deps.deepgramApiKey,
+    openrouterApiKey: deps.openrouterApiKey,
     geminiApiKey: deps.geminiApiKey,
     openaiApiKey: deps.openaiApiKey,
   });

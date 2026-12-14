@@ -38,7 +38,8 @@ export type CloudTranscriptionProviderHint =
   | "gemini"
   | "openai"
   | "fal"
-  | "deepgram";
+  | "deepgram"
+  | "openrouter";
 
 export type TranscriptionProviderHint =
   | "cpp"
@@ -200,6 +201,7 @@ export interface LinkPreviewDeps {
   groqApiKey?: string | null;
   assemblyaiApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   elevenlabsApiKey?: string | null;
   geminiApiKey?: string | null;
   openaiApiKey?: string | null;

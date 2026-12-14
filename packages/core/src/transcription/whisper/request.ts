@@ -18,6 +18,7 @@ export type TranscriptionOptions = {
   openaiApiKey: string | null;
   falApiKey: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   diarization?: DiarizationPreference | null;
   segmentSeconds?: number;
   totalDurationSeconds?: number | null;

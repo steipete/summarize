@@ -1,3 +1,4 @@
+import { OPENROUTER_ATTRIBUTION_HEADERS } from "@steipete/summarize-core";
 import { CliError } from "../locale.js";
 export type OpenRouterModelEntry = {
   id: string;
@@ -21,7 +22,7 @@ export async function fetchOpenRouterCatalog(
   fetchImpl: typeof fetch,
 ): Promise<OpenRouterModelEntry[]> {
   const response = await fetchImpl("https://openrouter.ai/api/v1/models", {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...OPENROUTER_ATTRIBUTION_HEADERS },
   });
   if (!response.ok) {
     throw new CliError("error.openrouterModels", { status: String(response.status) });

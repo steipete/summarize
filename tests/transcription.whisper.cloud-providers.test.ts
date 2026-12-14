@@ -17,8 +17,9 @@ describe("transcription/whisper cloud providers", () => {
         openaiApiKey: "OPENAI",
         falApiKey: "FAL",
         deepgramApiKey: "DEEPGRAM",
+        openrouterApiKey: "OPENROUTER",
       }),
-    ).toEqual(["assemblyai", "gemini", "openai", "fal", "deepgram"]);
+    ).toEqual(["assemblyai", "gemini", "openai", "fal", "deepgram", "openrouter"]);
   });
 
   it("formats provider labels for fallback notes", () => {
@@ -47,12 +48,14 @@ describe("transcription/whisper cloud providers", () => {
           hasOpenai: true,
           hasFal: true,
           hasDeepgram: true,
+          hasOpenRouter: true,
         },
         geminiModelId: "gemini-2.5-flash",
         deepgramModelId: "nova-3",
+        openrouterModelId: "openai/whisper-large-v3-turbo",
       }),
     ).toBe(
-      `${ASSEMBLYAI_TRANSCRIPTION_MODEL_ID}->google/gemini-2.5-flash->whisper-1->fal-ai/wizper->deepgram/nova-3`,
+      `${ASSEMBLYAI_TRANSCRIPTION_MODEL_ID}->google/gemini-2.5-flash->whisper-1->fal-ai/wizper->deepgram/nova-3->openrouter/openai/whisper-large-v3-turbo`,
     );
   });
 

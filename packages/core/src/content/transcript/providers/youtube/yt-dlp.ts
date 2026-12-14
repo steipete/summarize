@@ -46,6 +46,7 @@ type YtDlpRequest = {
   openaiApiKey?: string | null;
   falApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   diarization?: DiarizationPreference | null;
   downloadVideo?: boolean;
   url: string;
@@ -67,6 +68,7 @@ export const fetchTranscriptWithYtDlp = async ({
   openaiApiKey,
   falApiKey,
   deepgramApiKey,
+  openrouterApiKey,
   diarization = null,
   downloadVideo = false,
   url,
@@ -87,6 +89,7 @@ export const fetchTranscriptWithYtDlp = async ({
     openaiApiKey,
     falApiKey,
     deepgramApiKey,
+    openrouterApiKey,
   });
 
   const localFileInput = resolveYtDlpLocalMediaSource(url, mediaKind);
@@ -160,6 +163,7 @@ export const fetchTranscriptWithYtDlp = async ({
       openaiApiKey: effectiveTranscription.openaiApiKey,
       falApiKey: effectiveTranscription.falApiKey,
       deepgramApiKey: effectiveTranscription.deepgramApiKey,
+      openrouterApiKey: effectiveTranscription.openrouterApiKey,
       diarization,
       totalDurationSeconds: probedDurationSeconds,
       env: effectiveEnv,

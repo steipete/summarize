@@ -294,6 +294,7 @@ export async function tryYtDlpTranscript(args: {
     openaiApiKey: flow.options.openaiApiKey,
     falApiKey: flow.options.falApiKey,
     deepgramApiKey: flow.options.deepgramApiKey,
+    openrouterApiKey: flow.options.openrouterApiKey,
     diarization: flow.options.transcriptDiarization ?? null,
     downloadVideo: flow.options.transcriptVideoDownload ?? false,
     mediaCache: flow.options.mediaCache ?? null,

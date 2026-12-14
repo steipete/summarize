@@ -13,6 +13,7 @@ import {
 import {
   resolveDeepgramTranscriptionModel,
   resolveGeminiTranscriptionModel,
+  resolveOpenRouterTranscriptionModel,
 } from "../../../transcription/whisper/provider-setup.js";
 import type { TranscriptionProviderHint } from "../../link-preview/deps.js";
 import { resolveTranscriptionConfig, type TranscriptionConfig } from "../transcription-config.js";
@@ -26,6 +27,7 @@ export type TranscriptionAvailability = {
   hasGroq: boolean;
   hasAssemblyAi: boolean;
   hasDeepgram: boolean;
+  hasOpenRouter: boolean;
   hasElevenLabs: boolean;
   hasGemini: boolean;
   hasOpenai: boolean;
@@ -33,6 +35,7 @@ export type TranscriptionAvailability = {
   hasAnyProvider: boolean;
   geminiModelId: string;
   deepgramModelId: string;
+  openrouterModelId: string;
   effectiveEnv: Env;
 };
 
@@ -42,6 +45,7 @@ export async function resolveTranscriptionAvailability({
   groqApiKey,
   assemblyaiApiKey,
   deepgramApiKey,
+  openrouterApiKey,
   geminiApiKey,
   openaiApiKey,
   falApiKey,
@@ -51,6 +55,7 @@ export async function resolveTranscriptionAvailability({
   groqApiKey?: string | null;
   assemblyaiApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   geminiApiKey?: string | null;
   openaiApiKey?: string | null;
   falApiKey?: string | null;
@@ -61,6 +66,7 @@ export async function resolveTranscriptionAvailability({
     groqApiKey,
     assemblyaiApiKey,
     deepgramApiKey,
+    openrouterApiKey,
     geminiApiKey,
     openaiApiKey,
     falApiKey,
@@ -75,6 +81,7 @@ export async function resolveTranscriptionAvailability({
   const hasGroq = Boolean(effective.groqApiKey);
   const hasAssemblyAi = Boolean(effective.assemblyaiApiKey);
   const hasDeepgram = Boolean(effective.deepgramApiKey);
+  const hasOpenRouter = Boolean(effective.openrouterApiKey);
   const hasElevenLabs = Boolean(effective.elevenlabsApiKey);
   const hasGemini = Boolean(effective.geminiApiKey);
   const hasOpenai = Boolean(effective.openaiApiKey);
@@ -87,7 +94,8 @@ export async function resolveTranscriptionAvailability({
     hasGemini ||
     hasOpenai ||
     hasFal ||
-    hasDeepgram;
+    hasDeepgram ||
+    hasOpenRouter;
 
   return {
     preferredOnnxModel,
@@ -96,6 +104,7 @@ export async function resolveTranscriptionAvailability({
     hasGroq,
     hasAssemblyAi,
     hasDeepgram,
+    hasOpenRouter,
     hasElevenLabs,
     hasGemini,
     hasOpenai,
@@ -103,6 +112,7 @@ export async function resolveTranscriptionAvailability({
     hasAnyProvider,
     geminiModelId: effective.geminiModel ?? resolveGeminiTranscriptionModel(effectiveEnv),
     deepgramModelId: resolveDeepgramTranscriptionModel(effectiveEnv),
+    openrouterModelId: resolveOpenRouterTranscriptionModel(effectiveEnv),
     effectiveEnv,
   };
 }
@@ -113,6 +123,7 @@ export async function resolveTranscriptionStartInfo({
   groqApiKey,
   assemblyaiApiKey,
   deepgramApiKey,
+  openrouterApiKey,
   geminiApiKey,
   openaiApiKey,
   falApiKey,
@@ -123,6 +134,7 @@ export async function resolveTranscriptionStartInfo({
   groqApiKey?: string | null;
   assemblyaiApiKey?: string | null;
   deepgramApiKey?: string | null;
+  openrouterApiKey?: string | null;
   geminiApiKey?: string | null;
   openaiApiKey?: string | null;
   falApiKey?: string | null;
@@ -138,6 +150,7 @@ export async function resolveTranscriptionStartInfo({
     groqApiKey,
     assemblyaiApiKey,
     deepgramApiKey,
+    openrouterApiKey,
     geminiApiKey,
     openaiApiKey,
     falApiKey,
@@ -182,6 +195,7 @@ function resolveCloudModelId(availability: TranscriptionAvailability): string | 
     availability,
     geminiModelId: availability.geminiModelId,
     deepgramModelId: availability.deepgramModelId,
+    openrouterModelId: availability.openrouterModelId,
   });
   if (!availability.hasGroq) return cloudModelId;
   return cloudModelId
@@ -198,6 +212,7 @@ function resolveCloudProviderHint(
     hasOpenai: availability.hasOpenai,
     hasFal: availability.hasFal,
     hasDeepgram: availability.hasDeepgram,
+    hasOpenRouter: availability.hasOpenRouter,
   });
   const chain = availability.hasGroq
     ? ["groq", cloudHint].filter(Boolean).join("->")
