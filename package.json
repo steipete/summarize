@@ -74,7 +74,7 @@
     "markdansi": "^0.3.9",
     "mime": "^4.1.2",
     "osc-progress": "^0.3.4",
-    "tokentally": "^0.1.7",
+    "tokentally": "^0.2.0",
     "undici": "8.14.1"
   },
   "devDependencies": {
@@ -82,8 +82,8 @@
     "@types/sanitize-html": "^2.16.2",
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
-    "oxc-parser": "^0.161.0",
-    "oxfmt": "0.81.0",
+    "oxc-parser": "^0.162.0",
+    "oxfmt": "0.82.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^7.0.2",
