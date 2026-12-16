@@ -80,6 +80,47 @@ describe("podcast transcript provider: RSS <podcast:transcript>", () => {
     expect(result.attemptedProviders).toEqual(["podcastTranscript"]);
   });
 
+  it("uses a Podcasting 2.0 JSON transcript (body/startTime/endTime) from RSS", async () => {
+    const { fetchTranscript } = await importPodcastModulesWithoutTranscription();
+
+    const transcriptUrl = "http://93.184.216.34/transcript.json";
+    const feedXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+        <channel>
+          <item>
+            <title>Ep</title>
+            <podcast:transcript url="${transcriptUrl}" type="application/json" />
+          </item>
+        </channel>
+      </rss>`;
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url !== transcriptUrl) throw new Error(`Unexpected fetch: ${url}`);
+      return new Response(
+        JSON.stringify({
+          version: "1.0.0",
+          segments: [
+            { speaker: "Alice", startTime: 0.1, endTime: 0.2, body: "Hello" },
+            { speaker: "Bob", startTime: 0.2, endTime: 0.3, body: "world" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const result = await fetchTranscript(
+      { url: "https://example.com/feed.xml", html: feedXml, resourceKey: null },
+      { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
+    );
+
+    expect(result.source).toBe("podcastTranscript");
+    expect(result.text).toContain("Hello");
+    expect(result.text).toContain("world");
+    expect(result.attemptedProviders).toEqual(["podcastTranscript"]);
+  });
+
   it("uses RSS transcript for Apple Podcasts episode (iTunes lookup → feed)", async () => {
     const { fetchTranscript } = await importPodcastModulesWithoutTranscription();
 

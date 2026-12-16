@@ -72,4 +72,20 @@ describe("transcript parsing branches", () => {
     expect(jsonTranscriptToPlainText([{ nope: true }, { text: "   " }])).toBeNull();
     expect(jsonTranscriptToPlainText({ segments: [{ nope: true }] })).toBeNull();
   });
+
+  it("reads Podcasting 2.0 JSON transcripts (body, startTime, endTime, speaker)", () => {
+    const payload = {
+      version: "1.0.0",
+      segments: [
+        { speaker: "Alice", startTime: 0.5, endTime: 1.25, body: "Hello" },
+        { speaker: "Bob", startTime: 1.25, endTime: 2, body: "world" },
+      ],
+    };
+
+    expect(jsonTranscriptToSegments(payload)).toEqual([
+      { startMs: 500, endMs: 1250, text: "Hello", speaker: "Alice" },
+      { startMs: 1250, endMs: 2000, text: "world", speaker: "Bob" },
+    ]);
+    expect(jsonTranscriptToPlainText(payload)).toBe("Hello\nworld");
+  });
 });

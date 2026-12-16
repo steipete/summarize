@@ -79,24 +79,31 @@ function parseSegmentsFromJsonArray(items: unknown[]): TranscriptSegment[] {
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
     const record = item as Record<string, unknown>;
+    // Podcasting 2.0 JSON transcripts use `body`, `startTime`, `endTime` (seconds) and `speaker`.
     const text =
       typeof record.text === "string"
         ? record.text
         : typeof record.utf8 === "string"
           ? record.utf8
-          : null;
+          : typeof record.body === "string"
+            ? record.body
+            : null;
     if (!text) continue;
     const startMs = parseTimestampToMs(record.startMs, false);
     const endMs = parseTimestampToMs(record.endMs, false);
-    const startSeconds = parseTimestampToMs(record.start, true);
-    const endSeconds = parseTimestampToMs(record.end, true);
+    const startSeconds =
+      parseTimestampToMs(record.start, true) ?? parseTimestampToMs(record.startTime, true);
+    const endSeconds =
+      parseTimestampToMs(record.end, true) ?? parseTimestampToMs(record.endTime, true);
     const start = startMs ?? startSeconds;
     const end = endMs ?? endSeconds;
     if (start == null) continue;
+    const speaker = typeof record.speaker === "string" ? record.speaker.trim() : "";
     segments.push({
       startMs: start,
       endMs: end ?? null,
       text: text.replace(/\s+/g, " ").trim(),
+      ...(speaker ? { speaker } : {}),
     });
   }
   return segments;
