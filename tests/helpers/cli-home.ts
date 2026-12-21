@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { onTestFinished } from "vitest";
 
 export function cliHomeWithPrices(
-  prices: Record<string, { input_cost_per_token: number; output_cost_per_token: number }>,
+  prices: Record<
+    string,
+    { input_cost_per_token: number; output_cost_per_token: number; max_input_tokens?: number }
+  >,
 ): string {
   const root = mkdtempSync(join(tmpdir(), "summarize-prices-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
