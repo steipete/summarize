@@ -1,4 +1,4 @@
-import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import type { Message } from "@earendil-works/pi-ai";
 import {
   buildLanguageKey,
   buildLengthKey,
@@ -8,7 +8,7 @@ import {
   type CacheState,
 } from "../cache.js";
 import { resolveOutputLanguageSetting, resolveSummaryLength } from "../run/run-settings.js";
-import { buildAgentPromptHash } from "./agent.js";
+import { type AgentReply, buildAgentPromptHash } from "./agent.js";
 
 export type AgentCacheInput = {
   pageUrl: string;
@@ -93,7 +93,7 @@ export function writeAgentHistory({
   cacheState: CacheState;
   cacheInput: AgentCacheInput;
   messages: unknown;
-  assistant: AssistantMessage;
+  assistant: AgentReply;
 }): void {
   const cacheStore = resolveCacheStore(cacheState);
   if (!cacheStore) return;
