@@ -5,6 +5,7 @@ import { formatTimestampMs } from "@steipete/summarize-core/content";
 import { isRecord } from "../config/parse-helpers.js";
 import { readParsedConfigFile } from "../config/read.js";
 import { acquireFileLock, lstatIfPresent } from "../shared/file-lock.js";
+import { uniqueSpeakerNames } from "./settings.js";
 import type { SpeakerIdentificationSettings, SpeakerIdentityMapping } from "./types.js";
 
 const CONFIG_LOCK_RETRY_MS = 50;
@@ -20,26 +21,6 @@ function formatAnchorTimestampMs(value: number): string {
   const milliseconds = rounded % 1_000;
   if (milliseconds === 0) return wholeSeconds;
   return `${wholeSeconds}.${milliseconds.toString().padStart(3, "0").replace(/0+$/, "")}`;
-}
-
-function mergeKnownSpeakers(existing: unknown, mappings: SpeakerIdentityMapping[]): string[] {
-  const names = [
-    ...(Array.isArray(existing)
-      ? existing.filter((value): value is string => typeof value === "string")
-      : []),
-    ...mappings.map((mapping) => mapping.name),
-  ];
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of names) {
-    const name = raw.trim();
-    if (!name) continue;
-    const key = name.toLocaleLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(name);
-  }
-  return result;
 }
 
 function mergeAnchors(existing: unknown, settings: SpeakerIdentificationSettings) {
@@ -123,7 +104,10 @@ export async function rememberSpeakerMappings({
 
     profiles[settings.profileName] = {
       ...profile,
-      knownSpeakers: mergeKnownSpeakers(profile.knownSpeakers, mappings),
+      knownSpeakers: uniqueSpeakerNames([
+        ...(Array.isArray(profile.knownSpeakers) ? profile.knownSpeakers : []),
+        ...mappings.map((mapping) => mapping.name),
+      ]),
     };
     sources[settings.sourceKey] = {
       ...sourceWithoutAnchors,

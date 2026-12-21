@@ -1,5 +1,5 @@
 import { extractYouTubeVideoId, parseTimestampStringToMs } from "@steipete/summarize-core/content";
-import type { SpeakerAnchorConfig, SpeakerProfileConfig } from "../config.js";
+import type { SpeakerAnchorConfig } from "../config.js";
 import type {
   ResolveSpeakerIdentificationInput,
   SpeakerAnchor,
@@ -32,11 +32,6 @@ function parseConfigAnchor(anchor: SpeakerAnchorConfig): SpeakerAnchor {
   return parseSpeakerAnchor(`${anchor.at}=${anchor.name}`, "speakers.sources[].anchors[]");
 }
 
-function normalizeProfileName(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
-
 function normalizeModel(value: string | null | undefined): string {
   const trimmed = value?.trim() || DEFAULT_SPEAKER_IDENTIFICATION_MODEL;
   const canonical = trimmed.includes("/") ? trimmed : `openai/${trimmed}`;
@@ -46,14 +41,13 @@ function normalizeModel(value: string | null | undefined): string {
   return canonical;
 }
 
-function collectKnownSpeakers(profile: SpeakerProfileConfig | null): string[] {
-  const names = [profile?.host, ...(profile?.knownSpeakers ?? [])].filter(
-    (value): value is string => Boolean(value?.trim()),
-  );
+export function uniqueSpeakerNames(names: readonly unknown[]): string[] {
   const result: string[] = [];
   const seen = new Set<string>();
   for (const raw of names) {
+    if (typeof raw !== "string") continue;
     const name = raw.trim();
+    if (!name) continue;
     const key = name.toLocaleLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -87,10 +81,9 @@ export function resolveSpeakerIdentificationSettings({
 }: ResolveSpeakerIdentificationInput): SpeakerIdentificationSettings | null {
   const sourceKey = buildSpeakerSourceKey(sourceUrl);
   const source = config?.sources?.[sourceKey] ?? null;
-  const explicitProfile = normalizeProfileName(profileArg);
-  const sourceProfile = normalizeProfileName(source?.profile);
-  const profileName =
-    explicitProfile ?? sourceProfile ?? normalizeProfileName(config?.defaultProfile);
+  const explicitProfile = profileArg?.trim() || null;
+  const sourceProfile = source?.profile?.trim() || null;
+  const profileName = explicitProfile ?? sourceProfile ?? (config?.defaultProfile?.trim() || null);
   const profile = profileName ? (config?.profiles?.[profileName] ?? null) : null;
   const cliAnchors = anchorArgs.map((anchor) => parseSpeakerAnchor(anchor));
   const sourceIdentityMatchesProfile = !sourceProfile || sourceProfile === profileName;
@@ -125,7 +118,7 @@ export function resolveSpeakerIdentificationSettings({
     sourceKey,
     profileName,
     host: profile?.host?.trim() || null,
-    knownSpeakers: collectKnownSpeakers(profile),
+    knownSpeakers: uniqueSpeakerNames([profile?.host, ...(profile?.knownSpeakers ?? [])]),
     context: profile?.context?.trim() || null,
     model: normalizeModel(profile?.model ?? config?.model),
     minimumConfidence:
