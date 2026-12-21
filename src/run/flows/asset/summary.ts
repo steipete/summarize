@@ -1,4 +1,3 @@
-import { render as renderMarkdownAnsi } from "markdansi";
 import {
   readLastSuccessfulCliProvider,
   writeLastSuccessfulCliProvider,
@@ -28,8 +27,7 @@ import { isUnsupportedAttachmentError } from "../../attachments.js";
 import { writeFinishLine } from "../../finish-line.js";
 import { resolveTargetCharacters } from "../../format.js";
 import { writeVerbose } from "../../logging.js";
-import { prepareMarkdownForTerminal } from "../../markdown.js";
-import { isRichTty, markdownRenderWidth, supportsColor } from "../../terminal.js";
+import { writeTerminalText } from "../../terminal-output.js";
 import { prepareAssetPrompt } from "./preprocess.js";
 import {
   buildAssetCliContext,
@@ -148,26 +146,7 @@ export async function presentAssetSummary(
 
   if (!result.summaryEmitted) {
     ctx.clearProgressForStdout();
-    const tty = isRichTty(ctx.stdout);
-    const rich = !ctx.plain && tty;
-    const rendered = rich
-      ? renderMarkdownAnsi(prepareMarkdownForTerminal(result.summary), {
-          width: markdownRenderWidth(ctx.stdout, ctx.env),
-          wrap: true,
-          color: supportsColor(ctx.stdout, ctx.envForRun),
-          hyperlinks: true,
-        })
-      : result.summary;
-
-    if (rich) {
-      ctx.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
-    } else {
-      if (tty) ctx.stdout.write("\n");
-      ctx.stdout.write(rendered.replace(/^\n+/, ""));
-    }
-    if (!rendered.endsWith("\n")) {
-      ctx.stdout.write("\n");
-    }
+    writeTerminalText(ctx, result.summary, "summary", ctx.plain);
     ctx.restoreProgressAfterStdout?.();
   }
 

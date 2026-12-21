@@ -1,9 +1,6 @@
 import type { SummarizeResult } from "../application/summarize-contracts.js";
 import { deriveExtractionUi } from "./flows/url/extract.js";
-import {
-  createSlidesTerminalOutput,
-  type SlidesTerminalOutput,
-} from "./flows/url/slides-output.js";
+import { createSlidesTerminalOutput } from "./flows/url/slides-output.js";
 import { outputExtractedUrl, presentExtractedUrlSummary } from "./flows/url/summary.js";
 import type { UrlFlowContext } from "./flows/url/types.js";
 import { estimateWhisperTranscriptionCostUsd, formatUSD } from "./format.js";
@@ -29,7 +26,6 @@ function buildTranscriptionCostLabel(
 export async function presentCliSummarizeResult(options: {
   ctx: UrlFlowContext;
   result: SummarizeResult;
-  slidesOutput?: SlidesTerminalOutput | null;
 }): Promise<void> {
   const { ctx, result } = options;
   if (
@@ -60,41 +56,23 @@ export async function presentCliSummarizeResult(options: {
       : result.details.kind === "url-summary" &&
         result.details.resolution.kind === "summary" &&
         !result.details.resolution.summaryEmitted);
-  const slidesOutput =
-    options.slidesOutput === undefined
-      ? createSlidesTerminalOutput({
-          io: ctx.io,
-          flags: {
-            plain: ctx.flags.plain,
-            lengthArg: ctx.flags.lengthArg,
-            slidesDebug: ctx.flags.slidesDebug,
-          },
-          extracted: result.extracted,
-          slides: result.slides,
-          enabled: slidesOutputEnabled,
-          outputMode: "delta",
-          clearProgressForStdout: ctx.hooks.clearProgressForStdout,
-          restoreProgressAfterStdout: ctx.hooks.restoreProgressAfterStdout ?? null,
-        })
-      : options.slidesOutput;
-  if (result.kind === "extraction") {
-    await outputExtractedUrl({
-      ctx,
-      url: result.input.url,
-      extracted: result.extracted,
-      extractionUi,
-      prompt: result.details.prompt,
-      effectiveMarkdownMode: result.details.effectiveMarkdownMode,
-      transcriptionCostLabel,
-      slides: result.slides,
-      slidesOutput,
-    });
-    return;
-  }
-  if (result.details.kind !== "url-summary") {
+  const slidesOutput = createSlidesTerminalOutput({
+    io: ctx.io,
+    flags: {
+      plain: ctx.flags.plain,
+      lengthArg: ctx.flags.lengthArg,
+      slidesDebug: ctx.flags.slidesDebug,
+    },
+    extracted: result.extracted,
+    slides: result.slides,
+    enabled: slidesOutputEnabled,
+    outputMode: "delta",
+    clearProgressForStdout: ctx.hooks.clearProgressForStdout,
+    restoreProgressAfterStdout: ctx.hooks.restoreProgressAfterStdout ?? null,
+  });
+  if (result.details.kind === "visible-page")
     throw new Error("CLI URL presentation requires URL summary details");
-  }
-  await presentExtractedUrlSummary({
+  const output = {
     ctx,
     url: result.input.url,
     extracted: result.extracted,
@@ -102,8 +80,9 @@ export async function presentCliSummarizeResult(options: {
     prompt: result.details.prompt,
     effectiveMarkdownMode: result.details.effectiveMarkdownMode,
     transcriptionCostLabel,
-    resolution: result.details.resolution,
     slides: result.slides,
     slidesOutput,
-  });
+  };
+  if (result.details.kind === "url-extraction") return outputExtractedUrl(output);
+  return presentExtractedUrlSummary({ ...output, resolution: result.details.resolution });
 }

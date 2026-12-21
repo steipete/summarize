@@ -1,9 +1,7 @@
-import { render as renderMarkdownAnsi } from "markdansi";
 import type { RunMetricsReport } from "../../../costs.js";
 import { buildRunJsonEnv, type RunApiAvailability } from "../../../shared/run-api-status.js";
 import { buildExtractFinishLabel, writeFinishLine } from "../../finish-line.js";
-import { prepareMarkdownForTerminal } from "../../markdown.js";
-import { isRichTty, markdownRenderWidth, supportsColor } from "../../terminal.js";
+import { writeTerminalText } from "../../terminal-output.js";
 import type { AssetExtractResult } from "./extract.js";
 
 export async function outputExtractedAsset({
@@ -89,24 +87,7 @@ export async function outputExtractedAsset({
     // i18n-ignore: --json emits the stable machine schema and literal extracted content.
     io.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
   } else {
-    const rich = flags.format === "markdown" && !flags.plain && isRichTty(io.stdout);
-    const rendered = rich
-      ? renderMarkdownAnsi(prepareMarkdownForTerminal(extracted.content), {
-          width: markdownRenderWidth(io.stdout, io.env),
-          wrap: true,
-          color: supportsColor(io.stdout, io.envForRun),
-          hyperlinks: true,
-        })
-      : extracted.content;
-
-    if (rich) {
-      io.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
-    } else {
-      io.stdout.write(rendered);
-    }
-    if (!rendered.endsWith("\n")) {
-      io.stdout.write("\n");
-    }
+    writeTerminalText(io, extracted.content, flags.format, flags.plain);
   }
   hooks.restoreProgressAfterStdout?.();
 
