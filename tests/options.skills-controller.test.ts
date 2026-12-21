@@ -101,11 +101,23 @@ describe("options skills controller", () => {
       (button) => button.textContent === "Edit",
     );
     editButton?.click();
-    const shortInput = Array.from(elements.listEl.querySelectorAll("input")).find(
-      (input) => input.value === "alpha summary",
-    ) as HTMLInputElement | undefined;
-    shortInput!.value = "updated alpha summary";
-    shortInput!.dispatchEvent(new Event("input"));
+    const inputs = elements.listEl.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      ".skillEditor input, .skillEditor textarea",
+    );
+    expect(inputs).toHaveLength(6);
+    expect(inputs[0].disabled).toBe(true);
+    expect(inputs[0].value).toBe("alpha");
+    const edits = [
+      " example.org/*, ,example.net/* ",
+      "updated alpha summary",
+      "notes",
+      "examples",
+      "code",
+    ];
+    edits.forEach((value, index) => {
+      inputs[index + 1].value = value;
+      inputs[index + 1].dispatchEvent(new Event("input"));
+    });
     const saveButton = Array.from(elements.listEl.querySelectorAll("button")).find(
       (button) => button.textContent === "Save",
     );
@@ -113,7 +125,14 @@ describe("options skills controller", () => {
     await flush();
 
     expect(saveSkill).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "alpha", shortDescription: "updated alpha summary" }),
+      expect.objectContaining({
+        name: "alpha",
+        domainPatterns: ["example.org/*", "example.net/*"],
+        shortDescription: "updated alpha summary",
+        description: "notes",
+        examples: "examples",
+        library: "code",
+      }),
     );
 
     await controller.load();
