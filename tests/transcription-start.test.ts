@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { resolveTranscriptionConfig } from "../packages/core/src/content/transcript/transcription-config.js";
 import { ASSEMBLYAI_TRANSCRIPTION_MODEL_ID } from "../packages/core/src/transcription/whisper/assemblyai.js";
 
 const whisperMock = vi.hoisted(() => ({
@@ -10,7 +11,40 @@ vi.mock("../packages/core/src/transcription/whisper.js", () => whisperMock);
 
 import { resolveTranscriptionStartInfo } from "../packages/core/src/content/transcript/providers/transcription-start.js";
 
-describe("transcription start helper", () => {
+describe("transcription configuration", () => {
+  it("applies nested keys before direct keys, then the selected environment", () => {
+    const env = {
+      GROQ_API_KEY: " env ",
+      ASSEMBLYAI_API_KEY: " env ",
+      ELEVENLABS_API_KEY: " env ",
+      DEEPGRAM_API_KEY: " env ",
+      OPENAI_API_KEY: " env ",
+      FAL_KEY: " env ",
+      GEMINI_API_KEY: "  ",
+      GOOGLE_GENERATIVE_AI_API_KEY: " preferred ",
+      GOOGLE_API_KEY: " alternate ",
+    };
+    const resolved = resolveTranscriptionConfig({
+      env: { GROQ_API_KEY: "ignored" },
+      transcription: { env, groqApiKey: " nested ", openaiApiKey: " ", falApiKey: null },
+      groqApiKey: "direct",
+      assemblyaiApiKey: " direct ",
+      openaiApiKey: "direct",
+      falApiKey: "direct",
+    });
+    expect(resolved).toMatchObject({
+      groqApiKey: "nested",
+      assemblyaiApiKey: "direct",
+      deepgramApiKey: "env",
+      elevenlabsApiKey: "env",
+      geminiApiKey: "preferred",
+      openaiApiKey: "env",
+      falApiKey: "direct",
+    });
+  });
+});
+
+describe("transcription startup", () => {
   it("reports unknown when nothing is available", async () => {
     whisperMock.isWhisperCppReady.mockResolvedValue(false);
     whisperMock.resolveWhisperCppModelNameForDisplay.mockResolvedValue(null);

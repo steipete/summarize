@@ -37,8 +37,6 @@ export async function isFfmpegAvailable(): Promise<boolean> {
 export async function probeMediaDurationSecondsWithFfprobe(
   filePath: string,
 ): Promise<number | null> {
-  // ffprobe is part of the ffmpeg suite. We keep this optional (best-effort) so environments
-  // without ffmpeg still work; it only powers nicer progress output.
   const resolved = await resolvePreferredTool("ffprobe", [
     "-v",
     "error",
@@ -216,17 +214,4 @@ async function runFfmpeg(
       reject(new Error(errorMessage(code, stderr.trim() || "unknown error")));
     });
   });
-}
-
-export async function transcodeBytesToWav(bytes: Uint8Array): Promise<Uint8Array> {
-  const inputPath = join(tmpdir(), `summarize-whisper-input-${randomUUID()}.bin`);
-  const outputPath = join(tmpdir(), `summarize-whisper-output-${randomUUID()}.wav`);
-  try {
-    await fs.writeFile(inputPath, bytes);
-    await runFfmpegTranscodeToWav({ inputPath, outputPath });
-    return new Uint8Array(await fs.readFile(outputPath));
-  } finally {
-    await fs.unlink(inputPath).catch(() => {});
-    await fs.unlink(outputPath).catch(() => {});
-  }
 }
