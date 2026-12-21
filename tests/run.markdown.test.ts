@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   prepareMarkdownForTerminal,
   prepareMarkdownForTerminalStreaming,
-  prepareMarkdownLineForTerminal,
 } from "../src/run/markdown.js";
 
 describe("run/markdown", () => {
@@ -40,11 +39,18 @@ describe("run/markdown", () => {
     expect(prepareMarkdownForTerminal(input)).toContain("[unused]: https://example.com/unused");
   });
 
+  it("keeps reference definitions for streaming and respects rendered fences", () => {
+    const refs = "See [Guide][g].\r\n[g]: https://example.org";
+    expect(prepareMarkdownForTerminalStreaming(refs)).toBe(refs.replace("\r\n", "\n"));
+    expect(prepareMarkdownForTerminalStreaming("[```](https://example.org)\n\n\n[ ](url)")).toBe(
+      "```: https://example.org\n\n\n[ ](url)",
+    );
+  });
   it("rewrites a single markdown line only when label and url are present", () => {
-    expect(prepareMarkdownLineForTerminal("[Docs](https://example.com)")).toBe(
+    expect(prepareMarkdownForTerminalStreaming("[Docs](https://example.com)")).toBe(
       "Docs: https://example.com",
     );
-    expect(prepareMarkdownLineForTerminal("![Alt](https://example.com/image.png)")).toBe(
+    expect(prepareMarkdownForTerminalStreaming("![Alt](https://example.com/image.png)")).toBe(
       "![Alt](https://example.com/image.png)",
     );
   });

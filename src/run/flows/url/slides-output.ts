@@ -80,7 +80,7 @@ export function createSlidesTerminalOutput({
   });
 
   const state = createSlideOutputState(slides);
-  state.setMeta({ sourceUrl: extracted.url });
+  state.setSourceUrl(extracted.url);
   const noteInlineUnsupported = createInlineSlidesUnsupportedNotifier({
     locale: resolveCliLocaleFromEnv(io.envForRun),
     inlineNoticeEnabled,
@@ -99,12 +99,8 @@ export function createSlidesTerminalOutput({
     slide: SlideImage;
     meta: { slidesDir: string; sourceUrl: string };
   }) => {
-    state.setMeta({ slidesDir: chunk.meta?.slidesDir, sourceUrl: chunk.meta?.sourceUrl });
+    state.setSourceUrl(chunk.meta?.sourceUrl);
     state.updateSlideEntry(chunk.slide);
-  };
-
-  const onSlidesDone = (_result: { ok: boolean; error?: string | null }) => {
-    state.markDone();
   };
 
   const renderSlide = createSlidesTerminalRenderer({
@@ -118,10 +114,10 @@ export function createSlidesTerminalOutput({
     clearProgressForStdout,
     restoreProgressAfterStdout,
     onProgressText,
-    getOrder: () => state.getOrder(),
-    getSlide: (index) => state.getSlide(index),
-    getSourceUrl: () => state.getSourceUrl(),
-    waitForSlide: (index) => state.waitForSlide(index),
+    getOrder: state.getOrder,
+    getSlide: state.getSlide,
+    getSourceUrl: state.getSourceUrl,
+    waitForSlide: state.waitForSlide,
     initialSlides: slides,
   });
 
@@ -134,7 +130,7 @@ export function createSlidesTerminalOutput({
     clearProgressForStdout,
     restoreProgressAfterStdout,
     renderSlide,
-    getSlideIndexOrder: () => state.getOrder(),
+    getSlideIndexOrder: state.getOrder,
     getSlideMeta: (index) => {
       const total = state.getOrder().length || (slides?.slides.length ?? 0);
       const slide = state.getSlide(index);
@@ -158,7 +154,7 @@ export function createSlidesTerminalOutput({
 
   return {
     onSlidesExtracted,
-    onSlidesDone,
+    onSlidesDone: state.markDone,
     onSlideChunk,
     streamHandler,
     renderFromText,
