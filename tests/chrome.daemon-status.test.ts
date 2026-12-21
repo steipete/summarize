@@ -5,50 +5,18 @@ import {
 } from "../apps/chrome-extension/src/lib/daemon-status.js";
 
 describe("chrome/daemon-status", () => {
-  it("keeps the last ready state during active runs on timeout", () => {
-    const tracker = createDaemonStatusTracker({ transientGraceMs: 10 });
-
-    expect(tracker.resolve({ ok: true, authed: true }, { now: 1_000 })).toEqual({
-      ok: true,
-      authed: true,
-    });
-
-    expect(
-      tracker.resolve(
-        { ok: false, authed: false, error: "Timed out" },
-        { now: 50_000, keepReady: true },
-      ),
-    ).toEqual({ ok: true, authed: true });
-  });
-
-  it("keeps the last ready state briefly after a transient probe failure", () => {
+  it("only masks transient failures after a successful probe and never extends the grace window", () => {
     const tracker = createDaemonStatusTracker({ transientGraceMs: 5_000 });
-
-    tracker.resolve({ ok: true, authed: true }, { now: 1_000 });
-
-    expect(
-      tracker.resolve({ ok: false, authed: false, error: "Timed out" }, { now: 5_500 }),
-    ).toEqual({ ok: true, authed: true });
-  });
-
-  it("surfaces transient failures after the grace window expires", () => {
-    const tracker = createDaemonStatusTracker({ transientGraceMs: 5_000 });
-
-    tracker.resolve({ ok: true, authed: true }, { now: 1_000 });
-
-    expect(
-      tracker.resolve({ ok: false, authed: false, error: "Timed out" }, { now: 7_000 }),
-    ).toEqual({ ok: false, authed: false, error: "Timed out" });
-  });
-
-  it("treats successful non-health daemon calls as ready", () => {
-    const tracker = createDaemonStatusTracker({ transientGraceMs: 5_000 });
-
-    tracker.markReady(1_000);
-
-    expect(
-      tracker.resolve({ ok: false, authed: false, error: "Timed out" }, { now: 4_000 }),
-    ).toEqual({ ok: true, authed: true });
+    const timeout = { ok: false, authed: false, error: "Timed out" };
+    const ready = { ok: true, authed: true };
+    expect(tracker.resolve(timeout, { now: 0, keepReady: true })).toEqual(timeout);
+    expect(tracker.resolve(ready, { now: 0 })).toEqual(ready);
+    expect(tracker.resolve(timeout, { now: 5_000 })).toEqual(ready);
+    expect(tracker.resolve(timeout, { now: 5_001 })).toEqual(timeout);
+    expect(tracker.resolve(timeout, { now: 6_000, keepReady: true })).toEqual(ready);
+    expect(tracker.resolve(timeout, { now: 6_001 })).toEqual(timeout);
+    tracker.markReady(6_002);
+    expect(tracker.resolve(timeout, { now: 7_000 })).toEqual(ready);
   });
 
   it("surfaces non-transient auth failures immediately", () => {

@@ -8,13 +8,11 @@ import type { AgentMessage as Message, AgentTool as Tool } from "@steipete/summa
 import { hasDebuggerCapability } from "./automation-capabilities";
 import type { Settings } from "./settings";
 
-const SUMMARY_LENGTHS = new Set<SummaryLength>(["short", "medium", "long", "xl", "xxl"]);
-
 export const DIRECT_SUMMARY_SYSTEM_PROMPT =
   "You are Summarize. Return only the requested Markdown summary. Follow all source-grounding and formatting instructions exactly.";
 
 export function resolveDirectSummaryLength(value: string): SummaryLength {
-  return SUMMARY_LENGTHS.has(value as SummaryLength) ? (value as SummaryLength) : "long";
+  return Object.hasOwn(SUMMARY_LENGTH_TO_TOKENS, value) ? (value as SummaryLength) : "long";
 }
 
 export function resolveDirectMaxTokens(settings: Settings): number {
@@ -103,7 +101,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
         switchToTab: { type: "number" },
       },
     },
-  } as Tool,
+  },
   repl: {
     name: "repl",
     description: "Execute JavaScript in the extension sandbox and active page.",
@@ -116,7 +114,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
       },
       required: ["title", "code"],
     },
-  } as Tool,
+  },
   ask_user_which_element: {
     name: "ask_user_which_element",
     description: "Ask the user to visually select an element.",
@@ -125,7 +123,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
       additionalProperties: false,
       properties: { message: { type: "string" } },
     },
-  } as Tool,
+  },
   skill: {
     name: "skill",
     description: "Manage reusable domain-specific browser automation libraries.",
@@ -141,7 +139,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
       },
       required: ["action"],
     },
-  } as Tool,
+  },
   artifacts: {
     name: "artifacts",
     description: "Create, read, update, list, or delete session files.",
@@ -155,7 +153,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
       },
       required: ["action"],
     },
-  } as Tool,
+  },
   summarize: {
     name: "summarize",
     description: "Summarize or extract a public URL using the configured extension runtime.",
@@ -172,7 +170,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
         prompt: { type: "string" },
       },
     },
-  } as Tool,
+  },
   debugger: {
     name: "debugger",
     description: "Evaluate JavaScript in the main page world as a last resort.",
@@ -185,7 +183,7 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
       },
       required: ["action", "code"],
     },
-  } as Tool,
+  },
 };
 
 export function resolveDirectTools(automationEnabled: boolean, names: string[]): Tool[] {

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   resolveDirectModel,
+  resolveDirectProviderForModel,
   streamDirectModel,
 } from "../apps/chrome-extension/src/lib/direct-provider.js";
 import { parseRequestedModelId } from "../src/model-spec.js";
@@ -21,6 +22,22 @@ it.each(["auto", "gpt-fast", "openrouter/auto"])(
     expect(resolveDirectModel(model, settings).model).toBe("openai/gpt-6-luna");
   },
 );
+
+it.each(["free", "openai/Free", "ollama/free"])("routes %s through OpenRouter", (model) => {
+  expect(resolveDirectProviderForModel(model, "github")).toBe("openrouter");
+  expect(resolveDirectModel(model, { ...settings, provider: "github" })).toMatchObject({
+    provider: "openrouter",
+    model: "openrouter/free",
+    apiKey: "test-router",
+  });
+});
+
+it("rejects a retired prefix even for the free model", () => {
+  expect(() => resolveDirectModel("github/free", settings)).toThrow("retired");
+  expect(() => resolveDirectProviderForModel("github-copilot/free", "openrouter")).toThrow(
+    "retired",
+  );
+});
 
 it("keeps explicit Direct pins and custom OpenRouter endpoints unchanged", () => {
   expect(resolveDirectModel("openrouter/openai/gpt-5-mini", settings).model).toBe(
