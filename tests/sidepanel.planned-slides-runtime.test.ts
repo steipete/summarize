@@ -210,7 +210,6 @@ describe("planned slides runtime", () => {
 
     panelState.slidesLifecycle.plannedRun = createRun();
     expect(harness.runtime.maybeSeedPendingRun()).toBe(false);
-    harness.runtime.seedPendingRunAndConsumeWhenReady();
     expect(harness.panelState.slides).toBeNull();
   });
 
@@ -223,12 +222,12 @@ describe("planned slides runtime", () => {
     panelState.slidesLifecycle.plannedRun = run;
     const harness = createHarness({ panelState });
 
-    harness.runtime.seedPendingRunAndConsumeWhenReady();
+    harness.runtime.maybeSeedPendingRun();
     expect(harness.panelState.slidesLifecycle.plannedRun).toBe(run);
 
     const firstSlide = harness.panelState.slides?.slides[0];
     if (firstSlide) firstSlide.imageUrl = "https://example.com/1.png";
-    harness.runtime.seedPendingRunAndConsumeWhenReady();
+    harness.runtime.maybeSeedPendingRun();
 
     expect(harness.panelState.slidesLifecycle.plannedRun).toBeNull();
   });

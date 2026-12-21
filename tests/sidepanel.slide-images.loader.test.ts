@@ -77,7 +77,7 @@ describe("slide image loader", () => {
         ({ token: "t", daemonPort: "8787", extendedLogging: false }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     wrapper.appendChild(img);
     document.body.appendChild(wrapper);
@@ -102,7 +102,7 @@ describe("slide image loader", () => {
         ({ token: "t", daemonPort: "8787", extendedLogging: false }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     wrapper.appendChild(img);
     document.body.appendChild(wrapper);
@@ -127,7 +127,7 @@ describe("slide image loader", () => {
     const url = "http://127.0.0.1:8787/v1/slides/abc/3";
 
     const wrapper1 = document.createElement("div");
-    wrapper1.className = "slideStrip__thumb";
+    wrapper1.className = "slideGallery__thumb";
     const img1 = document.createElement("img");
     wrapper1.appendChild(img1);
     document.body.appendChild(wrapper1);
@@ -139,7 +139,7 @@ describe("slide image loader", () => {
     img1.dispatchEvent(new Event("load"));
 
     const wrapper2 = document.createElement("div");
-    wrapper2.className = "slideStrip__thumb";
+    wrapper2.className = "slideGallery__thumb";
     const img2 = document.createElement("img");
     wrapper2.appendChild(img2);
     document.body.appendChild(wrapper2);
@@ -166,7 +166,7 @@ describe("slide image loader", () => {
         ({ token: "t", daemonPort: "8787", extendedLogging: false }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     wrapper.appendChild(img);
     document.body.appendChild(wrapper);
@@ -200,7 +200,7 @@ describe("slide image loader", () => {
         ({ token: "", daemonPort: "8787", extendedLogging: true }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     wrapper.appendChild(img);
     document.body.appendChild(wrapper);
@@ -243,7 +243,7 @@ describe("slide image loader", () => {
         ({ token: "t", daemonPort: "8787", extendedLogging: false }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     wrapper.appendChild(img);
     document.body.appendChild(wrapper);
@@ -289,7 +289,7 @@ describe("slide image loader", () => {
         ({ token: "t", daemonPort: "8787", extendedLogging: false }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     vi.spyOn(img, "getBoundingClientRect").mockReturnValue({
       x: 0,
@@ -337,7 +337,7 @@ describe("slide image loader", () => {
         ({ token: "t", daemonPort: "8787", extendedLogging: false }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     const rectSpy = vi.spyOn(img, "getBoundingClientRect");
     rectSpy.mockReturnValue({
@@ -385,7 +385,7 @@ describe("slide image loader", () => {
       loadSettings: async () => ({ token: "t", extendedLogging: true }) as Settings,
     });
     const wrapper = document.createElement("div");
-    wrapper.className = "slideStrip__thumb";
+    wrapper.className = "slideGallery__thumb";
     const img = document.createElement("img");
     img.dataset.slideImageUrl = "http://127.0.0.1:8787/v1/slides/abc/6";
     img.dataset.slideRetryCount = "0";
@@ -416,7 +416,7 @@ describe("slide image loader", () => {
 
     const makeImg = () => {
       const wrapper = document.createElement("div");
-      wrapper.className = "slideStrip__thumb";
+      wrapper.className = "slideGallery__thumb";
       const img = document.createElement("img");
       wrapper.appendChild(img);
       document.body.appendChild(wrapper);

@@ -1,7 +1,7 @@
 import { message as uiMessage } from "../../lib/i18n";
 import { buildSlidePresentation } from "../../lib/slides-presentation";
 import { createInitialSlidesSummaryState, patchPanelState } from "./panel-state-store";
-import { resolveSlidesLengthArg } from "./slides-state";
+import { createTimeline, resolveSlidesLengthArg } from "./slides-state";
 import { createStreamController } from "./stream-controller";
 import type { PanelState, RunStart, SlideSummarySource, UiState } from "./types";
 
@@ -54,11 +54,7 @@ export function createSlidesSummaryController(options: SlidesSummaryControllerOp
     const state = getState();
     const currentUrl = getCurrentUrl();
     if (state.url && currentUrl && !options.panelUrlsMatch(state.url, currentUrl)) return;
-    if (!options.getSlidesEnabled()) {
-      updateState({ pending: markdown });
-      return;
-    }
-    if (getEffectiveInputMode() !== "video") {
+    if (!options.getSlidesEnabled() || getEffectiveInputMode() !== "video") {
       updateState({ pending: markdown });
       return;
     }
@@ -68,10 +64,7 @@ export function createSlidesSummaryController(options: SlidesSummaryControllerOp
     if (slides.length > 0) {
       output = buildSlidePresentation({
         markdown,
-        slides: slides.map((slide) => ({
-          index: slide.index,
-          timestamp: Number.isFinite(slide.timestamp) ? slide.timestamp : Number.NaN,
-        })),
+        slides: createTimeline(slides),
         transcriptTimedText: options.getTranscriptTimedText(),
         lengthArg: resolveSlidesLengthArg(options.getLengthValue()),
       }).markdown;
@@ -122,18 +115,23 @@ export function createSlidesSummaryController(options: SlidesSummaryControllerOp
       pending: null,
     });
     if (!markdown.trim()) return;
-    if (!complete) {
-      if (options.getSlidesEnabled() && getEffectiveInputMode() === "video") {
-        options.updateSlideSummaryFromMarkdown(markdown, {
-          preserveIfEmpty: true,
-          source: "slides-partial",
-        });
-        if (options.getPanelState().summaryMarkdown && options.getPanelState().slides) {
-          options.renderInlineSlidesFallback();
-        }
+    if (!complete) return renderPartial(markdown);
+    finishMarkdown(markdown);
+  };
+
+  const renderPartial = (markdown: string) => {
+    if (options.getSlidesEnabled() && getEffectiveInputMode() === "video") {
+      options.updateSlideSummaryFromMarkdown(markdown, {
+        preserveIfEmpty: true,
+        source: "slides-partial",
+      });
+      if (options.getPanelState().summaryMarkdown && options.getPanelState().slides) {
+        options.renderInlineSlidesFallback();
       }
-      return;
     }
+  };
+
+  const finishMarkdown = (markdown: string) => {
     const phase = options.getPanelState().phase;
     if (phase === "connecting" || phase === "streaming") {
       updateState({ pending: markdown });
@@ -158,15 +156,7 @@ export function createSlidesSummaryController(options: SlidesSummaryControllerOp
       onRender: (markdown) => {
         if (!isCurrentGeneration(generation)) return;
         updateState({ markdown });
-        if (options.getSlidesEnabled() && getEffectiveInputMode() === "video") {
-          options.updateSlideSummaryFromMarkdown(markdown, {
-            preserveIfEmpty: true,
-            source: "slides-partial",
-          });
-          if (options.getPanelState().summaryMarkdown && options.getPanelState().slides) {
-            options.renderInlineSlidesFallback();
-          }
-        }
+        renderPartial(markdown);
       },
       onReset: () => {
         if (!isCurrentGeneration(generation)) return;
@@ -193,29 +183,25 @@ export function createSlidesSummaryController(options: SlidesSummaryControllerOp
         updateState({ complete: true });
         const markdown = state.markdown;
         if (!markdown.trim()) return;
-        const phase = options.getPanelState().phase;
-        if (phase === "connecting" || phase === "streaming") {
-          updateState({ pending: markdown });
-          return;
-        }
-        applyMarkdown(markdown);
+        finishMarkdown(markdown);
       },
     });
 
   let streamController = createGenerationStreamController(activeGeneration);
 
+  const resetStream = () => {
+    activeGeneration += 1;
+    streamController.abort();
+    streamController = createGenerationStreamController(activeGeneration);
+  };
   return {
     stop() {
-      activeGeneration += 1;
-      streamController.abort();
-      streamController = createGenerationStreamController(activeGeneration);
+      resetStream();
       options.getPanelState().slidesSummary = createInitialSlidesSummaryState();
       options.clearSummarySource();
     },
     start(run: RunStart) {
-      activeGeneration += 1;
-      streamController.abort();
-      streamController = createGenerationStreamController(activeGeneration);
+      resetStream();
       return streamController.start(run);
     },
     getSnapshot(): SlidesSummarySnapshot {

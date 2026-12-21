@@ -50,8 +50,6 @@ export function createSlidesViewRuntime({
     | "syncTextState"
     | "getDescriptions"
     | "getTitles"
-    | "getDescriptionEntries"
-    | "getTranscriptTimedText"
   >;
   panelCacheController: { scheduleSync: () => void };
   send: (
@@ -81,9 +79,7 @@ export function createSlidesViewRuntime({
     void send({ type: "panel:seek", seconds: Math.floor(seconds) });
   };
 
-  const rebuildSlideDescriptions = () => {
-    slidesTextController.rebuildDescriptions();
-  };
+  const rebuildSlideDescriptions = slidesTextController.rebuildDescriptions;
 
   const queueSlidesRender = () => {
     slidesRenderer.queueRender();
@@ -100,12 +96,11 @@ export function createSlidesViewRuntime({
     thumb: HTMLElement,
     imageUrl: string | null | undefined,
   ) => {
+    thumb.classList.add("isPlaceholder");
     if (imageUrl) {
-      thumb.classList.add("isPlaceholder");
       slideImageLoader.observe(img, imageUrl);
       return;
     }
-    thumb.classList.add("isPlaceholder");
     img.removeAttribute("src");
     img.dataset.loaded = "false";
     img.dataset.slideImageUrl = "";
@@ -141,21 +136,17 @@ export function createSlidesViewRuntime({
       slidesEnabled: panelState.slidesSession.slidesEnabled,
       inputMode: resolveSlidesInputMode(panelState.slidesSession),
       preferredLayout: panelState.slidesSession.slidesLayout,
-      slidesExpanded: panelState.slidesSession.slidesExpanded,
       slides: panelState.slides,
       descriptions: slidesTextController.getDescriptions(),
       titles: slidesTextController.getTitles(),
     }),
     ensureDescriptions: rebuildSlideDescriptions,
     onSeek: seekToSlideTimestamp,
-    setExpanded: (slidesExpanded) => updateSlidesSession({ slidesExpanded }),
     updateThumb: updateSlideThumb,
     updateMeta: updateSlideMeta,
   });
 
-  const renderInlineSlides = (container: HTMLElement, opts?: { fallback?: boolean }) => {
-    slidesRenderer.renderInline(container, opts);
-  };
+  const renderInlineSlides = slidesRenderer.renderInline;
 
   const renderSummaryDisplay = (markdown: string) => {
     renderSummaryMarkdownDisplay({
@@ -268,16 +259,9 @@ export function createSlidesViewRuntime({
     if (shouldReplaceSeeded) {
       updateSlidesSession({ slidesSeededSourceId: null });
     }
-    if (!slidesPayloadChanged(panelState.slides, merged)) {
-      if (activeSlidesRunId) {
-        updateSlidesSession({ slidesAppliedRunId: activeSlidesRunId });
-      }
-      return;
-    }
+    if (activeSlidesRunId) updateSlidesSession({ slidesAppliedRunId: activeSlidesRunId });
+    if (!slidesPayloadChanged(panelState.slides, merged)) return;
     panelState.slides = merged;
-    if (activeSlidesRunId) {
-      updateSlidesSession({ slidesAppliedRunId: activeSlidesRunId });
-    }
     if (!isSameSource) {
       updateSlidesSession({
         slidesContextPending: false,

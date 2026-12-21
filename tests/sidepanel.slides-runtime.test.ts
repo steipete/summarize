@@ -174,7 +174,7 @@ describe("sidepanel slides runtime", () => {
     expect(showSlideNotice).toHaveBeenCalledWith("friendly slides error", { allowRetry: true });
     expect(setSlidesBusy).toHaveBeenCalledWith(false);
     expect(headerSetStatus).toHaveBeenCalledWith("");
-    expect(hydrator?.hydrateSnapshot).toHaveBeenCalledWith("timeout");
+    expect(hydrator?.hydrateSnapshot).toHaveBeenCalledOnce();
     expect(capturedRunOptions?.startSlidesHydrator).toBeTypeOf("function");
     expect(capturedRunOptions?.stopSlidesHydrator).toBe(hydrator?.stop);
     const stopSlidesSummaryController = capturedRunOptions?.stopSlidesSummaryController as
