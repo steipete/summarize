@@ -20,6 +20,8 @@ overrides:
   "js-yaml@^4.0.0": 4.3.3
   # 0.18.14 selects a non-module CSSOM browser bundle; allow the fixed line after cooldown.
   linkedom: "0.18.13 || ^0.18.15"
+  # web-ext's multimatch still requests minimatch 10. The fixes start in 11.
+  "multimatch>minimatch": 11.0.13
   nanoid: 3.3.20
   node-forge: 1.4.5
   protobufjs: 7.6.6
