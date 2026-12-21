@@ -186,7 +186,6 @@ describe("current public models", () => {
   it("lists current Claude models once and removes retired picker entries", async () => {
     const env = { ANTHROPIC_API_KEY: "test" };
     const { options } = await buildModelPickerOptions({
-      env,
       envForRun: env,
       configForCli: null,
       fetchImpl: vi.fn(),

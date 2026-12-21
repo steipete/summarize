@@ -198,11 +198,7 @@ export const DEFAULT_AUTO_CLI_ORDER: CliProvider[] = [
   "openclaw",
   "opencode",
   "copilot",
-  // agy is intentionally excluded from the default auto-fallback order.
-  // Use --cli agy or --model cli/agy to opt in explicitly.
-  // pi is also excluded; use --cli pi or --model cli/pi explicitly.
-  // devin is also excluded; use --cli devin or --model cli/devin explicitly.
-  // grok is also excluded; use --cli grok or --model cli/grok explicitly.
+  // agy, pi, devin and grok require an explicit opt-in.
 ];
 
 export function parseCliProviderName(raw: string): CliProvider | null {

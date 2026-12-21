@@ -4,16 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveAgentModel, resolveApiKeyForModel } from "../src/daemon/agent-model.js";
 
-const emptyApiKeys = {
-  openaiApiKey: null,
-  openrouterApiKey: null,
-  anthropicApiKey: null,
-  googleApiKey: null,
-  xaiApiKey: null,
-  zaiApiKey: null,
-  nvidiaApiKey: null,
-  minimaxApiKey: null,
-};
+const emptyApiKeys = {};
 
 describe("daemon agent model resolution", () => {
   it.each(["astra", "sol", "luna"])(
@@ -42,7 +33,7 @@ describe("daemon agent model resolution", () => {
     expect(
       resolveApiKeyForModel({
         provider: "ollama",
-        apiKeys: { ...emptyApiKeys, openaiApiKey: "proxy-secret" },
+        apiKeys: { openai: "proxy-secret" },
       }),
     ).toBe("proxy-secret");
   });
