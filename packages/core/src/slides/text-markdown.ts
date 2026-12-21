@@ -3,6 +3,9 @@ import type { SlideTimelineEntry } from "./text-types.js";
 const SLIDE_TAG_PATTERN = /^\[[^\]]*slide[^\d\]]*(\d+)[^\]]*\]\s*(.*)$/i;
 const SLIDE_LABEL_PATTERN =
   /^(?:\[)?slide\s+(\d+)(?:\s*(?:\/|of)\s*\d+)?(?:\])?(?:\s*[\u00b7:-]\s*.*)?$/i;
+const TITLE_LABEL_PATTERN = /^(?:title|headline)\s*:\s*(.*)$/i;
+const isSlideMarker = (line: string) =>
+  SLIDE_TAG_PATTERN.test(line) || SLIDE_LABEL_PATTERN.test(line);
 const TITLE_ONLY_MAX_CHARS = 80;
 
 const collapseLineWhitespace = (value: string): string => value.replace(/\s+/g, " ").trim();
@@ -14,7 +17,7 @@ const deriveHeadlineFromBody = (body: string): string | null => {
   const clause = firstSentence.split(/[,;:\u2013\u2014-]/)[0] ?? firstSentence;
   const words = clause.trim().split(/\s+/).filter(Boolean);
   if (words.length < 2) return null;
-  const title = words.slice(0, Math.min(6, words.length)).join(" ");
+  const title = words.slice(0, 6).join(" ");
   return title.replace(/[,:;-]+$/g, "").trim() || null;
 };
 
@@ -48,17 +51,14 @@ export const stripSlideTitleList = (markdown: string): string => {
   let skipNextTitle = false;
   for (const line of lines) {
     const trimmed = line.trim();
-    if (SLIDE_TAG_PATTERN.test(trimmed) || SLIDE_LABEL_PATTERN.test(trimmed)) {
+    if (isSlideMarker(trimmed)) {
       skipNextTitle = true;
       continue;
     }
     if (skipNextTitle) {
       if (!trimmed) continue;
-      if (isTitleOnlySlideText(trimmed)) {
-        skipNextTitle = false;
-        continue;
-      }
       skipNextTitle = false;
+      if (isTitleOnlySlideText(trimmed)) continue;
     }
     out.push(line);
   }
@@ -72,83 +72,34 @@ export const splitSlideTitleFromText = ({
   slideIndex: number;
   total: number;
 }): { title: string | null; body: string } => {
-  const trimmed = text.trim();
-  if (!trimmed) return { title: null, body: "" };
-  const lines = trimmed
+  const lines = text
     .split("\n")
     .map((line) => line.trim())
-    .filter(Boolean);
-  const cleaned = lines.slice();
-  while (cleaned.length > 0) {
-    const first = cleaned[0] ?? "";
-    if (SLIDE_LABEL_PATTERN.test(first) || SLIDE_TAG_PATTERN.test(first)) {
-      cleaned.shift();
-      continue;
-    }
-    break;
-  }
-  if (cleaned.length === 0) return { title: null, body: "" };
-  const filtered = cleaned.filter(
-    (line) => !SLIDE_LABEL_PATTERN.test(line) && !SLIDE_TAG_PATTERN.test(line),
-  );
-  if (filtered.length === 0) return { title: null, body: "" };
-
-  const labelPattern = /^(?:title|headline)\s*:\s*(.*)$/i;
+    .filter((line) => line && !isSlideMarker(line));
   let title: string | null = null;
-  let bodyLines = filtered.slice();
+  let bodyLines = lines;
 
-  for (let i = 0; i < filtered.length; i += 1) {
-    const line = filtered[i] ?? "";
-    const labelMatch = line.match(labelPattern);
-    if (!labelMatch) continue;
-    const labelText = collapseLineWhitespace(labelMatch[1] ?? "").trim();
-    if (labelText) {
-      title = labelText;
-      bodyLines = filtered.filter((_, idx) => idx !== i);
-    } else {
-      const fallbackTitle = collapseLineWhitespace(filtered[i + 1] ?? "").trim();
-      if (fallbackTitle) title = fallbackTitle;
-      bodyLines = filtered.filter((_, idx) => idx !== i && idx !== i + 1);
-    }
-    break;
-  }
+  const takeTitle = (index: number, value: string) => {
+    title = collapseLineWhitespace(value || lines[index + 1] || "") || null;
+    bodyLines = lines.filter((_, i) => i !== index && (value !== "" || i !== index + 1));
+  };
 
+  // An explicit label takes precedence even when it follows a Markdown heading.
+  const label = lines.findIndex((line) => TITLE_LABEL_PATTERN.test(line));
+  if (label >= 0) takeTitle(label, lines[label].replace(TITLE_LABEL_PATTERN, "$1"));
   if (!title) {
-    for (let i = 0; i < filtered.length; i += 1) {
-      const line = filtered[i] ?? "";
-      const headingMatch = line.match(/^#{1,6}\s+(.+)/);
-      if (!headingMatch) continue;
-      const headingText = collapseLineWhitespace(headingMatch[1] ?? "").trim();
-      const headingLabelMatch = headingText.match(labelPattern);
-      if (headingLabelMatch) {
-        const headingLabel = collapseLineWhitespace(headingLabelMatch[1] ?? "").trim();
-        if (headingLabel) {
-          title = headingLabel;
-          bodyLines = filtered.filter((_, idx) => idx !== i);
-        } else {
-          const fallbackTitle = collapseLineWhitespace(filtered[i + 1] ?? "").trim();
-          if (fallbackTitle) title = fallbackTitle;
-          bodyLines = filtered.filter((_, idx) => idx !== i && idx !== i + 1);
-        }
-      } else {
-        title = headingText || null;
-        bodyLines = filtered.filter((_, idx) => idx !== i);
-      }
+    for (const [index, line] of lines.entries()) {
+      const heading = line.match(/^#{1,6}\s+(.+)/);
+      if (!heading) continue;
+      const text = collapseLineWhitespace(heading[1]);
+      takeTitle(index, text.replace(TITLE_LABEL_PATTERN, "$1"));
       break;
     }
   }
-
-  if (!title && filtered.length > 1) {
-    const candidates = filtered
-      .map((line, idx) => ({ line, idx }))
-      .filter(({ line }) => isTitleOnlySlideText(line));
-    if (candidates.length === 1) {
-      const pick = candidates[0];
-      title = collapseLineWhitespace(pick?.line ?? "").trim() || null;
-      bodyLines = filtered.filter((_, idx) => idx !== pick?.idx);
-    } else if (isTitleOnlySlideText(filtered[0] ?? "")) {
-      title = collapseLineWhitespace(filtered[0] ?? "").trim() || null;
-      bodyLines = filtered.slice(1);
+  if (!title && lines.length > 1) {
+    const index = lines.findIndex(isTitleOnlySlideText);
+    if (index === 0 || (index > 0 && !lines.slice(index + 1).some(isTitleOnlySlideText))) {
+      takeTitle(index, lines[index]);
     }
   }
 
@@ -203,10 +154,7 @@ export function parseSlideSummariesFromMarkdown(markdown: string): Map<number, s
   const result = new Map<number, string>();
   if (!markdown.trim()) return result;
   const start = findSlidesSectionStart(markdown);
-  if (start == null) {
-    const inline = parseInlineSlideSummaries(markdown);
-    return inline.size > 0 ? inline : result;
-  }
+  if (start == null) return parseInlineSlideSummaries(markdown);
   const slice = markdown.slice(start);
   const lines = slice.split("\n");
   let currentIndex: number | null = null;
@@ -214,10 +162,7 @@ export function parseSlideSummariesFromMarkdown(markdown: string): Map<number, s
   let sawBlankAfterMarker = false;
   let sawBlankAfterTitle = false;
   const hasFutureMarker = (start: number) =>
-    lines.slice(start).some((line) => {
-      const trimmed = line.trim();
-      return SLIDE_TAG_PATTERN.test(trimmed) || SLIDE_LABEL_PATTERN.test(trimmed);
-    });
+    lines.slice(start).some((line) => isSlideMarker(line.trim()));
   const flush = () => {
     if (currentIndex == null) return;
     const text = buffer
@@ -246,26 +191,14 @@ export function parseSlideSummariesFromMarkdown(markdown: string): Map<number, s
       flush();
       break;
     }
-    const match = trimmed.match(SLIDE_TAG_PATTERN);
+    const match = trimmed.match(SLIDE_TAG_PATTERN) ?? trimmed.match(SLIDE_LABEL_PATTERN);
     if (match) {
       flush();
-      const index = Number.parseInt(match[1] ?? "", 10);
+      const index = Number.parseInt(match[1], 10);
       if (!Number.isFinite(index) || index <= 0) continue;
       currentIndex = index;
-      sawBlankAfterMarker = false;
-      sawBlankAfterTitle = false;
-      const rest = (match[2] ?? "").trim();
+      const rest = match[2]?.trim();
       if (rest) buffer.push(rest);
-      continue;
-    }
-    const label = trimmed.match(SLIDE_LABEL_PATTERN);
-    if (label) {
-      flush();
-      const index = Number.parseInt(label[1] ?? "", 10);
-      if (!Number.isFinite(index) || index <= 0) continue;
-      currentIndex = index;
-      sawBlankAfterMarker = false;
-      sawBlankAfterTitle = false;
       continue;
     }
     if (currentIndex == null) continue;
@@ -300,18 +233,12 @@ export function parseSlideSummariesFromMarkdown(markdown: string): Map<number, s
 function parseInlineSlideSummaries(markdown: string): Map<number, string> {
   const result = new Map<number, string>();
   const matches = Array.from(markdown.matchAll(/\[slide:(\d+)\]/gi));
-  if (matches.length === 0) return result;
   for (let i = 0; i < matches.length; i += 1) {
     const match = matches[i];
     const index = Number.parseInt(match?.[1] ?? "", 10);
     if (!Number.isFinite(index) || index <= 0) continue;
     const start = (match.index ?? 0) + match[0].length;
-    const next = i + 1 < matches.length ? matches[i + 1] : null;
-    const end = next?.index ?? markdown.length;
-    if (end <= start) {
-      result.set(index, "");
-      continue;
-    }
+    const end = matches[i + 1]?.index ?? markdown.length;
     const segment = markdown
       .slice(start, end)
       .replace(/^\s*[:\-\u2013\u2014]?\s*/, "")
@@ -325,10 +252,8 @@ export function extractSlideMarkers(markdown: string): number[] {
   if (!markdown.trim()) return [];
   const indexes: number[] = [];
   const regex = /\[[^\]]*slide[^\d\]]*(\d+)[^\]]*\]/gi;
-  let match = regex.exec(markdown);
-  while (match) {
-    const index = Number.parseInt(match[1] ?? "", 10);
-    match = regex.exec(markdown);
+  for (const match of markdown.matchAll(regex)) {
+    const index = Number.parseInt(match[1], 10);
     if (Number.isFinite(index) && index > 0) indexes.push(index);
   }
   return indexes;
@@ -365,7 +290,7 @@ export function normalizeSummarySlideHeadings(markdown: string): string {
         lines[k] = deleteMarker;
         continue;
       }
-      const labelMatch = trimmed.match(/^(?:title|headline)\s*:\s*(.*)$/i);
+      const labelMatch = trimmed.match(TITLE_LABEL_PATTERN);
       if (labelMatch) {
         const labelText = collapseLineWhitespace(labelMatch[1] ?? "").trim();
         lines[k] = labelText ? `## ${labelText}` : deleteMarker;

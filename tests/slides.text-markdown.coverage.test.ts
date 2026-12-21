@@ -18,68 +18,38 @@ const slides = [
   { index: 2, timestamp: 20 },
 ];
 
-describe("slide markdown codec coverage", () => {
-  it("covers empty, marker-only, labeled, heading, and derived titles", () => {
-    expect(splitSlideTitleFromText({ text: "", slideIndex: 1, total: 1 })).toEqual({
-      title: null,
-      body: "",
-    });
-    expect(
-      splitSlideTitleFromText({
-        text: "Slide 1 of 1\n[slide:1]",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: null, body: "" });
-    expect(
-      splitSlideTitleFromText({
-        text: "Title:\nFallback title\nBody sentence here.",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: "Fallback title", body: "Body sentence here." });
-    expect(
-      splitSlideTitleFromText({
-        text: "## Title:\nHeading fallback\nBody sentence here.",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: "Heading fallback", body: "Body sentence here." });
-    expect(
-      splitSlideTitleFromText({
-        text: "## Headline: Explicit heading\nBody.",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: "Explicit heading", body: "Body." });
-    expect(
-      splitSlideTitleFromText({
-        text: "Only title\nThis is a complete body sentence.",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: "Only title", body: "This is a complete body sentence." });
-    expect(
-      splitSlideTitleFromText({
-        text: "First title\nSecond title\nThis is a body sentence.",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: "First title", body: "Second title\nThis is a body sentence." });
-    expect(
-      splitSlideTitleFromText({
-        text: "word",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toEqual({ title: null, body: "word" });
-    expect(
-      splitSlideTitleFromText({
-        text: "A useful headline clause, followed by more detail. Second sentence.",
-        slideIndex: 1,
-        total: 1,
-      }),
-    ).toMatchObject({ title: "A useful headline clause" });
+describe("slide markdown", () => {
+  it.each([
+    ["", null, ""],
+    ["Slide 1 of 1\n[slide:1]", null, ""],
+    ["Title:\nFallback title\nBody sentence here.", "Fallback title", "Body sentence here."],
+    ["## Title:\nHeading fallback\nBody sentence here.", "Heading fallback", "Body sentence here."],
+    ["## Headline: Explicit heading\nBody.", "Explicit heading", "Body."],
+    [
+      "Only title\nThis is a complete body sentence.",
+      "Only title",
+      "This is a complete body sentence.",
+    ],
+    [
+      "First title\nSecond title\nThis is a body sentence.",
+      "First title",
+      "Second title\nThis is a body sentence.",
+    ],
+    ["word", null, "word"],
+    ["## Overview\u2028Additional detail\nBody.", "Overview", "Body."],
+    [
+      "A useful headline clause, followed by more detail. Second sentence.",
+      "A useful headline clause",
+      "A useful headline clause, followed by more detail. Second sentence.",
+    ],
+    ["## Heading\nTitle: Preferred\nBody.", "Preferred", "Heading\nBody."],
+    ["## Heading\nTitle:", "Heading", "Title:"],
+    ["Intro.\nSlide 1 of 3\nLabel\nDetails.", "Label", "Intro.\nDetails."],
+  ] as const)("resolves the title and body for %j", (text, title, body) => {
+    expect(splitSlideTitleFromText({ text, slideIndex: 1, total: 1 })).toEqual({ title, body });
+  });
+
+  it("separates heading markers from text", () => {
     expect(
       ensureSlideTitleLine({
         text: "##Heading\n### Already spaced",

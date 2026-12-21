@@ -194,91 +194,34 @@ describe("slides text helpers", () => {
     expect(coerced).toContain("This segment explains the setup.");
   });
 
-  it("detects markdown heading lines as slide titles", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "## Graphene breakthroughs\nGraphene is strong and conductive.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Graphene breakthroughs");
-    expect(parsed.body).toContain("Graphene is strong and conductive.");
-
-    const sentence = splitSlideTitleFromText({
-      text: "Graphene is strong and conductive.\nMore details.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(sentence.title).toBe("Graphene is strong and conductive");
-  });
-
-  it("treats Title labels as slide titles", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "Title: Graphene breakthroughs\nGraphene is strong and conductive.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Graphene breakthroughs");
-    expect(parsed.body).toBe("Graphene is strong and conductive.");
-  });
-
-  it("treats plain title lines as slide titles when followed by body", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "Podcast Introduction\nThe hosts welcome each other.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Podcast Introduction");
-    expect(parsed.body).toBe("The hosts welcome each other.");
-  });
-
-  it("ignores leading slide labels before titles", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "Slide 1/10 · 0:02\nTitle: Podcast Introduction\nThe hosts welcome each other.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Podcast Introduction");
-    expect(parsed.body).toBe("The hosts welcome each other.");
-  });
-
-  it("lifts later heading lines as titles", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "First paragraph line.\n## Late title\nSecond paragraph line.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Late title");
-    expect(parsed.body).toBe("First paragraph line.\nSecond paragraph line.");
-  });
-
-  it("uses the next line when a Title label is empty", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "Title:\nGraphene breakthroughs\nGraphene is strong and conductive.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Graphene breakthroughs");
-    expect(parsed.body).toBe("Graphene is strong and conductive.");
-  });
-
-  it("strips Title labels from markdown headings", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "## Title: Graphene breakthroughs\nGraphene is strong and conductive.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Graphene breakthroughs");
-    expect(parsed.body).toBe("Graphene is strong and conductive.");
-  });
-
-  it("uses the next line when a heading Title label is empty", () => {
-    const parsed = splitSlideTitleFromText({
-      text: "## Title:\nGraphene breakthroughs\nGraphene is strong and conductive.",
-      slideIndex: 1,
-      total: 3,
-    });
-    expect(parsed.title).toBe("Graphene breakthroughs");
-    expect(parsed.body).toBe("Graphene is strong and conductive.");
+  it.each([
+    [
+      "## Graphene breakthroughs\nGraphene is strong and conductive.",
+      "Graphene breakthroughs",
+      "Graphene is strong and conductive.",
+    ],
+    [
+      "Graphene is strong and conductive.\nMore details.",
+      "Graphene is strong and conductive",
+      "Graphene is strong and conductive.\nMore details.",
+    ],
+    [
+      "Slide 1/10 · 0:02\nTitle: Podcast Introduction\nThe hosts welcome each other.",
+      "Podcast Introduction",
+      "The hosts welcome each other.",
+    ],
+    [
+      "First paragraph line.\n## Late title\nSecond paragraph line.",
+      "Late title",
+      "First paragraph line.\nSecond paragraph line.",
+    ],
+    [
+      "## Title: Graphene breakthroughs\nGraphene is strong and conductive.",
+      "Graphene breakthroughs",
+      "Graphene is strong and conductive.",
+    ],
+  ])("keeps the body while deriving a title for %j", (text, title, body) => {
+    expect(splitSlideTitleFromText({ text, slideIndex: 1, total: 3 })).toEqual({ title, body });
   });
 
   it("coerces summaries with markers and missing slides", () => {
