@@ -1423,6 +1423,41 @@ describe("llm generate/stream", () => {
     await rejection;
   });
 
+  it("keeps a single deadline across chunks when the consumer pauses", async () => {
+    vi.useFakeTimers();
+    const message = makeAssistantMessage({ text: "ready" });
+    mocks.streamSimple.mockImplementationOnce(() => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text_delta", delta: "ready" };
+        await new Promise(() => {});
+      },
+      result: async () => message,
+    }));
+    const result = await streamTextWithModelId({
+      modelId: "openai/gpt-5.2",
+      apiKeys: {
+        openaiApiKey: "k",
+        xaiApiKey: null,
+        googleApiKey: null,
+        anthropicApiKey: null,
+        openrouterApiKey: null,
+      },
+      prompt: { userText: "hi" },
+      timeoutMs: 10,
+      fetchImpl: globalThis.fetch.bind(globalThis),
+    });
+    const iterator = result.textStream[Symbol.asyncIterator]();
+    expect(await iterator.next()).toMatchObject({ value: "ready", done: false });
+    const signal = mocks.streamSimple.mock.calls.at(-1)?.[2].signal;
+    await vi.advanceTimersByTimeAsync(9);
+    expect(signal.aborted).toBe(false);
+    const rejection = expect(iterator.next()).rejects.toThrow("LLM request timed out");
+    await vi.advanceTimersByTimeAsync(1);
+    await rejection;
+    expect(signal.aborted).toBe(true);
+    expect(result.lastError()).toMatchObject({ message: "LLM request timed out" });
+  });
+
   it("resolves stream usage as null when stream.result() never settles", async () => {
     vi.useFakeTimers();
     const finalMessage = makeAssistantMessage({ text: "ok" });
