@@ -94,7 +94,6 @@ export async function executeCliSummarizeCommand(options: {
     markdownMode,
     metricsEnabled,
     metricsDetailed,
-    shouldComputeReport,
     markdownModeExplicitlySet,
   } = flagResolution;
   perfTrace?.mark("plan:flags");
@@ -277,7 +276,7 @@ export async function executeCliSummarizeCommand(options: {
         json,
         metricsEnabled,
         metricsDetailed,
-        shouldComputeReport,
+        shouldComputeReport: metricsEnabled,
         verbose,
         verboseColor,
         progressEnabled,

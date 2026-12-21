@@ -34,7 +34,7 @@ function buildAgentCacheKey({
     content: normalizeContentForHash(cacheContent),
   });
   const promptHash = buildAgentPromptHash(automationEnabled);
-  const { lengthArg } = resolveSummaryLength(length, "xl");
+  const lengthArg = resolveSummaryLength(length, "xl");
   const outputLanguage = resolveOutputLanguageSetting({
     raw: language,
     fallback: { kind: "auto" },

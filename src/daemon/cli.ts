@@ -1,4 +1,4 @@
-import { readCliOptionValue } from "../cli-args.js";
+import { hasFlag, readCliOptionValue } from "../cli-args.js";
 import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import { buildDaemonHelp } from "../run/help.js";
 import {
@@ -43,10 +43,6 @@ type DaemonCliContext = {
 
 function wantHelp(argv: string[]): boolean {
   return argv.includes("--help") || argv.includes("-h") || argv.includes("help");
-}
-
-function hasArg(argv: string[], name: string): boolean {
-  return argv.includes(name) || argv.some((a) => a.startsWith(`${name}=`));
 }
 
 function readPortArg(argv: string[]): number | null {
@@ -97,7 +93,7 @@ export async function handleDaemonRequest({
     const token = readCliOptionValue(normalizedArgv, "--token");
     if (!token) throw new CliError("error.daemonToken");
     const requestedPort = readPortArg(normalizedArgv);
-    const dev = hasArg(normalizedArgv, "--dev");
+    const dev = hasFlag(normalizedArgv, "--dev");
     const extensionId = readExtensionIdArg(normalizedArgv);
     if (extensionId && !dev) throw new CliError("error.extensionDevOnly");
 

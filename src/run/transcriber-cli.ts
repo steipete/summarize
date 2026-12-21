@@ -4,8 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { readCliOptionValue } from "../cli-args.js";
 import { loadSummarizeConfig } from "../config.js";
-import { CliError } from "../locale.js";
-import { createCliTranslator, resolveCliLocaleFromArgs } from "../locale.js";
+import { CliError, createCliTranslator, resolveCliLocaleFromArgs } from "../locale.js";
 import {
   createThemeRenderer,
   resolveThemeNameFromSources,
@@ -18,7 +17,6 @@ type TranscriberCliContext = {
   normalizedArgv: string[];
   envForRun: Record<string, string | undefined>;
   stdout: NodeJS.WritableStream;
-  stderr: NodeJS.WritableStream;
 };
 
 type OnnxModel = "parakeet" | "canary";
@@ -34,7 +32,7 @@ const parseModel = (value: string | null): OnnxModel => {
   if (!value) return "parakeet";
   const normalized = value.trim().toLowerCase();
   if (normalized === "parakeet" || normalized === "canary") return normalized;
-  throw new CliError("error.transcriberModel", { value: String(value) });
+  throw new CliError("error.transcriberModel", { value });
 };
 
 const fileExists = async (filePath: string): Promise<boolean> => {
@@ -73,19 +71,6 @@ const resolveWhisperCppModelPath = (env: Record<string, string | undefined>): st
   return path.join(homedir(), ".summarize", "cache", "whisper-cpp", "models", "ggml-base.bin");
 };
 
-const renderOnnxEnvExample = (model: OnnxModel): string[] => {
-  if (model === "canary") {
-    // i18n-ignore: Literal shell command and tool placeholders must remain executable.
-    return [
-      `export ${ONNX_ENV.canary}='["sherpa-onnx", "--tokens", "{vocab}", "--offline-ctc-model", "{model}", "--input-wav", "{input}"]'`,
-    ];
-  }
-  // i18n-ignore: Literal shell command and tool placeholders must remain executable.
-  return [
-    `export ${ONNX_ENV.parakeet}='["sherpa-onnx", "--tokens", "{vocab}", "--offline-ctc-model", "{model}", "--input-wav", "{input}"]'`,
-  ];
-};
-
 export async function handleTranscriberCliRequest({
   normalizedArgv,
   envForRun,
@@ -105,7 +90,7 @@ export async function handleTranscriberCliRequest({
   }
 
   if (subcommand !== "setup") {
-    throw new CliError("error.transcriberCommand", { subcommand: String(subcommand) });
+    throw new CliError("error.transcriberCommand", { subcommand });
   }
 
   const model = parseModel(readCliOptionValue(normalizedArgv, "--model"));
@@ -115,15 +100,13 @@ export async function handleTranscriberCliRequest({
     env: envForRun.SUMMARIZE_THEME,
     config: config?.ui?.theme,
   });
-  (envForRun as Record<string, string | undefined>).SUMMARIZE_THEME = themeName;
+  envForRun.SUMMARIZE_THEME = themeName;
   const theme = createThemeRenderer({
     themeName,
     enabled: supportsColor(stdout, envForRun),
     trueColor: resolveTrueColor(envForRun),
   });
-  const heading = (text: string) => theme.heading(text);
-  const value = (text: string) => theme.value(text);
-  const dim = (text: string) => theme.dim(text);
+  const { heading, value, dim } = theme;
   const transcriberEnv = envForRun.SUMMARIZE_TRANSCRIBER?.trim() || "auto";
 
   const onnxStatus = ONNX_MODELS.map((candidate) => {
@@ -164,7 +147,10 @@ export async function handleTranscriberCliRequest({
     stdout.write(
       `  ${dim(t("install.sherpa.onnx.from.upstream.binaries.or.build.homebrew.may.not.have.a.formula"))}\n`,
     );
-    for (const line of renderOnnxEnvExample(model)) stdout.write(`  ${line}\n`);
+    // i18n-ignore: Literal shell command and tool placeholders.
+    stdout.write(
+      `  export ${ONNX_ENV[model]}='["sherpa-onnx", "--tokens", "{vocab}", "--offline-ctc-model", "{model}", "--input-wav", "{input}"]'\n`,
+    );
     stdout.write(`  ${t("transcriber.placeholders")}\n`);
     stdout.write("\n");
   }

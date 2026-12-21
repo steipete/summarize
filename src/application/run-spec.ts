@@ -131,7 +131,7 @@ export function resolveSummarizeRun({
     configInput: configInput ?? createDefaultConfigInput(request, overrides),
   });
   const format = request.format === "markdown" ? "markdown" : "text";
-  const { lengthArg } = resolveSummaryLength(
+  const lengthArg = resolveSummaryLength(
     request.lengthRaw,
     context.config?.output?.length ?? "long",
   );
