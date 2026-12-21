@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 declare const __dirname: string | undefined;
 
-export const FALLBACK_VERSION = "0.29.1";
+export const FALLBACK_VERSION = "0.29.2";
 
 function moduleDirectory(importMetaUrl?: string): string {
   if (typeof importMetaUrl === "string" && importMetaUrl.trim()) {

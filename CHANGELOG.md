@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.29.2 - Unreleased
+## 0.29.3 - Unreleased
+
+## 0.29.2 - 2026-12-21
+
+**Highlights:** Podcast episodes with published Podcasting 2.0 JSON transcripts now retain speaker names and timestamps without audio transcription. This release also includes two minimatch security fixes for extension tooling.
 
 - Podcasts: use published Podcasting 2.0 JSON transcripts with speaker names and timestamps instead of falling back to audio transcription (#611, thanks @kvnloo).
+- Security: pin minimatch 11.0.13 in extension tooling to address GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 (#615).
 - Maintenance: update provider, media, browser, and build dependencies after the seven-day hold, including the grouped updates from #610.
 
 ## 0.29.1 - 2026-12-12
