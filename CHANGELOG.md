@@ -2,6 +2,8 @@
 
 ## 0.29.2 - Unreleased
 
+- Maintenance: update provider, media, browser, and build dependencies after the seven-day hold, including the grouped updates from #610.
+
 ## 0.29.1 - 2026-12-12
 
 **Highlights:** Select GPT-6.3 Astra in the CLI or browser, see provider errors in Direct mode, and get security fixes for css-what.

@@ -5,11 +5,14 @@ import { describe, expect, it } from "vitest";
 
 const extensionRequire = createRequire(resolve("apps/chrome-extension/package.json"));
 const webExtRequire = createRequire(extensionRequire.resolve("web-ext"));
-const multimatchRequire = createRequire(webExtRequire.resolve("multimatch"));
-const minimatchRequire = createRequire(multimatchRequire.resolve("minimatch"));
-const expansionPath = minimatchRequire.resolve("brace-expansion");
+const linterRequire = createRequire(webExtRequire.resolve("addons-linter"));
 
-describe("brace-expansion dependency security", () => {
+describe.each([
+  ["multimatch", webExtRequire.resolve("multimatch")],
+  ["eslint", linterRequire.resolve("eslint")],
+])("brace-expansion via %s", (_consumer, entry) => {
+  const minimatch = createRequire(entry).resolve("minimatch");
+  const expansionPath = createRequire(minimatch).resolve("brace-expansion");
   it.each([
     ["many comma groups", "'{' + '{a},'.repeat(8_000) + 'b}'"],
     ["wide comma groups", "'{{x},' + 'a,'.repeat(130_000) + 'b}'"],
@@ -18,7 +21,9 @@ describe("brace-expansion dependency security", () => {
   ])("bounds parsing of %s", (_name, input) => {
     const probe = `
       const assert = require("node:assert/strict");
-      const expand = require(process.argv[1]);
+      // ESLint still uses the callable v1 export. Multimatch uses v5.
+      const expansion = require(process.argv[1]);
+      const expand = expansion.expand ?? expansion;
       assert.deepEqual(expand("image-{1..3}.{png,jpg}"), [
         "image-1.png", "image-1.jpg", "image-2.png", "image-2.jpg", "image-3.png", "image-3.jpg",
       ]);
