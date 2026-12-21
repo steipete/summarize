@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  jsonTranscriptToSegments,
+  parseJsonTranscript,
   vttToSegments,
 } from "../packages/core/src/content/transcript/parse.js";
 import {
@@ -57,7 +57,7 @@ describe("transcript timestamp helpers", () => {
       { utf8: "world", start: 4, end: 5 },
     ];
 
-    expect(jsonTranscriptToSegments(payload)).toEqual([
+    expect(parseJsonTranscript(payload).segments).toEqual([
       { startMs: 1500, endMs: 3500, text: "Hello" },
       { startMs: 4000, endMs: 5000, text: "world" },
     ]);
