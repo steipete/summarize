@@ -21,7 +21,7 @@ export type ProviderRuntimeBindings = {
   openaiUseChatCompletions?: boolean;
 };
 
-export type ProviderOpenAiOverrides = {
+type ProviderOpenAiOverrides = {
   openaiApiKeyOverride?: string | null;
   openaiBaseUrlOverride?: string | null;
   forceChatCompletions?: boolean;
@@ -108,10 +108,6 @@ export function isOpenAiCompatibleProvider(
   return getGatewayProviderProfile(provider).execution === "openai-compatible";
 }
 
-export function isVideoUnderstandingCapableProvider(provider: GatewayProvider): boolean {
-  return getGatewayProviderProfile(provider).supportsVideoUnderstanding;
-}
-
 export function envHasRequiredKey(
   env: Record<string, string | undefined>,
   requiredEnv: RequiredModelEnv,
@@ -148,7 +144,7 @@ export function resolveRequiredEnvForModelId(modelId: string): RequiredModelEnv 
 export function isVideoUnderstandingCapableModelId(modelId: string): boolean {
   try {
     const parsed = parseGatewayStyleModelId(normalizeGatewayStyleModelId(modelId));
-    return isVideoUnderstandingCapableProvider(parsed.provider);
+    return getGatewayProviderProfile(parsed.provider).supportsVideoUnderstanding;
   } catch {
     return false;
   }

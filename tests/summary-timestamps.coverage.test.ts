@@ -4,10 +4,9 @@ import {
   ensureSummaryKeyMoments,
   resolveSummaryTimestampUpperBound,
   sanitizeSummaryKeyMoments,
-  shouldSanitizeSummaryKeyMoments,
 } from "../src/engine/summary-timestamps.js";
 
-describe("summary timestamp coverage", () => {
+describe("summary timestamps", () => {
   it("resolves absent, segment, timed-text, hour, and invalid duration bounds", () => {
     expect(
       resolveSummaryTimestampUpperBound({
@@ -41,26 +40,6 @@ describe("summary timestamp coverage", () => {
         mediaDurationSeconds: 0,
       }),
     ).toBe(5);
-  });
-
-  it("decides when sanitization applies", () => {
-    const extracted = {
-      transcriptSegments: null,
-      transcriptTimedText: "[0:01] text",
-      mediaDurationSeconds: null,
-    };
-    expect(shouldSanitizeSummaryKeyMoments({ extracted, hasSlides: true })).toBe(false);
-    expect(shouldSanitizeSummaryKeyMoments({ extracted, hasSlides: false })).toBe(true);
-    expect(
-      shouldSanitizeSummaryKeyMoments({
-        extracted: {
-          transcriptSegments: null,
-          transcriptTimedText: null,
-          mediaDurationSeconds: null,
-        },
-        hasSlides: false,
-      }),
-    ).toBe(false);
   });
 
   it("handles early returns, bare timestamps, clamping, headings, and multiple sections", () => {

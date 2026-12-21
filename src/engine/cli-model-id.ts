@@ -1,4 +1,4 @@
-import type { CliProvider } from "../config.js";
+import { parseCliProviderName, type CliProvider } from "../llm/provider-registry.js";
 
 export function parseCliUserModelId(modelId: string): {
   provider: CliProvider;
@@ -8,20 +8,8 @@ export function parseCliUserModelId(modelId: string): {
     .trim()
     .split("/")
     .map((part) => part.trim());
-  const provider = parts[1]?.toLowerCase();
-  if (
-    provider !== "claude" &&
-    provider !== "codex" &&
-    provider !== "gemini" &&
-    provider !== "agent" &&
-    provider !== "openclaw" &&
-    provider !== "opencode" &&
-    provider !== "copilot" &&
-    provider !== "agy" &&
-    provider !== "pi" &&
-    provider !== "devin" &&
-    provider !== "grok"
-  ) {
+  const provider = parseCliProviderName(parts[1] ?? "");
+  if (!provider) {
     throw new Error(`Invalid CLI model id "${modelId}". Expected cli/<provider>/<model>.`);
   }
   const model = parts.slice(2).join("/").trim();

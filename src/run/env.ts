@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { resolveExecutableInPath } from "../application/environment.js";
-import type { CliProvider } from "../config.js";
+import { parseCliProviderName, type CliProvider } from "../llm/provider-registry.js";
 export { parseCliUserModelId } from "../engine/cli-model-id.js";
 
 export async function canSpawnCommand({
@@ -40,21 +40,7 @@ export function hasUvxCli(env: Record<string, string | undefined>): boolean {
 }
 
 export function parseCliProviderArg(raw: string): CliProvider {
-  const normalized = raw.trim().toLowerCase();
-  if (
-    normalized === "claude" ||
-    normalized === "codex" ||
-    normalized === "gemini" ||
-    normalized === "agent" ||
-    normalized === "openclaw" ||
-    normalized === "opencode" ||
-    normalized === "copilot" ||
-    normalized === "agy" ||
-    normalized === "pi" ||
-    normalized === "devin" ||
-    normalized === "grok"
-  ) {
-    return normalized as CliProvider;
-  }
+  const provider = parseCliProviderName(raw);
+  if (provider) return provider;
   throw new Error(`Unsupported --cli: ${raw}`);
 }

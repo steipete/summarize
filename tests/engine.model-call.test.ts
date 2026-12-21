@@ -8,9 +8,9 @@ describe("model call resolution", () => {
 
     const result = await resolveModelIdForLlmCall({
       parsedModel: parseGatewayStyleModelId("google/gemini-custom-preview"),
-      apiKeys: { googleApiKey: "test" },
+      googleApiKey: "test",
       googleBaseUrlOverride: "https://google-proxy.example.com",
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       timeoutMs: 2000,
     });
 
@@ -40,9 +40,9 @@ describe("model call resolution", () => {
 
     const result = await resolveModelIdForLlmCall({
       parsedModel: parseGatewayStyleModelId("google/gemini-custom-preview"),
-      apiKeys: { googleApiKey: "test" },
+      googleApiKey: "test",
       googleBaseUrlOverride,
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       timeoutMs: 2000,
     });
 
