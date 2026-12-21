@@ -1,4 +1,9 @@
-import { runProcess, runProcessCapture, type ProcessCommand } from "./process.js";
+import {
+  runProcess,
+  runProcessCapture,
+  runWithConcurrency,
+  type ProcessCommand,
+} from "./process.js";
 import type { SlideImage } from "./types.js";
 
 const FFMPEG_TIMEOUT_FALLBACK_MS = 300_000;
@@ -101,26 +106,18 @@ export async function detectSceneTimestamps({
   segments,
   workers,
   onSegmentProgress,
-  runWithConcurrency,
 }: {
   ffmpegPath: ProcessCommand;
   inputPath: string;
   threshold: number;
   timeoutMs: number;
   vfrArgs: FfmpegVfrArgs;
-  segments?: Array<{ start: number; duration: number }>;
-  workers?: number;
+  segments: Array<{ start: number; duration: number }>;
+  workers: number;
   onSegmentProgress?: ((completed: number, total: number) => void) | null;
-  runWithConcurrency: <T>(
-    tasks: Array<() => Promise<T>>,
-    workers: number,
-    onProgress?: ((completed: number, total: number) => void) | null,
-  ) => Promise<T[]>;
 }): Promise<number[]> {
   const filter = `select='gt(scene,${threshold})',showinfo`;
-  const usedSegments = segments && segments.length > 0 ? segments : [{ start: 0, duration: 0 }];
-  const concurrency = workers && workers > 0 ? workers : 1;
-  const tasks = usedSegments.map((segment) => async () => {
+  const tasks = segments.map((segment) => async () => {
     const timestamps: number[] = [];
     await runProcess({
       command: ffmpegPath,
@@ -149,7 +146,7 @@ export async function detectSceneTimestamps({
     });
     return timestamps;
   });
-  const results = await runWithConcurrency(tasks, concurrency, onSegmentProgress ?? undefined);
+  const results = await runWithConcurrency(tasks, workers, onSegmentProgress);
   return results.flat().sort((a, b) => a - b);
 }
 
@@ -176,35 +173,12 @@ export function applyMinDurationFilter(
   return filtered.map((slide, index) => ({ ...slide, index: index + 1 }));
 }
 
-export function mergeTimestamps(
-  sceneTimestamps: number[],
-  intervalTimestamps: number[],
-  minDurationSeconds: number,
-): number[] {
-  const merged = [...sceneTimestamps, ...intervalTimestamps].filter((value) =>
-    Number.isFinite(value),
-  );
-  merged.sort((a, b) => a - b);
-  if (merged.length === 0) return [];
-  const result: number[] = [];
-  const minGap = Math.max(0.1, minDurationSeconds * 0.5);
-  for (const ts of merged) {
-    if (result.length === 0 || ts - result[result.length - 1] >= minGap) {
-      result.push(ts);
-    }
-  }
-  return result;
-}
-
 export function filterTimestampsByMinDuration(
   timestamps: number[],
   minDurationSeconds: number,
 ): number[] {
   if (minDurationSeconds <= 0) return timestamps.slice();
-  const sorted = timestamps
-    .filter((value) => Number.isFinite(value))
-    .slice()
-    .sort((a, b) => a - b);
+  const sorted = timestamps.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
   const filtered: number[] = [];
   let lastTimestamp = -Infinity;
   for (const ts of sorted) {
@@ -216,13 +190,35 @@ export function filterTimestampsByMinDuration(
   return filtered;
 }
 
+export function selectSlideTimestamps(
+  sceneTimestamps: number[],
+  durationSeconds: number | null,
+  { minDurationSeconds, maxSlides }: { minDurationSeconds: number; maxSlides: number },
+  warnings: string[],
+): number[] {
+  const interval = buildIntervalTimestamps({ durationSeconds, minDurationSeconds, maxSlides });
+  const selected = interval?.timestamps.length
+    ? selectTimestampTargets({
+        targets: interval.timestamps,
+        sceneTimestamps,
+        minDurationSeconds,
+        intervalSeconds: interval.intervalSeconds,
+      })
+    : filterTimestampsByMinDuration(sceneTimestamps, Math.max(0.1, minDurationSeconds * 0.5));
+  if (!selected.length)
+    throw new Error("No slides detected; try adjusting slide extraction settings.");
+  const spaced = filterTimestampsByMinDuration(selected, minDurationSeconds);
+  if (maxSlides <= 0 || spaced.length <= maxSlides) return spaced;
+  warnings.push(`Trimmed slides to max ${maxSlides}`);
+  return spaced.slice(0, maxSlides);
+}
+
 export function buildSceneSegments(
   sceneTimestamps: number[],
   durationSeconds: number | null,
 ): SceneSegment[] {
   const sorted = sceneTimestamps
     .filter((value) => Number.isFinite(value) && value >= 0)
-    .slice()
     .sort((a, b) => a - b);
   const deduped: number[] = [];
   for (const ts of sorted) {
@@ -275,10 +271,7 @@ export function selectTimestampTargets({
   minDurationSeconds: number;
   intervalSeconds: number;
 }): number[] {
-  const targetList = targets
-    .filter((value) => Number.isFinite(value))
-    .slice()
-    .sort((a, b) => a - b);
+  const targetList = targets.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
   if (targetList.length === 0) return [];
 
   const sceneList = filterTimestampsByMinDuration(
@@ -333,7 +326,7 @@ export function buildIntervalTimestamps({
   return { timestamps, intervalSeconds };
 }
 
-export async function probeVideoInfo({
+export async function probeVideoDuration({
   ffprobePath,
   inputPath,
   timeoutMs,
@@ -341,7 +334,7 @@ export async function probeVideoInfo({
   ffprobePath: ProcessCommand;
   inputPath: string;
   timeoutMs: number;
-}): Promise<{ durationSeconds: number | null; width: number | null; height: number | null }> {
+}): Promise<number | null> {
   try {
     const output = await runProcessCapture({
       command: ffprobePath,
@@ -353,18 +346,12 @@ export async function probeVideoInfo({
       streams?: Array<{
         codec_type?: string;
         duration?: string | number;
-        width?: number;
-        height?: number;
       }>;
       format?: { duration?: string | number };
     };
     let durationSeconds: number | null = null;
-    let width: number | null = null;
-    let height: number | null = null;
     for (const stream of parsed.streams ?? []) {
       if (stream.codec_type !== "video") continue;
-      if (width == null && typeof stream.width === "number") width = stream.width;
-      if (height == null && typeof stream.height === "number") height = stream.height;
       const duration = Number(stream.duration);
       if (Number.isFinite(duration) && duration > 0) durationSeconds = duration;
     }
@@ -372,21 +359,8 @@ export async function probeVideoInfo({
       const formatDuration = Number(parsed.format?.duration);
       if (Number.isFinite(formatDuration) && formatDuration > 0) durationSeconds = formatDuration;
     }
-    return { durationSeconds, width, height };
+    return durationSeconds;
   } catch {
-    return { durationSeconds: null, width: null, height: null };
+    return null;
   }
-}
-
-export function applyMaxSlidesFilter<
-  T extends { index: number; timestamp: number; imagePath: string },
->(slides: T[], maxSlides: number, warnings: string[], removeFile: (path: string) => void): T[] {
-  if (maxSlides <= 0 || slides.length <= maxSlides) return slides;
-  const kept = slides.slice(0, maxSlides);
-  const removed = slides.slice(maxSlides);
-  for (const slide of removed) {
-    if (slide.imagePath) removeFile(slide.imagePath);
-  }
-  warnings.push(`Trimmed slides to max ${maxSlides}`);
-  return kept.map((slide, index) => ({ ...slide, index: index + 1 }));
 }

@@ -6,13 +6,7 @@ export function buildYoutubeSourceId(videoId: string): string {
 }
 
 export function buildDirectSourceId(url: string): string {
-  const parsed = (() => {
-    try {
-      return new URL(url);
-    } catch {
-      return null;
-    }
-  })();
+  const parsed = URL.parse(url);
   const hostSlug = resolveHostSlug(parsed);
   const rawName = parsed ? path.basename(parsed.pathname) : "video";
   const base = rawName.replace(/\.[a-z0-9]+$/i, "").trim() || "video";

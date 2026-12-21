@@ -1,9 +1,9 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { MediaCache } from "../content/index.js";
-import { isDirectMediaUrl } from "../content/index.js";
-import { buildSlidesMediaCacheKey, formatBytes } from "./download.js";
+import { buildSharedVideoMediaCacheKey } from "@steipete/summarize-core/content";
+import { type MediaCache, isDirectMediaUrl } from "../content/index.js";
+import { formatBytes } from "./download.js";
 import type * as downloads from "./download.js";
 import type { SlideSource, SlideProgressPhase } from "./types.js";
 
@@ -74,7 +74,7 @@ export async function prepareSlidesInput({
   }
 
   const allowStreamFallback = resolveSlidesStreamFallback();
-  const mediaCacheKey = mediaCache ? buildSlidesMediaCacheKey(source.url) : null;
+  const mediaCacheKey = mediaCache ? buildSharedVideoMediaCacheKey(source.url) : null;
   const cachedMedia = mediaCacheKey ? await mediaCache?.get({ url: mediaCacheKey }) : null;
 
   if (cachedMedia) {
@@ -97,15 +97,16 @@ export async function prepareSlidesInput({
       `Slides for ${sourceLabel} require yt-dlp (set YT_DLP_PATH or install yt-dlp).`,
     );
   }
-  const ytDlpOptions = needsYtDlp
-    ? {
-        ytDlpPath: ytDlpPath!,
-        url: source.url,
-        timeoutMs,
-        format: resolveSlidesYtDlpExtractFormat(),
-        cookiesFromBrowser: ytDlpCookiesFromBrowser,
-      }
-    : null;
+  const ytDlpOptions =
+    needsYtDlp && ytDlpPath
+      ? {
+          ytDlpPath,
+          url: source.url,
+          timeoutMs,
+          format: resolveSlidesYtDlpExtractFormat(),
+          cookiesFromBrowser: ytDlpCookiesFromBrowser,
+        }
+      : null;
   const timingDetail = ytDlpOptions
     ? `${source.kind === "youtube" ? "detect+extract" : "direct source"}, format=${ytDlpOptions.format}`
     : "detect+extract";
