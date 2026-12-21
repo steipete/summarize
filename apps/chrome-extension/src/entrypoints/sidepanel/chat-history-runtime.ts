@@ -1,3 +1,4 @@
+import { normalizeChatHistory, type createChatHistoryStore } from "./chat-history-store";
 import { compactChatHistory, type ChatHistoryLimits } from "./chat-state";
 import type { ChatMessage } from "./types";
 
@@ -5,7 +6,6 @@ export function createChatHistoryRuntime({
   chatController,
   chatHistoryStore,
   chatLimits,
-  normalizeStoredMessage,
   requestChatHistory,
   getActiveUrl,
 }: {
@@ -13,18 +13,8 @@ export function createChatHistoryRuntime({
     getMessages: () => ChatMessage[];
     setMessages: (messages: ChatMessage[], opts?: { scroll?: boolean }) => void;
   };
-  chatHistoryStore: {
-    clear: (tabId: number | null, url?: string | null) => Promise<void>;
-    load: (tabId: number, url?: string | null) => Promise<ChatMessage[] | null>;
-    persist: (
-      tabId: number | null,
-      messages: ChatMessage[],
-      chatEnabled: boolean,
-      url?: string | null,
-    ) => Promise<ChatMessage[]>;
-  };
+  chatHistoryStore: ReturnType<typeof createChatHistoryStore>;
   chatLimits: ChatHistoryLimits;
-  normalizeStoredMessage: (raw: Record<string, unknown>) => ChatMessage | null;
   requestChatHistory: (
     summary?: string | null,
   ) => Promise<{ ok: boolean; messages?: unknown[]; error?: string }>;
@@ -35,9 +25,6 @@ export function createChatHistoryRuntime({
   return {
     clear(tabId: number | null) {
       return chatHistoryStore.clear(tabId, getActiveUrl());
-    },
-    load(tabId: number) {
-      return chatHistoryStore.load(tabId, getActiveUrl());
     },
     async persist(tabId: number | null, chatEnabled: boolean) {
       if (!chatEnabled || !tabId) return;
@@ -65,15 +52,12 @@ export function createChatHistoryRuntime({
         if (currentLoadId !== loadId || !response.ok || !Array.isArray(response.messages)) {
           return;
         }
-        const parsed = response.messages
-          .filter((msg) => msg && typeof msg === "object")
-          .map((msg) => normalizeStoredMessage(msg as Record<string, unknown>))
-          .filter((msg): msg is ChatMessage => Boolean(msg));
+        const parsed = normalizeChatHistory(response.messages);
         if (!parsed.length) return;
         const compacted = await chatHistoryStore.persist(tabId, parsed, true, getActiveUrl());
         chatController.setMessages(compacted, { scroll: false });
       } catch {
-        // ignore
+        // A failed history request leaves the current messages in place.
       }
     },
   };

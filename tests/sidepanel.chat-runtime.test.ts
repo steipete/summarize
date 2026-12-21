@@ -208,6 +208,7 @@ describe("sidepanel chat runtime", () => {
 
     harness.runtime.retry();
     await vi.waitFor(() => expect(agentLoopMock.run).toHaveBeenCalledTimes(2));
+    expect(harness.store.chat.messages).toMatchObject([{ role: "user", content: "hello" }]);
   });
 
   it("queues normalized messages while streaming and drains them afterward", async () => {

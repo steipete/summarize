@@ -11,32 +11,29 @@ export type ChatContextUsage = {
   totalMessages: number;
 };
 
-function messageTextLength(message: ChatMessage): number {
+export function chatMessageText(message: ChatMessage): string {
   if (message.role !== "user" && message.role !== "assistant" && message.role !== "toolResult") {
-    return 0;
+    return "";
   }
   const { content } = message;
-  if (typeof content === "string") return content.length;
-  if (!Array.isArray(content)) return 0;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
   return content
     .filter((part) => part.type === "text")
     .map((part) => part.text)
-    .join("").length;
+    .join("");
 }
 
 export function compactChatHistory(
   messages: ChatMessage[],
   limits: ChatHistoryLimits,
 ): ChatMessage[] {
-  const filtered = messages.filter((msg) => {
-    if (msg.role !== "user") return true;
-    return messageTextLength(msg) > 0;
-  });
   const trimmed: ChatMessage[] = [];
   let totalChars = 0;
-  for (let i = filtered.length - 1; i >= 0; i -= 1) {
-    const msg = filtered[i];
-    const len = messageTextLength(msg);
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    const len = chatMessageText(msg).length;
+    if (msg.role === "user" && len === 0) continue;
     if (trimmed.length >= limits.maxMessages) break;
     if (trimmed.length > 0 && totalChars + len > limits.maxChars) break;
     trimmed.push(msg);
@@ -49,17 +46,17 @@ export function computeChatContextUsage(
   messages: ChatMessage[],
   limits: ChatHistoryLimits,
 ): ChatContextUsage {
-  const totalChars = messages.reduce((sum, msg) => sum + messageTextLength(msg), 0);
+  const totalChars = messages.reduce((sum, msg) => sum + chatMessageText(msg).length, 0);
   const percent = Math.min(100, Math.round((totalChars / limits.maxChars) * 100));
   return { totalChars, percent, totalMessages: messages.length };
 }
 
 export function hasUserChatMessage(messages: ChatMessage[]): boolean {
-  return messages.some((msg) => msg.role === "user" && messageTextLength(msg) > 0);
+  return messages.some((msg) => msg.role === "user" && chatMessageText(msg).length > 0);
 }
 
 export function buildChatRequestMessages(messages: ChatMessage[]) {
   return messages
-    .filter((msg) => msg.role === "toolResult" || messageTextLength(msg) > 0)
+    .filter((msg) => msg.role === "toolResult" || chatMessageText(msg).length > 0)
     .map(({ id: _id, timestamp: _timestamp, ...rest }) => rest);
 }
