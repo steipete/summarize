@@ -1,4 +1,3 @@
-import type { SummaryLength } from "../shared/contracts.js";
 import {
   ensureSlideTitleLine,
   isInterludeSlideText,
@@ -14,7 +13,7 @@ import {
   resolveSlideTextBudget,
   resolveSlideWindowSeconds,
 } from "./text-transcript.js";
-import type { SlideTimelineEntry } from "./text-types.js";
+import type { SlidePresentationLength, SlideTimelineEntry } from "./text-types.js";
 
 function splitMarkdownParagraphs(markdown: string): string[] {
   return markdown
@@ -25,12 +24,11 @@ function splitMarkdownParagraphs(markdown: string): string[] {
 
 function pickIntroParagraph(markdown: string): string {
   const paragraphs = splitMarkdownParagraphs(markdown);
-  if (paragraphs.length === 0) return "";
   const firstNonHeading =
-    paragraphs.find((paragraph) => !/^#{1,6}\s+\S/.test(paragraph.trim())) ?? paragraphs[0];
+    paragraphs.find((paragraph) => !/^#{1,6}\s+\S/.test(paragraph)) ?? paragraphs[0];
   if (!firstNonHeading) return "";
   const sentences = firstNonHeading.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [firstNonHeading];
-  if (sentences.length <= 3) return firstNonHeading.trim();
+  if (sentences.length <= 3) return firstNonHeading;
   return sentences.slice(0, 3).join(" ").trim();
 }
 
@@ -41,10 +39,9 @@ export function buildSlideTextFallback({
 }: {
   slides: SlideTimelineEntry[];
   transcriptTimedText: string | null | undefined;
-  lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };
+  lengthArg: SlidePresentationLength;
 }): Map<number, string> {
   const map = new Map<number, string>();
-  if (!transcriptTimedText || !transcriptTimedText.trim()) return map;
   if (slides.length === 0) return map;
   const segments = parseTranscriptTimedText(transcriptTimedText);
   if (segments.length === 0) return map;
@@ -54,7 +51,7 @@ export function buildSlideTextFallback({
   for (let i = 0; i < ordered.length; i += 1) {
     const slide = ordered[i];
     if (!slide) continue;
-    const nextSlide = i + 1 < ordered.length ? (ordered[i + 1] ?? null) : null;
+    const nextSlide = ordered[i + 1] ?? null;
     const text = getTranscriptTextForSlide({
       slide,
       nextSlide,
@@ -77,14 +74,16 @@ export function coerceSummaryWithSlides({
   markdown: string;
   slides: SlideTimelineEntry[];
   transcriptTimedText?: string | null;
-  lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };
+  lengthArg: SlidePresentationLength;
   reserveIntro?: boolean;
 }): string {
   if (!markdown.trim() || slides.length === 0) return markdown;
   const ordered = slides.slice().sort((a, b) => a.index - b.index);
   const { summary, slidesSection } = splitSummaryFromSlides(markdown);
   const intro = reserveIntro ? pickIntroParagraph(summary) : "";
-  const slideSummaries = slidesSection ? parseSlideSummariesFromMarkdown(markdown) : new Map();
+  const slideSummaries = slidesSection
+    ? parseSlideSummariesFromMarkdown(markdown)
+    : new Map<number, string>();
   const interludeSlideIndexes = new Set(
     Array.from(slideSummaries.entries())
       .filter(([, text]) => isInterludeSlideText(text))
@@ -116,7 +115,11 @@ export function coerceSummaryWithSlides({
       : paragraphs.slice(1)
     : paragraphs;
   const distributableSlides = ordered.filter((slide) => !interludeSlideIndexes.has(slide.index));
-  const total = (distributableSlides.length > 0 ? distributableSlides : ordered).length;
+  const total = distributableSlides.length || ordered.length;
+  const formatSlide = (slide: SlideTimelineEntry, text: string) => {
+    const heading = ensureSlideTitleLine({ text, slide, total: ordered.length });
+    return heading ? `[slide:${slide.index}]\n${heading}` : `[slide:${slide.index}]`;
+  };
 
   if (hasDetailedSummaries) {
     const parts: string[] = [];
@@ -145,15 +148,13 @@ export function coerceSummaryWithSlides({
         : (fallbackSummaries.get(slide.index) ?? "");
       const directOutput = directBody || isInterludeSlideText(directText ?? "") ? directText : "";
       const text = directOutput || distributedText || fallbackText;
-      const withTitle = text ? ensureSlideTitleLine({ text, slide, total: ordered.length }) : "";
-      parts.push(withTitle ? `[slide:${slide.index}]\n${withTitle}` : `[slide:${slide.index}]`);
+      parts.push(formatSlide(slide, text));
     }
     return parts.join("\n\n");
   }
 
   const parts: string[] = [];
   if (introParagraph) parts.push(introParagraph.trim());
-  const slideTotal = ordered.length;
   let distributionIndex = 0;
   for (const slide of ordered) {
     const slideIndex = slide.index;
@@ -163,9 +164,7 @@ export function coerceSummaryWithSlides({
     }
     const segment = distributeParagraphs(remaining, distributionIndex++, total);
     const fallback = fallbackSummaries.get(slideIndex) ?? "";
-    const text = segment || fallback;
-    const withTitle = text ? ensureSlideTitleLine({ text, slide, total: slideTotal }) : "";
-    parts.push(withTitle ? `[slide:${slideIndex}]\n${withTitle}` : `[slide:${slideIndex}]`);
+    parts.push(formatSlide(slide, segment || fallback));
   }
   return parts.join("\n\n");
 }

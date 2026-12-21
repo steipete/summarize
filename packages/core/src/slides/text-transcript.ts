@@ -1,5 +1,6 @@
 import { extractYouTubeVideoId } from "../content/url.js";
 import type { SummaryLength } from "../shared/contracts.js";
+import type { SlidePresentationLength } from "./text-types.js";
 import type { SlideTimelineEntry, TranscriptSegment } from "./text-types.js";
 
 const SLIDE_TEXT_BUDGET_BY_PRESET: Record<SummaryLength, number> = {
@@ -68,7 +69,6 @@ export function interleaveSlidesIntoTranscript({
   if (!transcriptTimedText.trim() || slides.length === 0) return transcriptTimedText;
   const ordered = slides
     .filter((slide) => Number.isFinite(slide.timestamp))
-    .map((slide) => ({ index: slide.index, timestamp: slide.timestamp }))
     .sort((a, b) => a.timestamp - b.timestamp);
   if (ordered.length === 0) return transcriptTimedText;
 
@@ -80,18 +80,14 @@ export function interleaveSlidesIntoTranscript({
     const match = trimmed.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]/);
     const seconds = match ? parseTimestampSeconds(match[1] ?? "") : null;
     if (seconds != null) {
-      while (nextIndex < ordered.length && (ordered[nextIndex]?.timestamp ?? 0) <= seconds) {
-        const slide = ordered[nextIndex];
-        if (slide) out.push(`[slide:${slide.index}]`);
-        nextIndex += 1;
+      while (nextIndex < ordered.length && ordered[nextIndex].timestamp <= seconds) {
+        out.push(`[slide:${ordered[nextIndex++].index}]`);
       }
     }
     out.push(line);
   }
   while (nextIndex < ordered.length) {
-    const slide = ordered[nextIndex];
-    if (slide) out.push(`[slide:${slide.index}]`);
-    nextIndex += 1;
+    out.push(`[slide:${ordered[nextIndex++].index}]`);
   }
   return out.join("\n");
 }
@@ -101,7 +97,6 @@ export function parseTranscriptTimedText(input: string | null | undefined): Tran
   const segments: TranscriptSegment[] = [];
   for (const line of input.split("\n")) {
     const trimmed = line.trim();
-    if (!trimmed.startsWith("[")) continue;
     const match = trimmed.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/);
     if (!match) continue;
     const seconds = parseTimestampSeconds(match[1]);
@@ -130,7 +125,7 @@ export function resolveSlideTextBudget({
   lengthArg,
   slideCount,
 }: {
-  lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };
+  lengthArg: SlidePresentationLength;
   slideCount: number;
 }): number {
   if (lengthArg.kind === "preset") {
@@ -144,7 +139,7 @@ export function resolveSlideTextBudget({
 export function resolveSlideWindowSeconds({
   lengthArg,
 }: {
-  lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };
+  lengthArg: SlidePresentationLength;
 }): number {
   if (lengthArg.kind === "preset") {
     return SLIDE_WINDOW_SECONDS_BY_PRESET[lengthArg.preset];
@@ -220,12 +215,12 @@ export function buildTimestampUrl(sourceUrl: string, seconds: number): string | 
     return url.toString();
   }
 
-  if (host === "loom.com" || host.endsWith(".loom.com")) {
-    url.searchParams.set("t", clamped.toString());
-    return url.toString();
-  }
-
-  if (host === "dropbox.com" || host.endsWith(".dropbox.com")) {
+  if (
+    host === "loom.com" ||
+    host.endsWith(".loom.com") ||
+    host === "dropbox.com" ||
+    host.endsWith(".dropbox.com")
+  ) {
     url.searchParams.set("t", clamped.toString());
     return url.toString();
   }
