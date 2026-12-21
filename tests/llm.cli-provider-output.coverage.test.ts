@@ -5,11 +5,54 @@ import {
   parseCodexOutputFromJsonl,
   parseCodexUsageFromJsonl,
   parseJsonProviderOutput,
+  parseGrokOutput,
   parseOpenCodeOutputFromJsonl,
   parsePiOutputFromJsonl,
 } from "../src/llm/cli-provider-output.js";
 
-describe("CLI provider output parser coverage", () => {
+describe("CLI provider output", () => {
+  it("keeps provider-specific cache and zero-total conventions", () => {
+    const usage = {
+      input_tokens: 3,
+      cache_read_input_tokens: 2,
+      cache_creation_input_tokens: 1,
+      output_tokens: 4,
+      total_tokens: 15,
+    };
+    const stdout = JSON.stringify({ text: "ok", usage });
+    expect(parseJsonProviderOutput({ provider: "claude", stdout }).usage).toEqual({
+      promptTokens: 6,
+      completionTokens: 4,
+      totalTokens: 10,
+    });
+    expect(parseGrokOutput(stdout).usage).toEqual({
+      promptTokens: 6,
+      completionTokens: 4,
+      totalTokens: 15,
+    });
+    expect(
+      parseGrokOutput(JSON.stringify({ text: "ok", usage: { total_tokens: 0 } })).usage,
+    ).toEqual({ promptTokens: null, completionTokens: null, totalTokens: null });
+    expect(
+      parseCodexUsageFromJsonl(JSON.stringify({ usage: { total_tokens: 0 } })).usage?.totalTokens,
+    ).toBe(0);
+  });
+
+  it("does not infer totals for separate partial OpenCode steps", () => {
+    const output = [
+      { type: "text", part: { text: "answer" } },
+      { type: "step_finish", part: { tokens: { input: 3 } } },
+      { type: "step_finish", part: { tokens: { output: 4 } } },
+    ]
+      .map((row) => JSON.stringify(row))
+      .join("\n");
+    expect(parseOpenCodeOutputFromJsonl(output).usage).toEqual({
+      promptTokens: 3,
+      completionTokens: 4,
+      totalTokens: null,
+    });
+  });
+
   it("classifies JSON and dedicated providers", () => {
     for (const provider of [
       "codex",

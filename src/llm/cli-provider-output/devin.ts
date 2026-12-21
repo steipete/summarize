@@ -1,47 +1,26 @@
 import type { LlmTokenUsage } from "../generate-text.js";
-import { toNumber } from "./shared.js";
-
-type AtifStep = {
-  source?: unknown;
-  message?: unknown;
-};
+import { record, tokenUsage, toNumber } from "./shared.js";
 
 function parseDevinUsage(metrics: unknown): LlmTokenUsage | null {
-  if (!metrics || typeof metrics !== "object") return null;
-  const record = metrics as Record<string, unknown>;
+  const usage = record(metrics);
+  if (!usage) return null;
   // total_prompt_tokens is inclusive of the cached-prefix tokens reported
   // separately in total_cached_tokens (verified against ATIF-v1.7 exports).
-  const promptTokens = toNumber(record.total_prompt_tokens);
-  const completionTokens = toNumber(record.total_completion_tokens);
-  if (promptTokens === null && completionTokens === null) return null;
-  const totalTokens =
-    typeof promptTokens === "number" && typeof completionTokens === "number"
-      ? promptTokens + completionTokens
-      : null;
-  return { promptTokens, completionTokens, totalTokens };
+  return tokenUsage(toNumber(usage.total_prompt_tokens), toNumber(usage.total_completion_tokens));
 }
 
-/**
- * Parse a Devin CLI `--export` ATIF transcript.
- *
- * Devin print mode writes plain text to stdout, but a fresh-state run can
- * prefix onboarding noise, so the transcript is the reliable output channel:
- * the final agent step carries the response text and `final_metrics` carries
- * cumulative token usage. Devin does not report a USD cost.
- */
+// Fresh profiles can print onboarding text, so read the final agent step from ATIF.
 export function parseDevinOutputFromAtif(raw: string): {
   text: string;
   usage: LlmTokenUsage | null;
   costUsd: number | null;
 } {
-  const parsed = JSON.parse(raw) as unknown;
-  if (!parsed || typeof parsed !== "object") {
-    return { text: "", usage: null, costUsd: null };
-  }
-  const steps = (parsed as { steps?: unknown }).steps;
+  const parsed = record(JSON.parse(raw));
+  const steps = parsed?.steps;
   let text = "";
   if (Array.isArray(steps)) {
-    for (const step of steps as AtifStep[]) {
+    for (const entry of steps) {
+      const step = record(entry);
       if (step?.source !== "agent") continue;
       // ATIF v1.6+ also permits message: ContentPart[] — join text parts.
       if (typeof step.message === "string" && step.message.trim().length > 0) {
@@ -61,7 +40,7 @@ export function parseDevinOutputFromAtif(raw: string): {
   }
   return {
     text,
-    usage: parseDevinUsage((parsed as { final_metrics?: unknown }).final_metrics),
+    usage: parseDevinUsage(parsed?.final_metrics),
     costUsd: null,
   };
 }
