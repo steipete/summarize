@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { toUrlSummaryPresentationResolution } from "../src/application/url-result.js";
 import type { CacheStore } from "../src/cache.js";
 import type { ExtractedLinkContent } from "../src/content/index.js";
 import { resolveUrlSummaryExecution } from "../src/engine/web-summary.js";
@@ -122,7 +123,7 @@ describe("extracted URL summary timestamp guard", () => {
       prompt: "Prompt",
       effectiveMarkdownMode: "off",
       transcriptionCostLabel: null,
-      resolution,
+      resolution: toUrlSummaryPresentationResolution(resolution),
     });
 
     const payload = JSON.parse(stdout.getText()) as { summary: string };
