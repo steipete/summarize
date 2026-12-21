@@ -2,13 +2,6 @@ import { parseHtmlDocument } from "../../html-document.js";
 import { decodeHtmlEntities, normalizeCandidate } from "./cleaner.js";
 import { pickFirstText, safeHostname } from "./utils.js";
 
-const ALLOWED_TEXT_TAGS = new Set(["title"]);
-
-interface MetaSelector {
-  attribute: "property" | "name";
-  value: string;
-}
-
 export interface ParsedMetadata {
   title: string | null;
   description: string | null;
@@ -20,26 +13,21 @@ export function extractMetadataFromHtml(html: string, url: string): ParsedMetada
 
   const title = pickFirstText([
     pickMetaContent(document, [
-      { attribute: "property", value: "og:title" },
-      { attribute: "name", value: "og:title" },
-      { attribute: "name", value: "twitter:title" },
+      'meta[property="og:title"]',
+      'meta[name="og:title"]',
+      'meta[name="twitter:title"]',
     ]),
-    extractTagText(document, "title"),
+    decodeHtmlEntities(document.querySelector("title")?.textContent ?? ""),
   ]);
 
-  const description = pickFirstText([
-    pickMetaContent(document, [
-      { attribute: "property", value: "og:description" },
-      { attribute: "name", value: "description" },
-      { attribute: "name", value: "twitter:description" },
-    ]),
+  const description = pickMetaContent(document, [
+    'meta[property="og:description"]',
+    'meta[name="description"]',
+    'meta[name="twitter:description"]',
   ]);
 
   const siteName = pickFirstText([
-    pickMetaContent(document, [
-      { attribute: "property", value: "og:site_name" },
-      { attribute: "name", value: "application-name" },
-    ]),
+    pickMetaContent(document, ['meta[property="og:site_name"]', 'meta[name="application-name"]']),
     safeHostname(url),
   ]);
 
@@ -62,28 +50,19 @@ export function extractMetadataFromFirecrawl(
   };
 }
 
-function pickMetaContent(document: Document, selectors: MetaSelector[]): string | null {
+export function pickMetaContent(
+  document: Document,
+  selectors: string[],
+  normalize: (value: string) => string | null = (value) =>
+    normalizeCandidate(decodeHtmlEntities(value)),
+): string | null {
   for (const selector of selectors) {
-    const meta = document.querySelector(`meta[${selector.attribute}="${selector.value}"]`);
+    const meta = document.querySelector(selector);
     if (!meta) continue;
-    const value = meta.getAttribute("content") ?? meta.getAttribute("value") ?? "";
-    const normalized = normalizeCandidate(decodeHtmlEntities(value));
-    if (normalized) {
-      return normalized;
-    }
+    const normalized = normalize(meta.getAttribute("content") ?? meta.getAttribute("value") ?? "");
+    if (normalized) return normalized;
   }
   return null;
-}
-
-function extractTagText(document: Document, tagName: string): string | null {
-  const normalizedTag = tagName.trim().toLowerCase();
-  if (!ALLOWED_TEXT_TAGS.has(normalizedTag)) {
-    return null;
-  }
-  const element = document.querySelector(normalizedTag);
-  if (!element) return null;
-  const text = decodeHtmlEntities(element.textContent ?? "");
-  return normalizeCandidate(text);
 }
 
 function metadataString(

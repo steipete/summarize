@@ -2,7 +2,17 @@ import { parseHtmlDocument, serializeHtmlDocument } from "../../html-document.js
 
 const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
 const CSS_COMMENT_PATTERN = /\/\*[\s\S]*?\*\//g;
-const STYLE_SPLIT_PATTERN = /;/;
+export const nonTextTags = [
+  "style",
+  "script",
+  "noscript",
+  "template",
+  "svg",
+  "canvas",
+  "iframe",
+  "object",
+  "embed",
+];
 
 type AttributeMap = Record<string, string>;
 type StyleDeclaration = { value: string; important: boolean };
@@ -10,7 +20,7 @@ type StyleMap = Record<string, StyleDeclaration>;
 
 function parseStyle(style: string): StyleMap {
   const map: StyleMap = {};
-  for (const part of style.split(STYLE_SPLIT_PATTERN)) {
+  for (const part of style.split(";")) {
     const trimmed = part.trim();
     if (!trimmed) continue;
     const colon = trimmed.indexOf(":");
@@ -80,20 +90,8 @@ function isHiddenByStyle(style: string): boolean {
   return false;
 }
 
-function shouldStripElement(
-  tagName: string,
-  style: string | undefined,
-  attributes: AttributeMap,
-): boolean {
-  if (tagName === "template") return true;
-  if (tagName === "script") return true;
-  if (tagName === "style") return true;
-  if (tagName === "noscript") return true;
-  if (tagName === "svg") return true;
-  if (tagName === "canvas") return true;
-  if (tagName === "iframe") return true;
-  if (tagName === "object") return true;
-  if (tagName === "embed") return true;
+function shouldStripElement(tagName: string, attributes: AttributeMap): boolean {
+  if (nonTextTags.includes(tagName)) return true;
 
   if ("hidden" in attributes) return true;
 
@@ -102,9 +100,7 @@ function shouldStripElement(
 
   if (tagName === "input" && attributes.type === "hidden") return true;
 
-  if (style && isHiddenByStyle(style)) return true;
-
-  return false;
+  return Boolean(attributes.style && isHiddenByStyle(attributes.style));
 }
 
 export function stripHiddenHtml(html: string): string {
@@ -118,7 +114,7 @@ export function stripHiddenHtml(html: string): string {
     for (const attribute of element.attributes) {
       attributes[attribute.name.toLowerCase()] = attribute.value.toLowerCase();
     }
-    if (shouldStripElement(tagName, attributes.style, attributes)) {
+    if (shouldStripElement(tagName, attributes)) {
       element.remove();
     }
   }

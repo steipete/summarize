@@ -12,16 +12,16 @@ export function normalizeForPrompt(input: string): string {
     .replaceAll("\u00A0", " ")
     .replaceAll(/[\t ]+/g, " ")
     .replaceAll(/\s*\n\s*/g, "\n")
-    .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
 }
 
-export function normalizeWhitespace(input: string): string {
-  return stripInvisibleUnicode(input)
-    .replaceAll("\u00A0", " ")
-    .replaceAll(/[\t ]+/g, " ")
-    .replaceAll(/\s*\n\s*/g, "\n")
-    .trim();
+export function escapeHtml(input: string): string {
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 const HTML_ENTITIES: Record<string, string> = {
@@ -80,6 +80,10 @@ export function clipAtSentenceBoundary(input: string, maxLength: number): string
   return slice;
 }
 
+export function countWords(content: string): number {
+  return content.split(WORD_SPLIT_PATTERN).filter(Boolean).length;
+}
+
 export function applyContentBudget(
   baseContent: string,
   maxCharacters: number,
@@ -88,9 +92,5 @@ export function applyContentBudget(
   const truncated = totalCharacters > maxCharacters;
   const clipped = truncated ? clipAtSentenceBoundary(baseContent, maxCharacters) : baseContent;
   const content = clipped.trim();
-  const wordCount =
-    content.length > 0
-      ? content.split(WORD_SPLIT_PATTERN).filter((part) => part.length > 0).length
-      : 0;
-  return { content, truncated, totalCharacters, wordCount };
+  return { content, truncated, totalCharacters, wordCount: countWords(content) };
 }
