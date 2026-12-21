@@ -1,236 +1,86 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { renderSlidesInline } from "../src/run/slides-render.js";
+import { captureStream } from "./helpers/streams.js";
 
 const pngData = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO3kq0cAAAAASUVORK5CYII=",
   "base64",
 );
 
-function createTtyStream(columns = 120) {
-  let text = "";
-  const stream = new Writable({
-    write(chunk, _encoding, callback) {
-      text += chunk.toString();
-      callback();
-    },
-  });
-  (stream as unknown as { isTTY?: boolean }).isTTY = true;
-  (stream as unknown as { columns?: number }).columns = columns;
-  return { stream, getText: () => text };
-}
-
-function createTtyStreamWithoutColumns() {
-  let text = "";
-  const stream = new Writable({
-    write(chunk, _encoding, callback) {
-      text += chunk.toString();
-      callback();
-    },
-  });
-  (stream as unknown as { isTTY?: boolean }).isTTY = true;
-  return { stream, getText: () => text };
-}
-
-function createNonTtyStream() {
-  let text = "";
-  const stream = new Writable({
-    write(chunk, _encoding, callback) {
-      text += chunk.toString();
-      callback();
-    },
-  });
-  (stream as unknown as { isTTY?: boolean }).isTTY = false;
-  return { stream, getText: () => text };
-}
-
-async function createTempSlide() {
+const dirs: string[] = [];
+async function createTempSlide(data: Buffer | null = pngData) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "summarize-slides-"));
+  dirs.push(dir);
   const imagePath = path.join(dir, "slide_0001.png");
-  await fs.writeFile(imagePath, pngData);
+  if (data) await fs.writeFile(imagePath, data);
   return imagePath;
 }
 
 describe("renderSlidesInline", () => {
-  it("returns none when mode is disabled", async () => {
-    const output = createTtyStream();
+  afterEach(async () => {
+    for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["none", true, { KITTY_WINDOW_ID: "1" }],
+    ["kitty", false, { TERM: "xterm-kitty" }],
+    ["auto", true, { TERM_PROGRAM: "Terminal.app" }],
+  ] as const)("skips %s output with tty=%s on %j", async (mode, isTTY, env) => {
+    const output = captureStream();
     const result = await renderSlidesInline({
-      slides: [
-        {
-          index: 1,
-          timestamp: 0,
-          imagePath: "/tmp/missing.png",
-        },
-      ],
-      mode: "none",
-      env: {},
-      stdout: output.stream,
+      slides: [{ index: 1, timestamp: 0, imagePath: "unused.png" }],
+      mode,
+      env,
+      stdout: Object.assign(output.stream, { isTTY }),
+      labelForSlide: () => {
+        throw new Error("disabled renderer requested a label");
+      },
     });
-    expect(result.protocol).toBe("none");
-    expect(result.rendered).toBe(0);
+    expect(result).toEqual({ rendered: 0, protocol: "none" });
     expect(output.getText()).toBe("");
   });
 
-  it("renders kitty images when auto-detected", async () => {
+  it.each([
+    ["kitty", { KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" }, 120, 64],
+    ["kitty", { TERM_PROGRAM: "konsole" }, 120, 64],
+    ["kitty", { TERM: "xterm-kitty", COLUMNS: "90" }, undefined, 54],
+    ["kitty", { TERM: "xterm-kitty" }, 200, 64],
+    ["iterm", { TERM_PROGRAM: "iTerm.app" }, 120, 64],
+    ["iterm", { TERM_PROGRAM: "WezTerm" }, 120, 64],
+    ["iterm", { WEZTERM_EXECUTABLE: "/usr/bin/wezterm" }, 120, 64],
+  ] as const)("renders %s images for %j in %s columns", async (protocol, env, columns, width) => {
+    const output = captureStream();
     const imagePath = await createTempSlide();
-    const output = createTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 12.3, imagePath }],
-      mode: "auto",
-      env: { KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" },
-      stdout: output.stream,
-      labelForSlide: () => "Slide 1",
-    });
-    expect(result.protocol).toBe("kitty");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("Slide 1");
-    expect(output.getText()).toContain("\u001b_G");
-    expect(output.getText()).toContain("c=64");
-  });
-
-  it("skips rendering when stdout is not a TTY", async () => {
-    const imagePath = await createTempSlide();
-    const output = createNonTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 12.3, imagePath }],
-      mode: "kitty",
-      env: { TERM: "xterm-kitty" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("none");
-    expect(result.rendered).toBe(0);
-    expect(output.getText()).toBe("");
-  });
-
-  it("renders kitty images when Konsole is detected", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStream();
     const result = await renderSlidesInline({
       slides: [{ index: 1, timestamp: 1.2, imagePath }],
       mode: "auto",
-      env: { TERM_PROGRAM: "konsole" },
-      stdout: output.stream,
+      env,
+      stdout: Object.assign(output.stream, { isTTY: true, columns }),
+      labelForSlide: (slide) => "Slide " + slide.index,
     });
-    expect(result.protocol).toBe("kitty");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("\u001b_G");
+    expect(result).toEqual({ rendered: 1, protocol });
+    expect(output.getText()).toContain(
+      "Slide 1\n" + (protocol === "kitty" ? "\u001b_G" : "\u001b]1337;File="),
+    );
+    expect(output.getText()).toContain((protocol === "kitty" ? "c=" : "width=") + width);
+    expect(output.getText()).toContain(pngData.toString("base64"));
   });
 
-  it("renders iTerm images when auto-detected", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStream();
+  it.each(["kitty", "iterm"] as const)("reports missing and empty images with %s", async (mode) => {
+    const output = captureStream();
     const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 4.2, imagePath }],
-      mode: "auto",
-      env: { TERM_PROGRAM: "iTerm.app" },
-      stdout: output.stream,
+      slides: [
+        { index: 1, timestamp: 0, imagePath: await createTempSlide(null) },
+        { index: 2, timestamp: 1, imagePath: await createTempSlide(Buffer.alloc(0)) },
+      ],
+      mode,
+      env: {},
+      stdout: Object.assign(output.stream, { isTTY: true }),
     });
-    expect(result.protocol).toBe("iterm");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("\u001b]1337;File=");
-    expect(output.getText()).toContain("width=64");
-  });
-
-  it("uses COLUMNS when stdout columns are unavailable", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStreamWithoutColumns();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 9.1, imagePath }],
-      mode: "auto",
-      env: { TERM: "xterm-kitty", COLUMNS: "90" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("kitty");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("c=54");
-  });
-
-  it("caps inline width at double the previous size on wide terminals", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStream(200);
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 9.1, imagePath }],
-      mode: "auto",
-      env: { TERM: "xterm-kitty" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("kitty");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("c=64");
-  });
-
-  it("renders iTerm images when WezTerm is detected", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 5.1, imagePath }],
-      mode: "auto",
-      env: { TERM_PROGRAM: "WezTerm" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("iterm");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("\u001b]1337;File=");
-  });
-
-  it("renders iTerm images when WezTerm is detected via WEZTERM_EXECUTABLE", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 5.4, imagePath }],
-      mode: "auto",
-      env: { WEZTERM_EXECUTABLE: "/Applications/WezTerm.app/Contents/MacOS/wezterm" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("iterm");
-    expect(result.rendered).toBe(1);
-    expect(output.getText()).toContain("\u001b]1337;File=");
-  });
-
-  it("does not render inline images for unsupported terminals", async () => {
-    const imagePath = await createTempSlide();
-    const output = createTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 4.2, imagePath }],
-      mode: "auto",
-      env: { TERM_PROGRAM: "Terminal.app" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("none");
-    expect(result.rendered).toBe(0);
-    expect(output.getText()).toBe("");
-  });
-
-  it("prints a missing image notice when slides are absent", async () => {
-    const output = createTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 0, imagePath: "/tmp/missing-slide.png" }],
-      mode: "auto",
-      env: { KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("kitty");
-    expect(result.rendered).toBe(0);
-    expect(output.getText()).toContain("(missing slide image)");
-  });
-
-  it("prints an empty image notice when the slide is blank", async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "summarize-slides-"));
-    const imagePath = path.join(dir, "slide_0001.png");
-    await fs.writeFile(imagePath, Buffer.alloc(0));
-    const output = createTtyStream();
-    const result = await renderSlidesInline({
-      slides: [{ index: 1, timestamp: 0, imagePath }],
-      mode: "auto",
-      env: { TERM_PROGRAM: "iTerm.app" },
-      stdout: output.stream,
-    });
-    expect(result.protocol).toBe("iterm");
-    expect(result.rendered).toBe(0);
-    expect(output.getText()).toContain("(empty slide image)");
-    await fs.rm(dir, { recursive: true, force: true });
+    expect(result).toEqual({ rendered: 0, protocol: mode });
+    expect(output.getText()).toBe("(missing slide image)\n(empty slide image)\n");
   });
 });
