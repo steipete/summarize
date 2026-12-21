@@ -1,6 +1,6 @@
 import path from "node:path";
 import { css, js, preThemeScript, themeToggleHtml } from "./docs-site-assets.mjs";
-import { escapeAttr, escapeHtml } from "./docs-site-markdown.mjs";
+import { escapeHtml } from "./docs-site-markdown.mjs";
 
 export const repoBase = "https://github.com/steipete/summarize";
 const repoEditBase = `${repoBase}/edit/main/docs`;
@@ -27,15 +27,16 @@ function normalizePermalink(value) {
   return v;
 }
 
+export function canonicalPath(outRel) {
+  if (outRel === "index.html") return "";
+  return outRel.endsWith("/index.html") ? outRel.slice(0, -"index.html".length) : outRel;
+}
+
 export function hrefToOutRel(targetOutRel, currentOutRel) {
   const currentDir = path.posix.dirname(currentOutRel);
-  if (targetOutRel.endsWith("/index.html")) {
-    const targetDir = targetOutRel.slice(0, -"index.html".length);
-    const rel = path.posix.relative(currentDir, targetDir || ".") || ".";
-    return rel.endsWith("/") ? rel : `${rel}/`;
-  }
-  if (targetOutRel === "index.html") {
-    const rel = path.posix.relative(currentDir, ".") || ".";
+  const target = canonicalPath(targetOutRel);
+  if (target !== targetOutRel) {
+    const rel = path.posix.relative(currentDir, target || ".") || ".";
     return rel.endsWith("/") ? rel : `${rel}/`;
   }
   return path.posix.relative(currentDir, targetOutRel) || path.posix.basename(targetOutRel);
@@ -54,18 +55,16 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
   function homeHero(page) {
     const description = page.frontmatter.description || productDescription;
     const tagline = page.frontmatter.tagline || productTagline;
-    const installRel = pageMap.get("install.md")
-      ? hrefToOutRel(pageMap.get("install.md").outRel, page.outRel)
-      : "install.html";
-    const quickstartRel = pageMap.get("quickstart.md")
-      ? hrefToOutRel(pageMap.get("quickstart.md").outRel, page.outRel)
-      : "quickstart.html";
+    const link = (name) => {
+      const target = pageMap.get(name + ".md");
+      return target ? hrefToOutRel(target.outRel, page.outRel) : name + ".html";
+    };
     return `<header class="home-hero">
         <p class="eyebrow">CLI · Chrome Side Panel</p>
         <h1>${escapeHtml(tagline)}</h1>
         <p class="lede">${escapeHtml(description)}</p>
         <div class="home-cta">
-          <a class="btn btn-primary" href="${quickstartRel}">Quickstart</a>
+          <a class="btn btn-primary" href="${link("quickstart")}">Quickstart</a>
           <a class="btn btn-ghost" href="${repoBase}" rel="noopener">GitHub</a>
           <div class="home-install" aria-label="Install with npm">
             <span class="prompt" aria-hidden="true">$</span>
@@ -75,7 +74,7 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
         <div class="home-modes" aria-label="Supported sources">
           ${heroModes.map(([label, color]) => `<span class="m-${color}">${escapeHtml(label)}</span>`).join("")}
         </div>
-        <p class="muted"><a href="${installRel}">Other install options →</a></p>
+        <p class="muted"><a href="${link("install")}">Other install options →</a></p>
       </header>`;
   }
 
@@ -87,7 +86,7 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
         </div>
         <div class="hero-meta">
           <a class="repo" href="${repoBase}" rel="noopener">GitHub</a>
-          <a class="edit" href="${escapeAttr(editUrl)}" rel="noopener">Edit page</a>
+          <a class="edit" href="${escapeHtml(editUrl)}" rel="noopener">Edit page</a>
         </div>
       </header>`;
   }
@@ -108,7 +107,7 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
       page.frontmatter.summary ||
       page.frontmatter.description ||
       (home ? productDescription : `${page.title} — ${productName} CLI documentation.`);
-    const canonicalUrl = pageCanonicalUrl(page);
+    const canonicalUrl = siteBase ? `${siteBase}/${canonicalPath(page.outRel)}` : page.outRel;
     const socialImage = siteBase ? `${siteBase}/social-card.png` : `${rootPrefix}social-card.png`;
     const socialMeta = [
       ["link", "rel", "canonical", "href", canonicalUrl],
@@ -132,7 +131,7 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(titleSuffix)}</title>
-  <meta name="description" content="${escapeAttr(description)}">
+  <meta name="description" content="${escapeHtml(description)}">
   ${socialMeta}
   <link rel="icon" href="${rootPrefix}favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -170,19 +169,10 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
 </html>`;
   }
 
-  function pageCanonicalUrl(page) {
-    if (!siteBase) return page.outRel;
-    if (page.outRel === "index.html") return `${siteBase}/`;
-    const rel = page.outRel.endsWith("/index.html")
-      ? page.outRel.slice(0, -"index.html".length)
-      : page.outRel;
-    return `${siteBase}/${rel}`;
-  }
-
   function tagHtml([tag, k1, v1, k2, v2]) {
     return tag === "link"
-      ? `<link ${k1}="${v1}" ${k2}="${escapeAttr(v2)}">`
-      : `<meta ${k1}="${v1}" ${k2}="${escapeAttr(v2)}">`;
+      ? `<link ${k1}="${v1}" ${k2}="${escapeHtml(v2)}">`
+      : `<meta ${k1}="${v1}" ${k2}="${escapeHtml(v2)}">`;
   }
 
   function pageNavHtml(prev, next, currentOutRel) {
