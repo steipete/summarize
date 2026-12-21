@@ -163,8 +163,26 @@ describe("url flow progress", () => {
     expect(websiteProgress.stop).toHaveBeenCalled();
     expect(spinner.stopAndClear).toHaveBeenCalled();
     expect(osc.clear).toHaveBeenCalled();
-    expect(removeListener).toHaveBeenCalledWith("SIGINT", progress.handleSigint);
-    expect(removeListener).toHaveBeenCalledWith("SIGTERM", progress.handleSigterm);
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+      const handler = once.mock.calls.find(([event]) => event === signal)?.[1];
+      expect(handler).toBeTypeOf("function");
+      expect(removeListener).toHaveBeenCalledWith(signal, handler);
+    }
+  });
+
+  it("removes both listeners even if terminal cleanup throws", () => {
+    const signals = ["SIGINT", "SIGTERM"] as const;
+    const before = signals.map((signal) => process.listeners(signal));
+    const progress = createUrlFlowProgress({
+      ctx: createContext() as never,
+      theme: createTheme() as never,
+    });
+    spinner.stopAndClear.mockImplementationOnce(() => {
+      throw new Error("closed terminal");
+    });
+    progress.stopProgress();
+    expect(signals.map((signal) => process.listeners(signal))).toEqual(before);
+    expect(osc.clear).toHaveBeenCalledOnce();
   });
 
   it("preserves an existing slide-progress hook and stays inert without tty progress", () => {

@@ -21,7 +21,7 @@ import type { SpeakerIdentificationSettings } from "../../../speaker-identificat
 import type { PerfTrace } from "../../perf-trace.js";
 import type { AssetSummaryResult, SummarizeAssetArgs } from "../asset/types.js";
 
-export type UrlFlowIo = {
+type UrlFlowIo = {
   env: Record<string, string | undefined>;
   envForRun: Record<string, string | undefined>;
   stdout: NodeJS.WritableStream;
@@ -73,9 +73,7 @@ export type UrlFlowFlags = {
   throwOnAssetLikeHtmlError?: boolean;
 };
 
-export type UrlFlowModel = ExecutableRunModel;
-
-export type UrlFlowHooks = {
+export type UrlFlowEventHooks = {
   onModelChosen?: ((modelId: string) => void) | null;
   onExtracted?: ((extracted: ExtractedLinkContent) => void) | null;
   onSlidesExtracted?: ((slides: SlideExtractionResult) => void) | null;
@@ -93,6 +91,9 @@ export type UrlFlowHooks = {
   }) => void;
   onLinkPreviewProgress?: ((event: LinkPreviewProgressEvent) => void) | null;
   onSummaryCached?: ((cached: boolean) => void) | null;
+};
+
+export type UrlFlowRuntimeHooks = {
   setTranscriptionCost: (costUsd: number | null) => void;
   summarizeAsset: (args: SummarizeAssetArgs) => Promise<AssetSummaryResult>;
   writeViaFooter: (parts: string[]) => void;
@@ -104,92 +105,12 @@ export type UrlFlowHooks = {
   estimateCostUsd: () => Promise<number | null>;
 };
 
-export type UrlFlowEventHooks = Pick<
-  UrlFlowHooks,
-  | "onModelChosen"
-  | "onExtracted"
-  | "onSlidesExtracted"
-  | "onSlidesProgress"
-  | "onSlidesDone"
-  | "onSlideChunk"
-  | "onLinkPreviewProgress"
-  | "onSummaryCached"
->;
-
-export type UrlFlowRuntimeHooks = Pick<
-  UrlFlowHooks,
-  | "setTranscriptionCost"
-  | "summarizeAsset"
-  | "writeViaFooter"
-  | "clearProgressForStdout"
-  | "restoreProgressAfterStdout"
-  | "setClearProgressBeforeStdout"
-  | "clearProgressIfCurrent"
-  | "buildReport"
-  | "estimateCostUsd"
->;
-
-export function createUrlFlowHooks(options: {
-  runtime: UrlFlowRuntimeHooks;
-  events?: Partial<UrlFlowEventHooks>;
-}): UrlFlowHooks {
-  return {
-    onModelChosen: null,
-    onExtracted: null,
-    onSlidesExtracted: null,
-    onSlidesProgress: null,
-    onSlidesDone: null,
-    onSlideChunk: undefined,
-    onLinkPreviewProgress: null,
-    onSummaryCached: null,
-    ...options.events,
-    ...options.runtime,
-  };
-}
-
-export function composeUrlFlowHooks(
-  base: UrlFlowHooks,
-  overrides: Partial<UrlFlowHooks>,
-): UrlFlowHooks {
-  return {
-    ...base,
-    ...overrides,
-  };
-}
-
-export function createUrlFlowContext(options: {
-  io: UrlFlowIo;
-  flags: UrlFlowFlags;
-  model: UrlFlowModel;
-  cache: CacheState;
-  mediaCache: MediaCache | null;
-  perfTrace?: PerfTrace | null;
-  runtimeHooks: UrlFlowRuntimeHooks;
-  eventHooks?: Partial<UrlFlowEventHooks>;
-}): UrlFlowContext {
-  const { io, flags, model, cache, mediaCache, perfTrace, runtimeHooks, eventHooks } = options;
-  return {
-    io,
-    flags,
-    model,
-    cache,
-    mediaCache,
-    perfTrace: perfTrace ?? null,
-    hooks: createUrlFlowHooks({ runtime: runtimeHooks, events: eventHooks }),
-  };
-}
-
-/**
- * Wiring struct for `executeUrlFlow`.
- * CLI runner populates the full surface; daemon uses a smaller subset (no TTY/progress/footer),
- * but both share the same extraction/cache/model logic.
- */
 export type UrlFlowContext = {
   io: UrlFlowIo;
   flags: UrlFlowFlags;
-  model: UrlFlowModel;
+  model: ExecutableRunModel;
   cache: CacheState;
   mediaCache: MediaCache | null;
   perfTrace?: PerfTrace | null;
-  hooks: UrlFlowHooks;
+  hooks: UrlFlowEventHooks & UrlFlowRuntimeHooks;
 };

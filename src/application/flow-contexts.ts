@@ -2,11 +2,10 @@ import type { CacheState } from "../cache.js";
 import type { MediaCache } from "../content/index.js";
 import { summarizeAsset as summarizeAssetFlow } from "../run/flows/asset/summary.js";
 import type { AssetSummaryContext, SummarizeAssetArgs } from "../run/flows/asset/types.js";
-import {
-  createUrlFlowContext,
-  type UrlFlowContext,
-  type UrlFlowEventHooks,
-  type UrlFlowRuntimeHooks,
+import type {
+  UrlFlowContext,
+  UrlFlowEventHooks,
+  UrlFlowRuntimeHooks,
 } from "../run/flows/url/types.js";
 import type { PerfTrace } from "../run/perf-trace.js";
 
@@ -17,7 +16,7 @@ export function createRunFlowContexts(options: {
   flags: UrlFlowContext["flags"];
   model: UrlFlowContext["model"];
   runtimeHooks: Omit<UrlFlowRuntimeHooks, "summarizeAsset">;
-  eventHooks?: Partial<UrlFlowEventHooks>;
+  eventHooks?: UrlFlowEventHooks;
   assetFormat?: AssetSummaryContext["format"];
   perfTrace?: PerfTrace | null;
 }) {
@@ -50,19 +49,26 @@ export function createRunFlowContexts(options: {
 
   return {
     assetSummaryContext,
-    summarizeAsset,
-    urlFlowContext: createUrlFlowContext({
+    urlFlowContext: {
       io,
       flags,
       model,
       cache: cacheState,
       mediaCache,
       perfTrace,
-      runtimeHooks: {
+      hooks: {
+        onModelChosen: null,
+        onExtracted: null,
+        onSlidesExtracted: null,
+        onSlidesProgress: null,
+        onSlidesDone: null,
+        onSlideChunk: undefined,
+        onLinkPreviewProgress: null,
+        onSummaryCached: null,
+        ...eventHooks,
         ...runtimeHooks,
         summarizeAsset,
       },
-      eventHooks,
-    }),
+    } satisfies UrlFlowContext,
   };
 }
