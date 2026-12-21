@@ -6,7 +6,6 @@ import {
   type AssetAttachment,
   assertAssetMediaTypeSupported,
   ensureCliAttachmentPath,
-  getFileBytesFromAttachment,
   getTextContentFromAttachment,
   isTextLikeMediaType,
   isUnsupportedAttachmentError,
@@ -71,23 +70,6 @@ describe("run/attachments", () => {
       bytes: new Uint8Array([1, 2]),
     } as unknown as AssetAttachment;
     expect(() => assertAssetMediaTypeSupported({ attachment: txt, sizeLabel: null })).not.toThrow();
-  });
-
-  it("returns raw bytes for file attachments", () => {
-    const bytes = new Uint8Array([3, 4, 5]);
-    const fileAttachment = {
-      kind: "file",
-      mediaType: "application/octet-stream",
-      bytes,
-    } as unknown as AssetAttachment;
-    expect(getFileBytesFromAttachment(fileAttachment)).toBe(bytes);
-
-    const nonFile = {
-      kind: "image",
-      mediaType: "image/png",
-      bytes,
-    } as unknown as AssetAttachment;
-    expect(getFileBytesFromAttachment(nonFile)).toBeNull();
   });
 
   it("writes CLI attachment paths for asset URLs", async () => {

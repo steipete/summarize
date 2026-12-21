@@ -88,26 +88,9 @@ export async function outputExtractedAsset({
     };
     // i18n-ignore: --json emits the stable machine schema and literal extracted content.
     io.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-    hooks.restoreProgressAfterStdout?.();
-    if (flags.metricsEnabled && report) {
-      writeFinishLine({
-        stderr: io.stderr,
-        env: io.envForRun,
-        elapsedMs,
-        label: finishLabel,
-        model: null,
-        report,
-        costUsd,
-        detailed: flags.metricsDetailed,
-        extraParts: null,
-        color: flags.verboseColor,
-      });
-    }
-    return;
-  }
-
-  const rendered =
-    flags.format === "markdown" && !flags.plain && isRichTty(io.stdout)
+  } else {
+    const rich = flags.format === "markdown" && !flags.plain && isRichTty(io.stdout);
+    const rendered = rich
       ? renderMarkdownAnsi(prepareMarkdownForTerminal(extracted.content), {
           width: markdownRenderWidth(io.stdout, io.env),
           wrap: true,
@@ -116,13 +99,14 @@ export async function outputExtractedAsset({
         })
       : extracted.content;
 
-  if (flags.format === "markdown" && !flags.plain && isRichTty(io.stdout)) {
-    io.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
-  } else {
-    io.stdout.write(rendered);
-  }
-  if (!rendered.endsWith("\n")) {
-    io.stdout.write("\n");
+    if (rich) {
+      io.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
+    } else {
+      io.stdout.write(rendered);
+    }
+    if (!rendered.endsWith("\n")) {
+      io.stdout.write("\n");
+    }
   }
   hooks.restoreProgressAfterStdout?.();
 
