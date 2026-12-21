@@ -118,7 +118,7 @@ export function startSpinner({
 
   const render = () => {
     if (ended || paused || !hasVisibleText(currentText)) return;
-    const frame = SPINNER_FRAMES[frameIndex % SPINNER_FRAMES.length] ?? "";
+    const frame = SPINNER_FRAMES[frameIndex];
     frameIndex = (frameIndex + 1) % SPINNER_FRAMES.length;
     // i18n-ignore: Terminal control sequence; the caller supplies the localized label.
     stream.write(`\r\u001b[2K\u001b[${colorCode}m${frame}\u001b[0m ${currentText}`);
@@ -146,7 +146,7 @@ export function startSpinner({
     if (ended || paused) return;
     paused = true;
     stopTimer();
-    stream.write("\r\u001b[2K");
+    clear();
   };
 
   const resume = () => {
@@ -159,7 +159,7 @@ export function startSpinner({
     if (ended || paused) return;
     if (!hasVisibleText(currentText)) return;
     const now = Date.now();
-    if (now - lastRenderAt < 80) return;
+    if (now - lastRenderAt < SPINNER_INTERVAL_MS) return;
     lastRenderAt = now;
     render();
   };
@@ -183,9 +183,7 @@ export function startSpinner({
     if (!hasVisibleText(next)) return;
     if (currentText === next) return;
     currentText = next;
-    if (!paused) {
-      refresh();
-    }
+    refresh();
   };
 
   startTimer();
