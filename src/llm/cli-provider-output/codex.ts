@@ -1,5 +1,6 @@
 import type { LlmTokenUsage } from "../generate-text.js";
-import { jsonLineEvents, record, tokenUsage, toNumber } from "./shared.js";
+import { tokenUsage, toNumber } from "../usage.js";
+import { jsonLineEvents, record } from "./shared.js";
 
 export const parseCodexUsageFromJsonl = (
   output: string,

@@ -22,6 +22,39 @@ const extracted = (url: string): ExtractedForLengths => ({
 });
 
 describe("finish line transcript lengths", () => {
+  it("uses the same estimates in both views and includes the input below 95 percent", () => {
+    const row = {
+      ...extracted("https://example.test/file"),
+      transcriptCharacters: 948,
+      transcriptWordCount: null,
+      mediaDurationSeconds: null,
+      transcriptSource: "whisper",
+      transcriptionProvider: " local ",
+    };
+    const parts = buildLengthPartsForFinishLine(row, true);
+    const seconds = (158 / 160) * 60;
+    expect(parts).toEqual([
+      {
+        kind: "compactTranscript",
+        media: "podcast",
+        words: 158,
+        durationSeconds: seconds,
+        approximate: true,
+      },
+      { kind: "length", key: "finish.inputLength", values: { words: 160, chars: 1000 } },
+      {
+        kind: "length",
+        key: "finish.transcriptLength",
+        values: { words: 158, chars: 948, durationSeconds: seconds, approximate: true },
+      },
+      "tx=whisper/local cache=miss",
+    ]);
+    expect(buildLengthPartsForFinishLine(row, false)).toEqual(parts?.slice(0, 1));
+    expect(buildLengthPartsForFinishLine({ ...row, transcriptCharacters: 950 }, true)).toHaveLength(
+      3,
+    );
+  });
+
   it("does not label lookalike hostnames as YouTube", () => {
     const text = buildFinishLineText({
       elapsedMs: 1000,

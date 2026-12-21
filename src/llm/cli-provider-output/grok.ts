@@ -1,5 +1,6 @@
 import type { LlmTokenUsage } from "../generate-text.js";
-import { cachedInputUsage, record, toNumber } from "./shared.js";
+import { toNumber } from "../usage.js";
+import { cachedInputUsage, record } from "./shared.js";
 
 function extractJsonObject(output: string): Record<string, unknown> | null {
   const start = output.indexOf("{");

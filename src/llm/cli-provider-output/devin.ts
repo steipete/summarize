@@ -1,5 +1,6 @@
 import type { LlmTokenUsage } from "../generate-text.js";
-import { record, tokenUsage, toNumber } from "./shared.js";
+import { tokenUsage, toNumber } from "../usage.js";
+import { record } from "./shared.js";
 
 function parseDevinUsage(metrics: unknown): LlmTokenUsage | null {
   const usage = record(metrics);
