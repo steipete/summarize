@@ -36,6 +36,17 @@ export type TranscriptionAvailability = {
   effectiveEnv: Env;
 };
 
+type AvailabilityOptions = {
+  env?: Env;
+  transcription?: Partial<TranscriptionConfig> | null;
+  groqApiKey?: string | null;
+  assemblyaiApiKey?: string | null;
+  deepgramApiKey?: string | null;
+  geminiApiKey?: string | null;
+  openaiApiKey?: string | null;
+  falApiKey?: string | null;
+};
+
 export async function resolveTranscriptionAvailability({
   env,
   transcription,
@@ -45,16 +56,7 @@ export async function resolveTranscriptionAvailability({
   geminiApiKey,
   openaiApiKey,
   falApiKey,
-}: {
-  env?: Env;
-  transcription?: Partial<TranscriptionConfig> | null;
-  groqApiKey?: string | null;
-  assemblyaiApiKey?: string | null;
-  deepgramApiKey?: string | null;
-  geminiApiKey?: string | null;
-  openaiApiKey?: string | null;
-  falApiKey?: string | null;
-}): Promise<TranscriptionAvailability> {
+}: AvailabilityOptions): Promise<TranscriptionAvailability> {
   const effective = resolveTranscriptionConfig({
     env,
     transcription,
@@ -108,40 +110,14 @@ export async function resolveTranscriptionAvailability({
 }
 
 export async function resolveTranscriptionStartInfo({
-  env,
-  transcription,
-  groqApiKey,
-  assemblyaiApiKey,
-  deepgramApiKey,
-  geminiApiKey,
-  openaiApiKey,
-  falApiKey,
   diarization = null,
-}: {
-  env?: Env;
-  transcription?: Partial<TranscriptionConfig> | null;
-  groqApiKey?: string | null;
-  assemblyaiApiKey?: string | null;
-  deepgramApiKey?: string | null;
-  geminiApiKey?: string | null;
-  openaiApiKey?: string | null;
-  falApiKey?: string | null;
-  diarization?: DiarizationPreference | null;
-}): Promise<{
+  ...options
+}: AvailabilityOptions & { diarization?: DiarizationPreference | null }): Promise<{
   availability: TranscriptionAvailability;
   providerHint: TranscriptionProviderHint;
   modelId: string | null;
 }> {
-  const availability = await resolveTranscriptionAvailability({
-    env,
-    transcription,
-    groqApiKey,
-    assemblyaiApiKey,
-    deepgramApiKey,
-    geminiApiKey,
-    openaiApiKey,
-    falApiKey,
-  });
+  const availability = await resolveTranscriptionAvailability(options);
 
   if (diarization) {
     const providers = resolveDiarizationProviderOrder({
@@ -192,13 +168,7 @@ function resolveCloudModelId(availability: TranscriptionAvailability): string | 
 function resolveCloudProviderHint(
   availability: TranscriptionAvailability,
 ): TranscriptionProviderHint {
-  const cloudHint = buildCloudProviderHint({
-    hasAssemblyAi: availability.hasAssemblyAi,
-    hasGemini: availability.hasGemini,
-    hasOpenai: availability.hasOpenai,
-    hasFal: availability.hasFal,
-    hasDeepgram: availability.hasDeepgram,
-  });
+  const cloudHint = buildCloudProviderHint(availability);
   const chain = availability.hasGroq
     ? ["groq", cloudHint].filter(Boolean).join("->")
     : (cloudHint ?? "");

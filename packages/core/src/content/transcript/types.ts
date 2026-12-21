@@ -49,10 +49,4 @@ export interface ProviderResult extends TranscriptResolution {
   notes?: string | null;
 }
 
-export interface ProviderModule {
-  id: TranscriptService;
-  canHandle(context: ProviderContext): boolean;
-  fetchTranscript(context: ProviderContext, options: ProviderFetchOptions): Promise<ProviderResult>;
-}
-
 export type { TranscriptSource } from "../link-preview/types.js";

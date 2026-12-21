@@ -10,8 +10,6 @@ import { fetchDirectMediaTranscript } from "./generic-direct-media.js";
 import { detectEmbeddedMedia, fetchCaptionTrack } from "./generic-embedded.js";
 import { fetchTwitterMediaTranscript } from "./generic-twitter.js";
 
-export const canHandle = (): boolean => true;
-
 export const fetchTranscript = async (
   context: ProviderContext,
   options: ProviderFetchOptions,

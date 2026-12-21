@@ -7,72 +7,48 @@ type TranscriptParseResult = {
   segments: TranscriptSegment[] | null;
 };
 
-export function vttToSegments(raw: string): TranscriptSegment[] | null {
+export function parseVttTranscript(raw: string): TranscriptParseResult {
   const normalized = raw.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
   const segments: TranscriptSegment[] = [];
 
   let idx = 0;
   while (idx < lines.length) {
-    const line = lines[idx]?.trim() ?? "";
-    if (!line || line.toUpperCase() === "WEBVTT" || /^(NOTE|STYLE|REGION)\b/i.test(line)) {
-      idx += 1;
-      continue;
-    }
-    if (!line.includes("-->")) {
-      idx += 1;
-      continue;
-    }
-
+    const line = lines[idx++].trim();
+    if (!line.includes("-->") || /^(NOTE|STYLE|REGION)\b/i.test(line)) continue;
     const [startRaw, rest] = line.split("-->");
     const endRaw = rest?.trim().split(/\s+/)[0] ?? "";
     const startMs = parseTimestampStringToMs(startRaw?.trim() ?? "");
     const endMs = parseTimestampStringToMs(endRaw);
-    idx += 1;
-
     const textLines: string[] = [];
     while (idx < lines.length) {
-      const cueLine = lines[idx];
-      if (!cueLine || cueLine.trim().length === 0) break;
-      if (!/^(NOTE|STYLE|REGION)\b/i.test(cueLine.trim())) {
-        textLines.push(cueLine.trim());
-      }
-      idx += 1;
+      const cue = lines[idx++].trim();
+      if (!cue) break;
+      if (!/^(NOTE|STYLE|REGION)\b/i.test(cue)) textLines.push(cue);
     }
-    idx += 1;
 
     if (startMs == null) continue;
     const text = textLines.join(" ").replace(/\s+/g, " ").trim();
     if (!text) continue;
     segments.push({
       startMs,
-      endMs: endMs ?? null,
+      endMs,
       text,
     });
   }
 
-  return segments.length > 0 ? segments : null;
-}
-
-export function vttToPlainText(raw: string): string {
-  const segments = vttToSegments(raw);
-  if (segments) {
-    return segments
-      .map((segment) => segment.text)
-      .join("\n")
-      .trim();
+  if (segments.length) {
+    return { text: segments.map((segment) => segment.text).join("\n"), segments };
   }
 
-  const lines = raw
-    .replace(/\r\n/g, "\n")
-    .split("\n")
+  const fallback = lines
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .filter((line) => line.toUpperCase() !== "WEBVTT")
     .filter((line) => !/^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}\.\d{3}/.test(line))
     .filter((line) => !/^\d+$/.test(line))
     .filter((line) => !/^(NOTE|STYLE|REGION)\b/i.test(line));
-  return lines.join("\n").trim();
+  return { text: fallback.join("\n") || null, segments: null };
 }
 
 function nonEmptyText(value: unknown): string | null {

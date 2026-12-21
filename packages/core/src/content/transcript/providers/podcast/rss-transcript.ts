@@ -1,6 +1,6 @@
 import type { TranscriptSegment } from "../../../link-preview/types.js";
 import { createNetworkGuardedFetch, type NetworkLookup } from "../../../network-guard.js";
-import { parseJsonTranscript, vttToPlainText, vttToSegments } from "../../parse.js";
+import { parseJsonTranscript, parseVttTranscript } from "../../parse.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import {
@@ -32,6 +32,11 @@ export async function tryFetchTranscriptFromFeedXml({
   transcriptType: string | null;
   segments: TranscriptSegment[] | null;
 } | null> {
+  const fetchTranscript = createNetworkGuardedFetch(fetchImpl, {
+    targetLabel: "RSS transcript URL",
+    lookup,
+    maxRedirects: MAX_TRANSCRIPT_REDIRECTS,
+  });
   const items = extractFeedItems(feedXml);
   const normalizedTarget = episodeTitle ? normalizeLooseTitle(episodeTitle) : null;
   if (episodeTitle !== null && !normalizedTarget) return null;
@@ -52,8 +57,7 @@ export async function tryFetchTranscriptFromFeedXml({
 
     const transcriptUrl = decodeXmlEntities(preferred.url);
     try {
-      const res = await fetchTranscriptUrl(fetchImpl, transcriptUrl, {
-        lookup,
+      const res = await fetchTranscript(transcriptUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
         headers: { accept: "text/vtt,text/plain,application/json;q=0.9,*/*;q=0.8" },
       });
@@ -89,26 +93,6 @@ export async function tryFetchTranscriptFromFeedXml({
   }
 
   return null;
-}
-
-async function fetchTranscriptUrl(
-  fetchImpl: typeof fetch,
-  rawUrl: string,
-  options: {
-    lookup?: NetworkLookup;
-    signal?: AbortSignal;
-    headers?: HeadersInit;
-  },
-): Promise<Response> {
-  const guardedFetch = createNetworkGuardedFetch(fetchImpl, {
-    targetLabel: "RSS transcript URL",
-    lookup: options.lookup,
-    maxRedirects: MAX_TRANSCRIPT_REDIRECTS,
-  });
-  return await guardedFetch(rawUrl, {
-    headers: options.headers,
-    signal: options.signal,
-  });
 }
 
 function mediaType(raw: string | null): string | null {
@@ -161,11 +145,7 @@ function parseTranscriptBody(args: {
     }
   }
   if (effectiveType === "text/vtt" || transcriptUrl.toLowerCase().endsWith(".vtt")) {
-    const plain = vttToPlainText(body);
-    return {
-      text: plain.length > 0 ? plain : null,
-      segments: vttToSegments(body),
-    };
+    return parseVttTranscript(body);
   }
   const plain = body.trim();
   return {

@@ -1,7 +1,7 @@
 import { parseHtmlDocument } from "../../html-document.js";
 import type { TranscriptSegment } from "../../link-preview/types.js";
 import { isDirectMediaUrl } from "../../url.js";
-import { parseJsonTranscript, vttToPlainText, vttToSegments } from "../parse.js";
+import { parseJsonTranscript, parseVttTranscript } from "../parse.js";
 import { readTranscriptTextWithLimit } from "./response-size-limit.js";
 
 export type EmbeddedTrack = {
@@ -29,11 +29,13 @@ export function detectEmbeddedMedia(html: string, baseUrl: string): EmbeddedMedi
     if (!url) continue;
     const type = element.getAttribute("type")?.trim() ?? null;
     const language =
-      element.getAttribute("srclang")?.trim() ?? element.getAttribute("lang")?.trim() ?? null;
+      (element.getAttribute("srclang") ?? element.getAttribute("lang"))?.trim().toLowerCase() ??
+      null;
     trackCandidates.push({ url, type, language });
   }
 
-  const track = selectPreferredTrack(trackCandidates);
+  const track =
+    trackCandidates.find((track) => track.language?.startsWith("en")) ?? trackCandidates[0] ?? null;
   const videoUrl = resolveFirstMediaUrl(document, baseUrl, "video");
   const audioUrl = resolveFirstMediaUrl(document, baseUrl, "audio");
   const ogVideo = resolveOgMediaUrl(document, baseUrl, "video");
@@ -88,10 +90,8 @@ export async function fetchCaptionTrack(
       contentType.includes("text/vtt") ||
       track.url.toLowerCase().endsWith(".vtt")
     ) {
-      const plain = vttToPlainText(body);
-      if (plain.length === 0) return null;
-      const segments = includeSegments ? vttToSegments(body) : null;
-      return { text: plain, segments };
+      const { text, segments } = parseVttTranscript(body);
+      return text ? { text, segments: includeSegments ? segments : null } : null;
     }
 
     const trimmed = body.trim();
@@ -100,16 +100,6 @@ export async function fetchCaptionTrack(
     notes.push(`Embedded captions fetch failed: ${error instanceof Error ? error.message : error}`);
     return null;
   }
-}
-
-function selectPreferredTrack(tracks: EmbeddedTrack[]): EmbeddedTrack | null {
-  if (tracks.length === 0) return null;
-  const normalized = tracks.map((track) => ({
-    ...track,
-    language: track.language?.toLowerCase() ?? null,
-  }));
-  const english = normalized.find((track) => track.language?.startsWith("en"));
-  return english ?? normalized[0] ?? null;
 }
 
 function resolveFirstMediaUrl(
