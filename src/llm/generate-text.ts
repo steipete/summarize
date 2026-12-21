@@ -36,11 +36,6 @@ import { normalizeTokenUsage } from "./usage.js";
 export { streamTextWithContext } from "./generate-text-stream.js";
 
 export type { LlmApiKeys } from "./generate-text-types.js";
-
-export type OpenRouterOptions = {
-  providers: string[] | null;
-};
-
 export type { LlmTokenUsage } from "./types.js";
 
 type RetryNotice = {

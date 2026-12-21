@@ -183,21 +183,13 @@ function looksLikePlainText(bytes: Uint8Array): boolean {
   return bytes.byteLength === 0 || suspicious / Math.min(bytes.byteLength, 512) <= 0.1;
 }
 
-export function isLikelyAssetPathname(pathname: string): boolean {
+function isLikelyAssetPathname(pathname: string): boolean {
   const ext = path.extname(pathname).toLowerCase();
   if (!ext) return false;
   if (ext === ".html" || ext === ".htm" || ext === ".php" || ext === ".asp" || ext === ".aspx") {
     return false;
   }
   return true;
-}
-
-export function isLikelyAssetUrl(url: string): boolean {
-  try {
-    return isLikelyAssetPathname(new URL(url).pathname);
-  } catch {
-    return false;
-  }
 }
 
 export function shouldProbeUnknownAssetUrl(url: string): boolean {

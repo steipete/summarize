@@ -1,23 +1,8 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runDaemonServer } from "../src/daemon/server.js";
-
-const findFreePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to resolve port")));
-        return;
-      }
-      server.close((error) => (error ? reject(error) : resolve(address.port)));
-    });
-  });
+import { startTestDaemon } from "./helpers/daemon.js";
 
 async function waitForMarker(markerPath: string, expected: string): Promise<void> {
   const deadline = Date.now() + 10_000;
@@ -52,33 +37,12 @@ setTimeout(() => {
     );
     chmodSync(cliPath, 0o700);
 
-    const port = await findFreePort();
     const token = "test-agent-disconnect-token";
-    const daemonController = new AbortController();
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
+    const { port, stop } = await startTestDaemon({
+      env: { HOME: home, OPENCLAW_PATH: cliPath, CANCEL_MARKER: markerPath },
+      token,
+      tokens: [token],
     });
-    const serverPromise = runDaemonServer({
-      env: {
-        HOME: home,
-        OPENCLAW_PATH: cliPath,
-        CANCEL_MARKER: markerPath,
-      },
-      fetchImpl: fetch,
-      config: {
-        version: 2,
-        token,
-        tokens: [token],
-        port,
-        env: {},
-        installedAt: new Date().toISOString(),
-      },
-      port,
-      signal: daemonController.signal,
-      onListening: () => resolveReady?.(),
-    });
-    await ready;
 
     const disconnect = async (accept?: string) => {
       rmSync(markerPath, { force: true });
@@ -113,8 +77,7 @@ setTimeout(() => {
       await disconnect();
       await disconnect("application/json");
     } finally {
-      daemonController.abort();
-      await serverPromise;
+      await stop();
     }
   }, 30_000);
 });

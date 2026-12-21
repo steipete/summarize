@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 import { isAbsolute, join, resolve as resolvePath } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import type { MediaCache, MediaCacheEntry } from "./content/index.js";
+import { acquireFileLock } from "./shared/file-lock.js";
 
 export type MediaCacheVerifyMode = "none" | "size" | "hash";
 
@@ -39,11 +39,6 @@ const INDEX_VERSION = 1;
 const INDEX_FILENAME = "index.json";
 const INDEX_LOCK_RETRY_MS = 25;
 const INDEX_LOCK_HEARTBEAT_MS = 30_000;
-const INDEX_LOCK_STALE_MS = 5 * 60_000;
-
-const ensureDir = async (path: string) => {
-  await fs.mkdir(path, { recursive: true });
-};
 
 export function resolveMediaCachePath({
   env,
@@ -120,58 +115,6 @@ const readIndex = async (indexPath: string): Promise<MediaCacheIndex> => {
   return { version: INDEX_VERSION, entries: {} };
 };
 
-function isNodeErrorWithCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
-
-async function readLockInfo(lockPath: string) {
-  return fs.lstat(lockPath).catch((error: unknown) => {
-    if (isNodeErrorWithCode(error, "ENOENT")) return null;
-    throw error;
-  });
-}
-
-async function acquireIndexLock(indexPath: string): Promise<() => Promise<void>> {
-  const lockPath = `${indexPath}.lock`;
-
-  while (true) {
-    try {
-      const handle = await fs.open(lockPath, "wx", 0o600);
-      const identity = await handle.stat();
-      try {
-        await handle.writeFile(`${process.pid}\n`, "utf8");
-      } catch (error) {
-        await handle.close().catch(() => {});
-        await fs.unlink(lockPath).catch(() => {});
-        throw error;
-      }
-      const heartbeat = setInterval(() => {
-        const now = new Date();
-        void handle.utimes(now, now).catch(() => {});
-      }, INDEX_LOCK_HEARTBEAT_MS);
-      heartbeat.unref();
-      return async () => {
-        clearInterval(heartbeat);
-        await handle.close();
-        const current = await readLockInfo(lockPath);
-        if (current && current.dev === identity.dev && current.ino === identity.ino) {
-          await fs.unlink(lockPath);
-        }
-      };
-    } catch (error) {
-      if (!isNodeErrorWithCode(error, "EEXIST")) throw error;
-      const info = await readLockInfo(lockPath);
-      if (info?.isFile() && Date.now() - info.mtimeMs > INDEX_LOCK_STALE_MS) {
-        await fs.unlink(lockPath).catch((unlinkError: unknown) => {
-          if (!isNodeErrorWithCode(unlinkError, "ENOENT")) throw unlinkError;
-        });
-        continue;
-      }
-      await delay(INDEX_LOCK_RETRY_MS);
-    }
-  }
-}
-
 const writeIndex = async (indexPath: string, index: MediaCacheIndex) => {
   const tmpPath = `${indexPath}.tmp-${process.pid}-${randomUUID()}`;
   try {
@@ -237,10 +180,13 @@ export async function createMediaCache({
 }): Promise<MediaCache> {
   const cacheDir = path;
   const indexPath = join(cacheDir, INDEX_FILENAME);
-  await ensureDir(cacheDir);
+  await fs.mkdir(cacheDir, { recursive: true });
 
   const withIndexLock = async <T>(fn: () => Promise<T>): Promise<T> => {
-    const release = await acquireIndexLock(indexPath);
+    const release = await acquireFileLock(indexPath, {
+      retryMs: INDEX_LOCK_RETRY_MS,
+      heartbeatMs: INDEX_LOCK_HEARTBEAT_MS,
+    });
     try {
       return await fn();
     } finally {

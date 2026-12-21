@@ -150,17 +150,3 @@ export function supportsNativeFileAttachment({
   if (provider !== "anthropic" && provider !== "openai" && provider !== "google") return false;
   return attachment.mediaType.toLowerCase() === "application/pdf";
 }
-
-export function assertProviderSupportsAttachment({
-  provider,
-  modelId,
-  attachment,
-}: {
-  provider: LlmProvider;
-  modelId: string;
-  attachment: { kind: "image" | "file"; mediaType: string };
-}) {
-  void provider;
-  void modelId;
-  void attachment;
-}

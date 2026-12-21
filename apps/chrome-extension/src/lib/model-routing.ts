@@ -2,7 +2,6 @@ import { resolveDirectProviderForModel } from "./direct-provider";
 import type { Settings } from "./settings";
 
 export const GEMINI_NANO_MODEL = "browser/gemini-nano";
-export const GEMINI_NANO_LABEL = "Gemini Nano";
 
 export type SummaryExecution = "browser" | "direct" | "daemon";
 export type CapabilityExecution = "direct" | "daemon" | "unavailable";
