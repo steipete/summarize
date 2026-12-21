@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   extractYoutubeDurationSeconds,
   extractYoutubePlayerMetadata,
-  extractYoutubeViewCount,
   fetchTranscriptFromCaptionTracks,
 } from "../packages/core/src/content/transcript/providers/youtube/captions.js";
 
@@ -100,8 +99,18 @@ describe("YouTube captionTracks edge cases", () => {
       videoDetails: { lengthSeconds: "1980", viewCount: "19335" },
     })};`;
 
-    expect(extractYoutubeViewCount(html)).toBe(19_335);
-    expect(extractYoutubeViewCount("<html></html>")).toBeNull();
+    expect(extractYoutubePlayerMetadata(html)).toEqual({
+      durationSeconds: 1980,
+      viewCount: 19_335,
+    });
+  });
+
+  it("prefers a zero view count while taking missing duration from the microformat", () => {
+    const html = `ytInitialPlayerResponse = ${JSON.stringify({
+      videoDetails: { lengthSeconds: "0", viewCount: "0" },
+      microformat: { playerMicroformatRenderer: { lengthSeconds: 112, viewCount: "400" } },
+    })};`;
+    expect(extractYoutubePlayerMetadata(html)).toEqual({ durationSeconds: 112, viewCount: 0 });
   });
 
   it("distinguishes an unavailable count from a missing player response", () => {

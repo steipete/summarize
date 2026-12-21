@@ -9,20 +9,16 @@ import { buildMissingTranscriptionProviderMessage } from "../../../../transcript
 import type { MediaCache } from "../../../cache/types.js";
 import type { LinkPreviewProgressEvent } from "../../../link-preview/deps.js";
 import { ProgressKind } from "../../../link-preview/deps.js";
+import { resolveLocalDirectMediaSource } from "../../../local-file.js";
 import {
   resolveTranscriptionConfig,
   type TranscriptionConfig,
 } from "../../transcription-config.js";
 import { resolveTranscriptionStartInfo } from "../transcription-start.js";
-import {
-  acquireYtDlpMedia,
-  type AcquiredYtDlpMedia,
-  resolveYtDlpLocalMediaSource,
-} from "./yt-dlp-media.js";
+import { acquireYtDlpMedia, type AcquiredYtDlpMedia } from "./yt-dlp-media.js";
 
 export {
   buildYtDlpDownloadArgs,
-  fetchDurationSecondsWithYtDlp,
   fetchMediaMetadataWithYtDlp,
   type YtDlpMediaMetadata,
 } from "./yt-dlp-process.js";
@@ -89,7 +85,7 @@ export const fetchTranscriptWithYtDlp = async ({
     deepgramApiKey,
   });
 
-  const localFileInput = resolveYtDlpLocalMediaSource(url, mediaKind);
+  const localFileInput = resolveLocalDirectMediaSource(url, mediaKind);
   if (!ytDlpPath && !localFileInput) {
     return {
       text: null,
