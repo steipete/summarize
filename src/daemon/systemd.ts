@@ -10,9 +10,11 @@ function resolveHomeDir(env: Record<string, string | undefined>): string {
   return home;
 }
 
+const unitName = `${DAEMON_SYSTEMD_SERVICE_NAME}.service`;
+
 function resolveSystemdUnitPath(env: Record<string, string | undefined>): string {
   const home = resolveHomeDir(env);
-  return path.join(home, ".config", "systemd", "user", `${DAEMON_SYSTEMD_SERVICE_NAME}.service`);
+  return path.join(home, ".config", "systemd", "user", unitName);
 }
 
 function systemdEscapeArg(value: string): string {
@@ -117,6 +119,14 @@ export async function readSystemdServiceExecStart(
 
 const execSystemctl = (args: string[]) => execDaemonCommand("systemctl", args);
 
+async function runSystemctl(command: "daemon-reload" | "enable" | "restart") {
+  const args = command === "daemon-reload" ? [command] : [command, unitName];
+  const result = await execSystemctl(["--user", ...args]);
+  if (result.code !== 0) {
+    throw serviceCommandError(`systemctl ${command}`, result.stderr || result.stdout);
+  }
+}
+
 async function assertSystemdAvailable() {
   const res = await execSystemctl(["--user", "status"]);
   if (res.code === 0) return;
@@ -149,22 +159,9 @@ export async function installSystemdService({
   const unit = buildSystemdUnit({ programArguments, workingDirectory });
   await fs.writeFile(unitPath, unit, "utf8");
 
-  const unitName = `${DAEMON_SYSTEMD_SERVICE_NAME}.service`;
-  const reload = await execSystemctl(["--user", "daemon-reload"]);
-  if (reload.code !== 0) {
-    throw serviceCommandError("systemctl daemon-reload", reload.stderr || reload.stdout);
-  }
-
-  const enable = await execSystemctl(["--user", "enable", unitName]);
-  if (enable.code !== 0) {
-    throw serviceCommandError("systemctl enable", enable.stderr || enable.stdout);
-  }
-
-  const restart = await execSystemctl(["--user", "restart", unitName]);
-  if (restart.code !== 0) {
-    throw serviceCommandError("systemctl restart", restart.stderr || restart.stdout);
-  }
-
+  await runSystemctl("daemon-reload");
+  await runSystemctl("enable");
+  await runSystemctl("restart");
   stdout.write(
     `${createCliTranslator(resolveCliLocaleFromEnv(env))("service.systemdInstalled", { path: unitPath })}\n`,
   );
@@ -179,7 +176,6 @@ export async function uninstallSystemdService({
   stdout: NodeJS.WritableStream;
 }): Promise<void> {
   await assertSystemdAvailable();
-  const unitName = `${DAEMON_SYSTEMD_SERVICE_NAME}.service`;
   await execSystemctl(["--user", "disable", "--now", unitName]);
 
   const unitPath = resolveSystemdUnitPath(env);
@@ -203,11 +199,7 @@ export async function restartSystemdService({
   stdout: NodeJS.WritableStream;
 }): Promise<void> {
   await assertSystemdAvailable();
-  const unitName = `${DAEMON_SYSTEMD_SERVICE_NAME}.service`;
-  const res = await execSystemctl(["--user", "restart", unitName]);
-  if (res.code !== 0) {
-    throw serviceCommandError("systemctl restart", res.stderr || res.stdout);
-  }
+  await runSystemctl("restart");
   stdout.write(
     `${createCliTranslator(resolveCliLocaleFromEnv(env))("service.systemdRestarted", { name: unitName })}\n`,
   );
@@ -215,7 +207,6 @@ export async function restartSystemdService({
 
 export async function isSystemdServiceEnabled(): Promise<boolean> {
   await assertSystemdAvailable();
-  const unitName = `${DAEMON_SYSTEMD_SERVICE_NAME}.service`;
   const res = await execSystemctl(["--user", "is-enabled", unitName]);
   return res.code === 0;
 }
