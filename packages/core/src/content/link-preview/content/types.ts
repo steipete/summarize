@@ -2,7 +2,7 @@ import type { DiarizationPreference } from "../../../transcription/whisper/types
 import type {
   CacheMode,
   ContentFetchDiagnostics,
-  TranscriptDiagnostics,
+  TranscriptResolution,
   TranscriptSegment,
   TranscriptSource,
 } from "../types.js";
@@ -41,13 +41,7 @@ export interface FetchLinkContentOptions {
   throwOnAssetLikeHtmlError?: boolean;
 }
 
-export interface TranscriptResolution {
-  diagnostics?: TranscriptDiagnostics;
-  source: TranscriptSource | null;
-  text: string | null;
-  metadata?: Record<string, unknown> | null;
-  segments?: TranscriptSegment[] | null;
-}
+export type { TranscriptResolution };
 
 export interface ExtractedLinkContent {
   url: string;

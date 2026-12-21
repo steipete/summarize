@@ -8,6 +8,7 @@ import type { LinkPreviewDeps } from "../deps.js";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import type { TranscriptResolution, TranscriptSource } from "../types.js";
 import type { SourceMetrics } from "./types.js";
+import { readSourceMetrics } from "./utils.js";
 import type { DetectedVideo } from "./video.js";
 
 const SOURCE_METRICS_TTL_MS = 60 * 60 * 1_000;
@@ -19,30 +20,6 @@ const YOUTUBE_TRANSCRIPT_SOURCES = new Set<TranscriptSource>([
   "apify",
   "yt-dlp",
 ]);
-
-function readSourceMetrics(value: unknown): SourceMetrics | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (
-    record.platform !== "youtube" ||
-    typeof record.videoId !== "string" ||
-    record.videoId.length === 0 ||
-    (record.viewCount !== null &&
-      (typeof record.viewCount !== "number" ||
-        !Number.isSafeInteger(record.viewCount) ||
-        record.viewCount < 0)) ||
-    typeof record.observedAt !== "string" ||
-    !Number.isFinite(Date.parse(record.observedAt))
-  ) {
-    return null;
-  }
-  return {
-    platform: "youtube",
-    videoId: record.videoId,
-    viewCount: record.viewCount as number | null,
-    observedAt: record.observedAt,
-  };
-}
 
 export async function refreshYoutubeSourceMetrics({
   url,

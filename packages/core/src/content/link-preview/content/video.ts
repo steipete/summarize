@@ -1,5 +1,6 @@
 import { parseHtmlDocument } from "../../html-document.js";
 import { extractYouTubeVideoId, isLoomVideoUrl, isYouTubeUrl } from "../../url.js";
+import { pickMetaContent } from "./parsers.js";
 import type { EmbeddedVideoMode, MediaTranscriptMode, YoutubeTranscriptMode } from "./types.js";
 
 export type DetectedVideo = {
@@ -47,19 +48,6 @@ function isDirectVideoUrl(url: string): boolean {
   }
 }
 
-function metaContent(
-  document: Document,
-  selectors: Array<{ attribute: "property" | "name"; value: string }>,
-): string | null {
-  for (const sel of selectors) {
-    const meta = document.querySelector(`meta[${sel.attribute}="${sel.value}"]`);
-    if (!meta) continue;
-    const value = (meta.getAttribute("content") ?? meta.getAttribute("value") ?? "").trim();
-    if (value) return value;
-  }
-  return null;
-}
-
 function toYoutubeVideo(raw: string, baseUrl: string): DetectedVideo | null {
   const resolved = resolveAbsoluteUrl(raw, baseUrl);
   const videoId = (() => {
@@ -87,14 +75,18 @@ export function detectPrimaryVideoDetailsFromHtml(
   if (isLoomVideoUrl(url)) return null;
   const document = parseHtmlDocument(html);
 
-  const ogVideo = metaContent(document, [
-    { attribute: "property", value: "og:video" },
-    { attribute: "property", value: "og:video:url" },
-    { attribute: "property", value: "og:video:secure_url" },
-    { attribute: "name", value: "og:video" },
-    { attribute: "name", value: "og:video:url" },
-    { attribute: "name", value: "og:video:secure_url" },
-  ]);
+  const ogVideo = pickMetaContent(
+    document,
+    [
+      'meta[property="og:video"]',
+      'meta[property="og:video:url"]',
+      'meta[property="og:video:secure_url"]',
+      'meta[name="og:video"]',
+      'meta[name="og:video:url"]',
+      'meta[name="og:video:secure_url"]',
+    ],
+    (value) => value.trim(),
+  );
   const ogYoutubeVideo = ogVideo ? toYoutubeVideo(ogVideo, url) : null;
   const iframeCandidates = Array.from(
     document.querySelectorAll(
@@ -106,26 +98,17 @@ export function detectPrimaryVideoDetailsFromHtml(
       const video = src ? toYoutubeVideo(src, url) : null;
       return video ? { element, video } : null;
     })
-    .filter(
-      (
-        candidate,
-      ): candidate is {
-        element: Element;
-        video: DetectedVideo;
-      } => candidate !== null,
-    );
-  if (iframeCandidates.length > 0) {
+    .filter((candidate) => candidate !== null);
+  const first = iframeCandidates[0];
+  if (first) {
     const uniqueUrls = new Set(iframeCandidates.map((candidate) => candidate.video.url));
     if (uniqueUrls.size === 1) {
       if (ogYoutubeVideo && !uniqueUrls.has(ogYoutubeVideo.url)) {
-        return { video: iframeCandidates[0]!.video, source: "iframe", confidence: "medium" };
+        return { video: first.video, source: "iframe", confidence: "medium" };
       }
-      return { video: iframeCandidates[0]!.video, source: "iframe", confidence: "high" };
+      return { video: first.video, source: "iframe", confidence: "high" };
     }
-    if (
-      ogYoutubeVideo &&
-      iframeCandidates.some((candidate) => candidate.video.url === ogYoutubeVideo.url)
-    ) {
+    if (ogYoutubeVideo && uniqueUrls.has(ogYoutubeVideo.url)) {
       return { video: ogYoutubeVideo, source: "open-graph", confidence: "high" };
     }
     const mainCandidates = iframeCandidates.filter((candidate) =>
@@ -135,7 +118,7 @@ export function detectPrimaryVideoDetailsFromHtml(
     if (uniqueMainUrls.size === 1 && mainCandidates[0]) {
       return { video: mainCandidates[0].video, source: "iframe", confidence: "high" };
     }
-    return { video: iframeCandidates[0]!.video, source: "iframe", confidence: "medium" };
+    return { video: first.video, source: "iframe", confidence: "medium" };
   }
 
   if (ogVideo) {
@@ -168,10 +151,6 @@ export function detectPrimaryVideoDetailsFromHtml(
   }
 
   return null;
-}
-
-export function detectPrimaryVideoFromHtml(html: string, url: string): DetectedVideo | null {
-  return detectPrimaryVideoDetailsFromHtml(html, url)?.video ?? null;
 }
 
 export function resolveEmbeddedYoutubeDecision({
