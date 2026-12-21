@@ -2,11 +2,7 @@ import type { ExtractedLinkContent, TranscriptSegment } from "@steipete/summariz
 import { applyContentBudget, formatTimestampMs } from "@steipete/summarize-core/content";
 import { hashJson } from "../cache-keys.js";
 import type { LlmTokenUsage } from "../llm/types.js";
-import {
-  inferSpeakerMappingsWithOpenAi,
-  type InferSpeakerMappingsResult,
-  type OpenAiSpeakerMapping,
-} from "./openai.js";
+import { inferSpeakerMappingsWithOpenAi, type OpenAiSpeakerMapping } from "./openai.js";
 import type {
   SpeakerAnchor,
   SpeakerIdentificationSettings,
@@ -30,20 +26,6 @@ export type SpeakerIdentificationResult = {
   warning: string | null;
   cacheable: boolean;
 };
-
-type InferMappings = (args: {
-  segments: TranscriptSegment[];
-  unresolvedSpeakers: string[];
-  anchoredMappings: Record<string, string>;
-  title: string | null;
-  description: string | null;
-  sourceUrl: string;
-  settings: SpeakerIdentificationSettings;
-  apiKey: string;
-  baseUrl: string | null;
-  timeoutMs: number;
-  fetchImpl: typeof fetch;
-}) => Promise<InferSpeakerMappingsResult>;
 
 function normalizeSegments(raw: unknown): TranscriptSegment[] {
   if (!Array.isArray(raw)) return [];
@@ -72,7 +54,7 @@ function isGenericSpeaker(value: string | null | undefined): value is string {
 }
 
 function segmentDistanceMs(segments: TranscriptSegment[], index: number, atMs: number): number {
-  const segment = segments[index]!;
+  const segment = segments[index];
   const nextStart = segments[index + 1]?.startMs;
   const endMs =
     typeof segment.endMs === "number" && segment.endMs >= segment.startMs
@@ -85,14 +67,10 @@ function segmentDistanceMs(segments: TranscriptSegment[], index: number, atMs: n
 }
 
 function resolveAnchorSpeaker(segments: TranscriptSegment[], anchor: SpeakerAnchor): string {
-  const exactStart = segments.find(
-    (segment) => isGenericSpeaker(segment.speaker) && segment.startMs === anchor.atMs,
-  );
-  if (exactStart?.speaker) return exactStart.speaker;
-
   let best: { speaker: string; distanceMs: number } | null = null;
   for (const [index, segment] of segments.entries()) {
     if (!isGenericSpeaker(segment.speaker)) continue;
+    if (segment.startMs === anchor.atMs) return segment.speaker;
     const distanceMs = segmentDistanceMs(segments, index, anchor.atMs);
     if (!best || distanceMs < best.distanceMs) best = { speaker: segment.speaker, distanceMs };
   }
@@ -174,10 +152,11 @@ function applyMappingsToExtracted({
   maxContentCharacters: number | null;
 }): ExtractedLinkContent {
   const names = new Map(mappings.map((mapping) => [mapping.speaker, mapping.name]));
-  const mappedSegments = rawSegments.map((segment) => ({
+  const mapSpeaker = (segment: TranscriptSegment) => ({
     ...segment,
     speaker: segment.speaker ? (names.get(segment.speaker) ?? segment.speaker) : segment.speaker,
-  }));
+  });
+  const mappedSegments = rawSegments.map(mapSpeaker);
   const rawTranscript = formatTranscript(rawSegments);
   const mappedTranscript = formatTranscript(mappedSegments);
   const unresolved = [...new Set(mappedSegments.map((segment) => segment.speaker))].filter(
@@ -203,12 +182,7 @@ function applyMappingsToExtracted({
     typeof maxContentCharacters === "number" && mappedTotalCharacters > maxContentCharacters;
   const transcriptTimedText = replaceSpeakerLabels(extracted.transcriptTimedText, names);
   const transcriptSegments = extracted.transcriptSegments
-    ? normalizeSegments(extracted.transcriptSegments).map((segment) => ({
-        ...segment,
-        speaker: segment.speaker
-          ? (names.get(segment.speaker) ?? segment.speaker)
-          : segment.speaker,
-      }))
+    ? normalizeSegments(extracted.transcriptSegments).map(mapSpeaker)
     : null;
   const metadata = {
     ...(extracted.transcriptMetadata ?? {}),
@@ -288,7 +262,7 @@ export async function identifySpeakersInExtractedContent({
   timeoutMs: number;
   maxContentCharacters: number | null;
   fetchImpl: typeof fetch;
-  inferMappings?: InferMappings;
+  inferMappings?: typeof inferSpeakerMappingsWithOpenAi;
 }): Promise<SpeakerIdentificationResult> {
   const rawSegments = extractRawSegments(extracted);
   if (rawSegments.length === 0) {

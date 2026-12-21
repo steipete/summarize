@@ -36,6 +36,35 @@ vi.mock("../src/speaker-identification/index.js", () => ({
 
 import { createUrlExtractionSession } from "../src/run/flows/url/extraction-session.js";
 
+function speakerSettings() {
+  return {
+    sourceKey: "youtube:abcdefghijk",
+    profileName: "modern-wisdom",
+    host: "Chris Williamson",
+    knownSpeakers: ["Chris Williamson"],
+    context: "Modern Wisdom podcast",
+    model: "openai/gpt-5.5",
+    minimumConfidence: 0.85,
+    anchors: [],
+    remembered: null,
+    remember: false,
+    explicit: true,
+  };
+}
+
+function makeSession(ctx: ReturnType<typeof createCtx>, targetUrl?: string) {
+  return createUrlExtractionSession({
+    ctx: ctx as never,
+    targetUrl,
+    markdown: {
+      convertHtmlToMarkdown: vi.fn(),
+      effectiveMarkdownMode: "off",
+      markdownRequested: false,
+    },
+    onProgress: null,
+  });
+}
+
 function createCtx() {
   return {
     io: {
@@ -152,15 +181,7 @@ describe("createUrlExtractionSession", () => {
     const ctx = createCtx();
     ctx.model.apiStatus.elevenlabsApiKey = "elevenlabs-key";
 
-    createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    makeSession(ctx);
 
     expect(createLinkPreviewClient).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -173,20 +194,11 @@ describe("createUrlExtractionSession", () => {
 
   it("allows guarded yt-dlp only for explicit Loom transcript requests", () => {
     const ctx = createCtx();
-    ctx.io.urlFetch = vi.fn() as unknown as typeof fetch;
+    ctx.io.urlFetch = vi.fn<typeof fetch>();
     ctx.flags.videoMode = "transcript";
     ctx.model.apiStatus.ytDlpPath = "/usr/bin/yt-dlp";
 
-    createUrlExtractionSession({
-      ctx: ctx as never,
-      targetUrl: "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f",
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    makeSession(ctx, "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f");
 
     expect(createLinkPreviewClient).toHaveBeenCalledWith(
       expect.objectContaining({ ytDlpPath: "/usr/bin/yt-dlp" }),
@@ -195,20 +207,11 @@ describe("createUrlExtractionSession", () => {
 
   it("keeps guarded yt-dlp disabled for Loom auto mode", () => {
     const ctx = createCtx();
-    ctx.io.urlFetch = vi.fn() as unknown as typeof fetch;
+    ctx.io.urlFetch = vi.fn<typeof fetch>();
     ctx.flags.videoMode = "auto";
     ctx.model.apiStatus.ytDlpPath = "/usr/bin/yt-dlp";
 
-    createUrlExtractionSession({
-      ctx: ctx as never,
-      targetUrl: "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f",
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    makeSession(ctx, "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f");
 
     expect(createLinkPreviewClient).toHaveBeenCalledWith(
       expect.objectContaining({ ytDlpPath: null }),
@@ -218,17 +221,9 @@ describe("createUrlExtractionSession", () => {
   it("keeps remember-speakers out of earlier identity cache entries", async () => {
     const ctx = createCtx();
     ctx.flags.speakerIdentification = {
-      sourceKey: "youtube:abcdefghijk",
-      profileName: "modern-wisdom",
-      host: "Chris Williamson",
-      knownSpeakers: ["Chris Williamson"],
-      context: "Modern Wisdom podcast",
-      model: "openai/gpt-5.5",
-      minimumConfidence: 0.85,
+      ...speakerSettings(),
       anchors: [{ atMs: 0, name: "Chris Williamson" }],
-      remembered: null,
       remember: true,
-      explicit: true,
     };
     Object.assign(ctx.flags, { configPath: "/tmp/summarize-config.json" });
     ctx.model.apiStatus.openaiApiKey = "openai-key";
@@ -249,15 +244,7 @@ describe("createUrlExtractionSession", () => {
       cacheable: true,
     }));
 
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
     await session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk");
 
     expect(ctx.cache.store.getJson).not.toHaveBeenCalled();
@@ -278,53 +265,40 @@ describe("createUrlExtractionSession", () => {
 
   it("does not hide diarization failures when speaker identification is enabled", async () => {
     const ctx = createCtx();
-    ctx.flags.speakerIdentification = {
-      sourceKey: "youtube:abcdefghijk",
-      profileName: "modern-wisdom",
-      host: "Chris Williamson",
-      knownSpeakers: ["Chris Williamson"],
-      context: "Modern Wisdom podcast",
-      model: "openai/gpt-5.5",
-      minimumConfidence: 0.85,
-      anchors: [],
-      remembered: null,
-      remember: false,
-      explicit: true,
-    };
+    ctx.flags.speakerIdentification = speakerSettings();
     fetchLinkContentWithBirdTip.mockRejectedValueOnce(
       new Error("ElevenLabs transcription failed (401): invalid API key"),
     );
 
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await expect(
       session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk"),
     ).rejects.toThrow(/ElevenLabs transcription failed/);
   });
 
+  it("reports speaker persistence errors without caching or falling back to URL mode", async () => {
+    const ctx = createCtx();
+    Object.assign(ctx.flags, {
+      speakerIdentification: { ...speakerSettings(), remember: true },
+      configPath: "config.json",
+    });
+    identifySpeakersInExtractedContent.mockImplementationOnce(async ({ extracted }) => ({
+      extracted,
+      transcriptHash: "a".repeat(64),
+      mappings: [],
+      cacheable: true,
+    }));
+    rememberSpeakerMappings.mockRejectedValueOnce(new Error("read-only config"));
+    await expect(
+      makeSession(ctx).fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk"),
+    ).rejects.toThrow("Failed to remember speaker mappings: read-only config");
+    expect(ctx.cache.store.setJson).not.toHaveBeenCalled();
+  });
+
   it("records speaker-identification calls without usage metadata", async () => {
     const ctx = createCtx();
-    ctx.flags.speakerIdentification = {
-      sourceKey: "youtube:abcdefghijk",
-      profileName: "modern-wisdom",
-      host: "Chris Williamson",
-      knownSpeakers: ["Chris Williamson"],
-      context: "Modern Wisdom podcast",
-      model: "openai/gpt-5.5",
-      minimumConfidence: 0.85,
-      anchors: [],
-      remembered: null,
-      remember: false,
-      explicit: true,
-    };
+    ctx.flags.speakerIdentification = speakerSettings();
     identifySpeakersInExtractedContent.mockImplementationOnce(async ({ extracted }) => ({
       extracted,
       mappings: [],
@@ -335,15 +309,7 @@ describe("createUrlExtractionSession", () => {
       cacheable: true,
     }));
 
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
     await session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk");
 
     expect(ctx.model.llmCalls).toEqual([
@@ -362,15 +328,7 @@ describe("createUrlExtractionSession", () => {
 
     try {
       const ctx = createCtx();
-      const session = createUrlExtractionSession({
-        ctx: ctx as never,
-        markdown: {
-          convertHtmlToMarkdown: vi.fn(),
-          effectiveMarkdownMode: "off",
-          markdownRequested: false,
-        },
-        onProgress: null,
-      });
+      const session = makeSession(ctx);
 
       await session.fetchWithCache(pathToFileURL(filePath).href);
 
@@ -400,15 +358,7 @@ describe("createUrlExtractionSession", () => {
         maxSlides: 6,
         minDurationSeconds: 2,
       };
-      const session = createUrlExtractionSession({
-        ctx: ctx as never,
-        markdown: {
-          convertHtmlToMarkdown: vi.fn(),
-          effectiveMarkdownMode: "off",
-          markdownRequested: false,
-        },
-        onProgress: null,
-      });
+      const session = makeSession(ctx);
 
       await session.fetchWithCache(pathToFileURL(filePath).href);
 
@@ -434,15 +384,7 @@ describe("createUrlExtractionSession", () => {
       maxSlides: 6,
       minDurationSeconds: 2,
     };
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await session.fetchWithCache("https://cdn.example.com/video.mp4");
 
@@ -456,15 +398,7 @@ describe("createUrlExtractionSession", () => {
       guardedFetch as unknown as typeof fetch;
     ctx.model.apiStatus.ytDlpPath = "/usr/bin/yt-dlp";
 
-    createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    makeSession(ctx);
 
     expect(createLinkPreviewClient).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -477,15 +411,7 @@ describe("createUrlExtractionSession", () => {
   it("includes asset-like html error mode in extract cache keys", async () => {
     const ctx = createCtx();
     (ctx.flags as { throwOnAssetLikeHtmlError?: boolean }).throwOnAssetLikeHtmlError = true;
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await session.fetchWithCache("https://example.com/download");
 
@@ -506,21 +432,24 @@ describe("createUrlExtractionSession", () => {
     });
     const ctx = createCtx();
     ctx.cache.store.getJson.mockReturnValue({ content: "cached transcript" });
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk");
 
     expect(fetchLinkContentWithBirdTip).not.toHaveBeenCalled();
     expect(fetchYoutubeSourceMetrics).toHaveBeenCalled();
-    expect(ctx.cache.store.setJson).toHaveBeenCalled();
+    expect(ctx.cache.store.setJson).toHaveBeenCalledWith(
+      "extract",
+      "extract-key:source-metrics",
+      expect.objectContaining({ viewCount: 19_335 }),
+      ctx.cache.ttlMs,
+    );
+    expect(ctx.cache.store.setJson).toHaveBeenCalledWith(
+      "extract",
+      "extract-key:source-metrics-fresh",
+      { attempted: true },
+      3_600_000,
+    );
   });
 
   it("keeps a legacy cached transcript when source metric refresh fails", async () => {
@@ -530,22 +459,20 @@ describe("createUrlExtractionSession", () => {
     };
     const ctx = createCtx();
     ctx.cache.store.getJson.mockReturnValue(cached);
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await expect(
       session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk"),
     ).resolves.toBe(cached);
+    expect(ctx.cache.store.setJson).toHaveBeenCalledWith(
+      "extract",
+      "extract-key:source-metrics-fresh",
+      { attempted: true },
+      300_000,
+    );
   });
 
-  it("keeps a legacy transcript when metric refresh temporarily returns unavailable", async () => {
+  it("attaches refreshed metrics without replacing the cached transcript", async () => {
     const fresh = await fetchLinkContentWithBirdTip();
     const cached = {
       ...fresh,
@@ -562,15 +489,7 @@ describe("createUrlExtractionSession", () => {
     });
     const ctx = createCtx();
     ctx.cache.store.getJson.mockReturnValue(cached);
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     const result = await session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk");
 
@@ -586,29 +505,9 @@ describe("createUrlExtractionSession", () => {
       video: { kind: "youtube", url: "https://www.youtube.com/watch?v=abcdefghijk" },
     };
     const ctx = createCtx();
-    ctx.flags.speakerIdentification = {
-      sourceKey: "youtube:abcdefghijk",
-      profileName: "modern-wisdom",
-      host: "Chris Williamson",
-      knownSpeakers: ["Chris Williamson"],
-      context: "Modern Wisdom podcast",
-      model: "openai/gpt-5.5",
-      minimumConfidence: 0.85,
-      anchors: [],
-      remembered: null,
-      remember: false,
-      explicit: true,
-    };
+    ctx.flags.speakerIdentification = speakerSettings();
     ctx.cache.store.getJson.mockReturnValue(cached);
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await expect(
       session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk"),
@@ -619,15 +518,7 @@ describe("createUrlExtractionSession", () => {
     const cached = { content: "channel page", video: null };
     const ctx = createCtx();
     ctx.cache.store.getJson.mockReturnValue(cached);
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await expect(session.fetchWithCache("https://www.youtube.com/@example")).resolves.toBe(cached);
     expect(fetchLinkContentWithBirdTip).not.toHaveBeenCalled();
@@ -642,15 +533,7 @@ describe("createUrlExtractionSession", () => {
     };
     const ctx = createCtx();
     ctx.cache.store.getJson.mockReturnValue(cached);
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await expect(session.fetchWithCache("https://example.com/article")).resolves.toBe(cached);
     expect(fetchLinkContentWithBirdTip).not.toHaveBeenCalled();
@@ -670,15 +553,7 @@ describe("createUrlExtractionSession", () => {
     });
     const ctx = createCtx();
     ctx.cache.ttlMs = 2 * 60 * 60 * 1_000;
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
 
     await session.fetchWithCache("https://www.youtube.com/watch?v=abcdefghijk");
 
@@ -694,15 +569,7 @@ describe("createUrlExtractionSession", () => {
 
   it("surfaces podcast extraction errors instead of falling back to empty URL-only content", async () => {
     const ctx = createCtx();
-    const session = createUrlExtractionSession({
-      ctx: ctx as never,
-      markdown: {
-        convertHtmlToMarkdown: vi.fn(),
-        effectiveMarkdownMode: "off",
-        markdownRequested: false,
-      },
-      onProgress: null,
-    });
+    const session = makeSession(ctx);
     fetchLinkContentWithBirdTip.mockRejectedValueOnce(new Error("transcript failed"));
 
     await expect(session.fetchWithCache("https://open.spotify.com/episode/abc")).rejects.toThrow(

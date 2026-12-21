@@ -7,18 +7,12 @@ import {
   type ExtractedLinkContent,
 } from "../../../content/index.js";
 import { createFirecrawlScraper } from "../../../firecrawl.js";
-import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../../../locale.js";
+import { CliError } from "../../../locale.js";
 import { buildRunJsonEnv } from "../../../shared/run-api-status.js";
-import {
-  identifySpeakersInExtractedContent,
-  rememberSpeakerMappings,
-  SpeakerIdentificationError,
-} from "../../../speaker-identification/index.js";
+import { SpeakerIdentificationError } from "../../../speaker-identification/index.js";
 import type { AssetAttachment } from "../../attachments.js";
-import { readTweetWithPreferredClient } from "../../bird.js";
-import { resolveTwitterCookies } from "../../cookies/twitter.js";
-import { hasBirdCli, hasXurlCli } from "../../env.js";
 import { writeVerbose } from "../../logging.js";
+import { identifyTranscriptSpeakers, tweetClientOptions } from "../transcript.js";
 import { MAX_LOCAL_MEDIA_BYTES, MAX_LOCAL_MEDIA_LABEL } from "./media-policy.js";
 import { buildAssetJsonInput, executeAssetSummary, presentAssetSummary } from "./summary.js";
 import type {
@@ -96,17 +90,8 @@ export async function executeMediaFile(
     throw new CliError("error.transcriptionSetup");
   }
 
-  const isHttpUrl = (value: string): boolean => {
-    try {
-      const parsed = new URL(value);
-      return parsed.protocol === "http:" || parsed.protocol === "https:";
-    } catch {
-      return false;
-    }
-  };
-
-  const isUrl = args.sourceKind === "asset-url" || isHttpUrl(args.sourceLabel);
-
+  const protocol = URL.parse(args.sourceLabel)?.protocol;
+  const isUrl = args.sourceKind === "asset-url" || protocol === "http:" || protocol === "https:";
   const absolutePath = isUrl ? args.sourceLabel : resolvePath(args.sourceLabel);
   let fileMtime: number | null = null;
   if (!isUrl) {
@@ -118,7 +103,7 @@ export async function executeMediaFile(
         const fileSizeMB = Math.round(fileSizeBytes / (1024 * 1024));
         throw new CliError("error.mediaTooLarge", {
           fileSizeMB,
-          MAX_LOCAL_MEDIA_LABEL: String(MAX_LOCAL_MEDIA_LABEL),
+          MAX_LOCAL_MEDIA_LABEL,
         });
       }
     } catch (error) {
@@ -129,7 +114,7 @@ export async function executeMediaFile(
         throw error;
       }
       throw new CliError("error.mediaAccess", {
-        value: String(error instanceof Error ? error.message : "Unknown error"),
+        value: error instanceof Error ? error.message : "Unknown error",
       });
     }
   }
@@ -144,12 +129,6 @@ export async function executeMediaFile(
         })
       : null;
 
-  const readTweetWithBirdClient =
-    hasXurlCli(ctx.env) || hasBirdCli(ctx.env)
-      ? ({ url, timeoutMs }: { url: string; timeoutMs: number }) =>
-          readTweetWithPreferredClient({ url, timeoutMs, env: ctx.env })
-      : null;
-
   const transcriptCache =
     cacheMode === "default" ? (ctx.cache.store?.transcriptCache ?? null) : null;
 
@@ -159,15 +138,7 @@ export async function executeMediaFile(
     ytDlpPath,
     transcription,
     scrapeWithFirecrawl: firecrawlScraper,
-    readTweetWithBird: readTweetWithBirdClient,
-    resolveTwitterCookies: async () => {
-      const res = await resolveTwitterCookies({ env: ctx.env });
-      return {
-        cookiesFromBrowser: res.cookies.cookiesFromBrowser,
-        source: res.cookies.source,
-        warnings: res.warnings,
-      };
-    },
+    ...tweetClientOptions(ctx.env),
     fetch: ctx.trackedFetch,
     transcriptCache,
     mediaCache: ctx.mediaCache ?? null,
@@ -178,7 +149,7 @@ export async function executeMediaFile(
     // Cap only printed extraction output; summaries still receive the full transcript.
     const maxCharacters = ctx.extractMode ? (ctx.maxExtractCharacters ?? null) : null;
 
-    let extracted: ExtractedLinkContent = await client.fetchLinkContent(fileUrl, {
+    const content = await client.fetchLinkContent(fileUrl, {
       timeoutMs: ctx.timeoutMs,
       cacheMode,
       youtubeTranscript: "auto",
@@ -189,53 +160,17 @@ export async function executeMediaFile(
       ...(typeof maxCharacters === "number" ? { maxCharacters } : {}),
     });
 
-    if (ctx.speakerIdentification) {
-      const identified = await identifySpeakersInExtractedContent({
-        extracted,
-        sourceUrl: args.sourceLabel,
-        settings: ctx.speakerIdentification,
-        openaiApiKey: openaiKey,
-        openaiBaseUrl: ctx.apiStatus.providerBaseUrls.openai,
-        timeoutMs: ctx.timeoutMs,
-        maxContentCharacters: maxCharacters,
-        fetchImpl: ctx.trackedFetch,
-      });
-      extracted = identified.extracted;
-      if (identified.usage) {
-        ctx.llmCalls.push({
-          provider: "openai",
-          model: ctx.speakerIdentification.model,
-          usage: identified.usage,
-          purpose: "speaker-identification",
-        });
-      }
-      if (identified.warning) {
-        writeVerbose(ctx.stderr, ctx.verbose, identified.warning, ctx.verboseColor, ctx.envForRun);
-        const locale = resolveCliLocaleFromEnv(ctx.envForRun);
-        ctx.stderr.write(
-          `${createCliTranslator(locale)("warning.detail", { message: identified.warning })}\n`,
-        );
-      }
-      if (ctx.speakerIdentification.remember) {
-        if (!ctx.configPath || !identified.transcriptHash) {
-          throw new SpeakerIdentificationError(
-            "Unable to resolve the config path or transcript hash for --remember-speakers.",
-          );
-        }
-        try {
-          await rememberSpeakerMappings({
-            configPath: ctx.configPath,
-            settings: ctx.speakerIdentification,
-            mappings: identified.mappings,
-            transcriptHash: identified.transcriptHash,
-          });
-        } catch (error) {
-          throw new SpeakerIdentificationError(
-            `Failed to remember speaker mappings: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-    }
+    const { extracted } = await identifyTranscriptSpeakers({
+      extracted: content,
+      sourceUrl: args.sourceLabel,
+      openaiApiKey: openaiKey,
+      maxContentCharacters: maxCharacters,
+      fetchImpl: ctx.trackedFetch,
+      io: ctx,
+      flags: ctx,
+      model: ctx,
+      record: "usage",
+    });
 
     if (!extracted.content || extracted.content.trim().length === 0) {
       throw new CliError("error.transcriptionChecks");
