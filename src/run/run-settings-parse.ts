@@ -15,10 +15,26 @@ export const parseOptionalSetting = <T>(
   }
 };
 
+export type Transcriber = "auto" | "whisper" | "parakeet" | "canary";
+
+export function parseTranscriber(value: unknown, strict: boolean): Transcriber | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  if (
+    normalized === "auto" ||
+    normalized === "whisper" ||
+    normalized === "parakeet" ||
+    normalized === "canary"
+  )
+    return normalized;
+  if (strict) throw new CliError("error.transcriber", { transcriber: value });
+  return null;
+}
+
 export const parseOptionalBoolean = (
   raw: unknown,
   strict: boolean,
-  label = "--timestamps",
+  label: string,
 ): boolean | null => {
   if (typeof raw === "boolean") return raw;
   if (typeof raw !== "string") return null;
@@ -31,7 +47,7 @@ export const parseOptionalBoolean = (
     return false;
   }
   if (strict) {
-    throw new CliError("error.unsupportedOption", { label: String(label), raw: String(raw) });
+    throw new CliError("error.unsupportedOption", { label, raw });
   }
   return null;
 };
@@ -40,14 +56,11 @@ export const parseOptionalCliProviderOrder = (
   raw: unknown,
   strict: boolean,
 ): CliProvider[] | null => {
-  if (typeof raw === "undefined" || raw === null) return null;
+  if (raw == null) return null;
   const items: string[] = Array.isArray(raw)
     ? raw.filter((entry): entry is string => typeof entry === "string")
     : typeof raw === "string"
-      ? raw
-          .split(/[,\s]+/)
-          .map((entry) => entry.trim())
-          .filter(Boolean)
+      ? raw.split(/[,\s]+/).filter(Boolean)
       : [];
   if (items.length === 0) {
     if (strict) throw new CliError("error.cliOrder", { value: String(raw) });
