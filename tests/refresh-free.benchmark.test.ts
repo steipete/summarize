@@ -115,6 +115,40 @@ describe("refresh-free benchmark", () => {
     expect(result.failureCounts.rateLimitMin).toBe(1);
   });
 
+  it("reports the original limit once when the retry also fails", async () => {
+    const generate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Rate limit exceeded: free-models-per-min"))
+      .mockRejectedValueOnce(new Error("provider error"));
+    const onFailure = vi.fn();
+    const onProgress = vi.fn();
+    const result = await benchmarkOpenRouterModels({
+      models: [catalogModel("a:free")],
+      openrouterKey: "test",
+      concurrency: 1,
+      timeoutMs: 100,
+      fetchImpl: fetch,
+      generate,
+      now: () => 10_000,
+      sleep: async () => {},
+      onFailure,
+      onProgress,
+    });
+    expect(result.working).toEqual([]);
+    expect(result.failureCounts).toMatchObject({ rateLimitMin: 1, providerError: 0 });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith({
+      modelId: "a:free",
+      kind: "rateLimitMin",
+      message: "Rate limit exceeded: free-models-per-min",
+    });
+    expect(onProgress).toHaveBeenCalledExactlyOnceWith({
+      done: 1,
+      total: 1,
+      okCount: 0,
+      elapsedMs: 0,
+    });
+  });
+
   it("uses the OpenRouter rate-limit diagnostic for an HTTP cooldown and retry", async () => {
     let nowMs = 10_000;
     let requestCount = 0;
@@ -166,6 +200,22 @@ describe("refresh-free benchmark", () => {
     );
 
     expect(selected).toEqual(["smart", "reliable", "fast"]);
+  });
+
+  it("counts unique IDs across both selection passes and breaks ties by id", () => {
+    const input = [
+      benchmarkModel("z"),
+      benchmarkModel("b"),
+      benchmarkModel("b"),
+      benchmarkModel("a"),
+    ];
+    expect(selectBenchmarkCandidates(input, { smart: 2, maxCandidates: 3 })).toEqual([
+      "a",
+      "b",
+      "z",
+    ]);
+    expect(selectBenchmarkCandidates(input, { smart: 3, maxCandidates: 1 })).toEqual(["a"]);
+    expect(input.map((model) => model.openrouterModelId)).toEqual(["z", "b", "b", "a"]);
   });
 
   it("refines latency and success counts for selected candidates", async () => {
