@@ -1,28 +1,5 @@
 import { BLOCKED_HTML_HINT_PATTERN, TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
-import { getJsonNumber, getJsonPath, getJsonString } from "./json.js";
-
-function isSpotifyHostname(hostname: string): boolean {
-  const host = hostname
-    .toLowerCase()
-    .replace(/\.$/, "")
-    .replace(/^www\./, "");
-  return host === "spotify.com" || host.endsWith(".spotify.com");
-}
-
-export function extractSpotifyEpisodeId(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.toLowerCase();
-    if (!isSpotifyHostname(host)) return null;
-
-    const parts = parsed.pathname.split("/").filter(Boolean);
-    const idx = parts.indexOf("episode");
-    const id = idx >= 0 ? parts[idx + 1] : null;
-    return id && /^[A-Za-z0-9]+$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
-}
+import { durationInSeconds, getJsonRecord, getRecordString } from "./json.js";
 
 export function extractSpotifyEmbedData(html: string): {
   showTitle: string;
@@ -35,40 +12,18 @@ export function extractSpotifyEmbedData(html: string): {
   if (!match?.[1]) return null;
   try {
     const json = JSON.parse(match[1]) as unknown;
-    const showTitle = (
-      getJsonString(json, ["props", "pageProps", "state", "data", "entity", "subtitle"]) ?? ""
-    ).trim();
-    const episodeTitle = (
-      getJsonString(json, ["props", "pageProps", "state", "data", "entity", "title"]) ?? ""
-    ).trim();
-    const durationMs = getJsonNumber(json, [
-      "props",
-      "pageProps",
-      "state",
-      "data",
-      "entity",
-      "duration",
-    ]);
-    const drmFormat =
-      getJsonString(json, [
-        "props",
-        "pageProps",
-        "state",
-        "data",
-        "defaultAudioFileObject",
-        "format",
-      ]) ?? null;
-    const audioUrl = pickSpotifyEmbedAudioUrl(
-      getJsonPath(json, ["props", "pageProps", "state", "data", "defaultAudioFileObject", "url"]),
-    );
+    const data = getJsonRecord(json, "props", "pageProps", "state", "data");
+    const entity = getJsonRecord(data, "entity");
+    const showTitle = getRecordString(entity, "subtitle")?.trim();
+    const episodeTitle = getRecordString(entity, "title")?.trim();
     if (!showTitle || !episodeTitle) return null;
+    const audio = getJsonRecord(data, "defaultAudioFileObject");
     return {
       showTitle,
       episodeTitle,
-      durationSeconds:
-        typeof durationMs === "number" && Number.isFinite(durationMs) ? durationMs / 1000 : null,
-      drmFormat,
-      audioUrl,
+      durationSeconds: durationInSeconds(entity?.duration),
+      drmFormat: getRecordString(audio, "format"),
+      audioUrl: pickSpotifyEmbedAudioUrl(audio?.url),
     };
   } catch {
     return null;
@@ -92,7 +47,6 @@ export async function fetchSpotifyEmbedHtml({
     | null;
 }): Promise<{ html: string; via: "fetch" | "firecrawl" }> {
   try {
-    // Try plain fetch first: fast, cheap, and often works with a realistic UA + referer.
     const embedResponse = await fetchImpl(embedUrl, {
       signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       headers: {
@@ -116,7 +70,6 @@ export async function fetchSpotifyEmbedHtml({
       throw error;
     }
 
-    // Firecrawl is optional and only used as a fallback when Spotify blocks direct fetches.
     const payload = await scrapeWithFirecrawl(embedUrl, {
       cacheMode: "bypass",
       timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
@@ -136,8 +89,7 @@ export async function fetchSpotifyEmbedHtml({
 
 export function looksLikeBlockedHtml(html: string): boolean {
   const head = html.slice(0, 20000).toLowerCase();
-  // Spotify embed pages include `__NEXT_DATA__` even when the rest of the HTML is minimal; treat that
-  // as a strong "not blocked" signal to avoid unnecessary Firecrawl fallbacks.
+  // The embed payload takes precedence over incidental captcha text.
   if (head.includes("__next_data__")) return false;
   return BLOCKED_HTML_HINT_PATTERN.test(head);
 }
@@ -145,7 +97,6 @@ export function looksLikeBlockedHtml(html: string): boolean {
 function pickSpotifyEmbedAudioUrl(raw: unknown): string | null {
   const urls: string[] = Array.isArray(raw) ? raw.filter((v) => typeof v === "string") : [];
   const normalized = urls.map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u));
-  if (normalized.length === 0) return null;
   const scdn = normalized.find((u) => /scdn\.co/i.test(u));
   return scdn ?? normalized[0] ?? null;
 }
