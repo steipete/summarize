@@ -44,18 +44,15 @@ describe("terminal helpers", () => {
     expect(terminalHeight(makeStream(), {})).toBe(24);
   });
 
-  it("adjusts markdown render width", () => {
-    expect(markdownRenderWidth(makeStream({ columns: 80 }), {})).toBe(79);
-    expect(markdownRenderWidth(makeStream({ columns: 10 }), {})).toBe(20);
-  });
-
-  it("caps markdown render width at DEFAULT_MAX_RENDER_WIDTH on wide terminals", () => {
-    // A 200-col terminal should be capped at 120 (DEFAULT_MAX_RENDER_WIDTH)
-    expect(markdownRenderWidth(makeStream({ columns: 200 }), {})).toBe(120);
-    // 121 columns → 120 (= 121 - 1, which equals the cap)
-    expect(markdownRenderWidth(makeStream({ columns: 121 }), {})).toBe(120);
-    // COLUMNS env override should also be capped
-    expect(markdownRenderWidth(makeStream(), { COLUMNS: "300" })).toBe(120);
+  it.each([
+    [10, 20],
+    [80, 79],
+    [120, 119],
+    [121, 120],
+    [200, 120],
+  ] as const)("renders Markdown on a %i-column terminal at width %i", (columns, expected) => {
+    expect(markdownRenderWidth(makeStream({ columns }), {})).toBe(expected);
+    expect(markdownRenderWidth(makeStream(), { COLUMNS: String(columns) })).toBe(expected);
   });
 
   it("wraps ANSI sequences when enabled", () => {
