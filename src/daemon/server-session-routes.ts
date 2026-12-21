@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import path from "node:path";
 import { encodeSseEvent } from "@steipete/summarize-core/runtime";
 import { resolveValidSlideImagePath, type SlideExtractionResult } from "../slides/index.js";
-import { json } from "./server-http.js";
+import { type RouteContext, json } from "./server-http.js";
 import type { Session } from "./server-session.js";
 import { attachBufferedSseSession } from "./server-sse.js";
 import { buildSlidesPayload } from "./server-summarize-events.js";
@@ -23,23 +23,44 @@ function pipeSlideImage(res: ServerResponse, stream: ReadStream): void {
   stream.pipe(res);
 }
 
-export async function handleSessionRoutes(options: {
-  req: import("node:http").IncomingMessage;
-  res: import("node:http").ServerResponse<import("node:http").IncomingMessage>;
-  pathname: string;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
-  port: number;
-  sessions: Map<string, Session>;
-  refreshSessions: Map<string, Session>;
-}) {
+async function sendSlideImage(
+  res: ServerResponse,
+  filePath: string,
+  cors: Record<string, string>,
+  stable: boolean,
+) {
+  try {
+    const stat = await fs.stat(filePath);
+    res.writeHead(200, {
+      "content-type": "image/png",
+      "content-length": stat.size.toString(),
+      "cache-control": stable ? "no-store" : "no-cache",
+      ...(stable ? { "x-summarize-slide-ready": "1" } : {}),
+      ...cors,
+    });
+    pipeSlideImage(res, createReadStream(filePath));
+  } catch {
+    json(res, 404, { ok: false, error: "not found" }, cors);
+  }
+}
+
+export async function handleSessionRoutes(
+  options: RouteContext & {
+    pathname: string;
+
+    port: number;
+    sessions: Map<string, Session>;
+    refreshSessions: Map<string, Session>;
+  },
+) {
   const { req, res, pathname, cors, env, port, sessions, refreshSessions } = options;
 
+  if (req.method !== "GET") return false;
+
   const slidesMatch = pathname.match(/^\/v1\/summarize\/([^/]+)\/slides$/);
-  if (req.method === "GET" && slidesMatch) {
-    const id = slidesMatch[1];
-    const session = id ? sessions.get(id) : null;
-    if (!session || !session.slides) {
+  if (slidesMatch) {
+    const session = sessions.get(slidesMatch[1]);
+    if (!session?.slides) {
       json(res, 200, { ok: false, error: "not found" }, cors);
       return true;
     }
@@ -60,36 +81,20 @@ export async function handleSessionRoutes(options: {
   }
 
   const slideImageMatch = pathname.match(/^\/v1\/summarize\/([^/]+)\/slides\/(\d+)$/);
-  if (req.method === "GET" && slideImageMatch) {
-    const id = slideImageMatch[1];
+  if (slideImageMatch) {
     const index = Number(slideImageMatch[2]);
-    const session = id ? sessions.get(id) : null;
-    if (!session || !session.slides || !Number.isFinite(index)) {
-      json(res, 404, { ok: false, error: "not found" }, cors);
-      return true;
-    }
-    const slide = session.slides.slides.find((item) => item.index === index);
+    const slides = sessions.get(slideImageMatch[1])?.slides;
+    const slide = Number.isFinite(index) && slides?.slides.find((item) => item.index === index);
     if (!slide) {
       json(res, 404, { ok: false, error: "not found" }, cors);
       return true;
     }
-    try {
-      const stat = await fs.stat(slide.imagePath);
-      res.writeHead(200, {
-        "content-type": "image/png",
-        "content-length": stat.size.toString(),
-        "cache-control": "no-cache",
-        ...cors,
-      });
-      pipeSlideImage(res, createReadStream(slide.imagePath));
-    } catch {
-      json(res, 404, { ok: false, error: "not found" }, cors);
-    }
+    await sendSlideImage(res, slide.imagePath, cors, false);
     return true;
   }
 
   const stableSlideImageMatch = pathname.match(/^\/v1\/slides\/([^/]+)\/(\d+)$/);
-  if (req.method === "GET" && stableSlideImageMatch) {
+  if (stableSlideImageMatch) {
     const sourceId = stableSlideImageMatch[1];
     const index = Number(stableSlideImageMatch[2]);
     if (!sourceId || !Number.isFinite(index) || index <= 0) {
@@ -112,19 +117,16 @@ export async function handleSessionRoutes(options: {
             if (resolved) return resolved;
           }
         } catch {
-          // fall through
+          // A missing or incomplete manifest can still have extracted frames.
         }
       }
       const prefix = `slide_${String(index).padStart(4, "0")}`;
       const entries = await fs.readdir(slidesDir).catch(() => null);
       if (!entries) return null;
-      const candidates = entries
-        .filter((name) => name.startsWith(prefix) && name.endsWith(".png"))
-        .map((name) => path.join(slidesDir, name));
-      if (candidates.length === 0) return null;
       let best: { filePath: string; mtimeMs: number } | null = null;
-      for (const filePath of candidates) {
-        const resolved = await resolveValidSlideImagePath(slidesDir, path.basename(filePath));
+      for (const name of entries) {
+        if (!name.startsWith(prefix) || !name.endsWith(".png")) continue;
+        const resolved = await resolveValidSlideImagePath(slidesDir, name);
         if (!resolved) continue;
         const stat = await fs.stat(resolved).catch(() => null);
         if (!stat?.isFile()) continue;
@@ -151,65 +153,35 @@ export async function handleSessionRoutes(options: {
       return true;
     }
 
-    try {
-      const stat = await fs.stat(filePath);
-      res.writeHead(200, {
-        "content-type": "image/png",
-        "content-length": stat.size.toString(),
-        "cache-control": "no-store",
-        "x-summarize-slide-ready": "1",
-        ...cors,
-      });
-      pipeSlideImage(res, createReadStream(filePath));
-    } catch {
-      json(res, 404, { ok: false, error: "not found" }, cors);
-    }
+    await sendSlideImage(res, filePath, cors, true);
     return true;
   }
 
-  const eventsMatch = pathname.match(/^\/v1\/summarize\/([^/]+)\/events$/);
-  if (req.method === "GET" && eventsMatch) {
-    const id = eventsMatch[1];
-    if (!id) {
-      json(res, 404, { ok: false }, cors);
-      return true;
-    }
-    const session = sessions.get(id);
+  const eventsMatch = pathname.match(/^\/v1\/(summarize|refresh-free)\/([^/]+)\/events$/);
+  if (eventsMatch) {
+    const registry = eventsMatch[1] === "summarize" ? sessions : refreshSessions;
+    const session = registry.get(eventsMatch[2]);
     if (!session) {
       json(res, 404, { ok: false, error: "not found" }, cors);
       return true;
     }
-    const { buffer, clients, done } = session.summaryEvents;
-    attachBufferedSseSession({
-      res,
-      cors,
-      buffer,
-      clients,
-      done,
-    });
+    attachBufferedSseSession({ res, cors, channel: session.summaryEvents });
     return true;
   }
 
   const slidesEventsMatch = pathname.match(/^\/v1\/summarize\/([^/]+)\/slides\/events$/);
-  if (req.method === "GET" && slidesEventsMatch) {
-    const id = slidesEventsMatch[1];
-    if (!id) {
-      json(res, 404, { ok: false }, cors);
-      return true;
-    }
-    const session = sessions.get(id);
-    if (!session || !session.slidesRequested) {
+  if (slidesEventsMatch) {
+    const session = sessions.get(slidesEventsMatch[1]);
+    if (!session?.slidesRequested) {
       json(res, 404, { ok: false, error: "not found" }, cors);
       return true;
     }
 
-    const { buffer, clients, done } = session.slideEvents;
+    const { buffer } = session.slideEvents;
     attachBufferedSseSession({
       res,
       cors,
-      buffer,
-      clients,
-      done,
+      channel: session.slideEvents,
       afterReplay: () => {
         const hasSlidesEvent = buffer.some((entry) => entry.event.event === "slides");
         if (!hasSlidesEvent && session.slides) {
@@ -237,30 +209,6 @@ export async function handleSessionRoutes(options: {
           );
         }
       },
-    });
-    return true;
-  }
-
-  const refreshEventsMatch = pathname.match(/^\/v1\/refresh-free\/([^/]+)\/events$/);
-  if (req.method === "GET" && refreshEventsMatch) {
-    const id = refreshEventsMatch[1];
-    if (!id) {
-      json(res, 404, { ok: false }, cors);
-      return true;
-    }
-    const session = refreshSessions.get(id);
-    if (!session) {
-      json(res, 404, { ok: false, error: "not found" }, cors);
-      return true;
-    }
-
-    const { buffer, clients, done } = session.summaryEvents;
-    attachBufferedSseSession({
-      res,
-      cors,
-      buffer,
-      clients,
-      done,
     });
     return true;
   }

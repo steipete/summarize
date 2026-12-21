@@ -1,9 +1,7 @@
-import type http from "node:http";
 import { Writable } from "node:stream";
-import { cliMessage } from "../locale.js";
-import { describeCliError, createCliTranslator, type CliMessage } from "../locale.js";
+import { cliMessage, describeCliError, createCliTranslator, type CliMessage } from "../locale.js";
 import { refreshFree } from "../refresh-free.js";
-import { json } from "./server-http.js";
+import { type RouteContext, json } from "./server-http.js";
 import type { DaemonRuntime } from "./server-runtime.js";
 import { createSession, endSession, pushToSession, type SessionEvent } from "./server-session.js";
 
@@ -18,12 +16,9 @@ export async function handleRefreshFreeRoute({
   createSessionId,
   onSessionEvent,
   cleanupDelayMs = 60_000,
-}: {
-  req: http.IncomingMessage;
-  res: http.ServerResponse;
+}: RouteContext & {
   pathname: string;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
+
   fetchImpl: typeof fetch;
   runtime: DaemonRuntime;
   createSessionId: () => string;

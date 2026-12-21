@@ -1,11 +1,9 @@
-import type http from "node:http";
 import type { SummarizeRequestBody } from "@steipete/summarize-core/runtime";
 import { loadSummarizeConfig } from "../config.js";
 import { resolveRunOverrides, type RunOverrides } from "../run/run-settings.js";
-import type { SlideSettings } from "../slides/index.js";
-import { resolveSlideSettings } from "../slides/index.js";
+import { resolveSlideSettings, type SlideSettings } from "../slides/index.js";
 import type { DaemonRequestedMode } from "./auto-mode.js";
-import { json, readJsonBody } from "./server-http.js";
+import { type RouteContext, type ResolveToolPath, json, readJsonBody } from "./server-http.js";
 
 export const SUMMARIZE_REQUEST_BODY_MAX_BYTES = 8_000_000;
 
@@ -30,19 +28,12 @@ function resolveRequestSlidesSettings({
 }: {
   env: Record<string, string | undefined>;
   request: Record<string, unknown>;
-  resolveToolPath: (
-    binary: string,
-    env: Record<string, string | undefined>,
-    explicitEnvKey?: string,
-  ) => string | null;
+  resolveToolPath: ResolveToolPath;
 }): SlideSettings | null {
   const input = {
     slides: request.slides,
     slidesOcr: request.slidesOcr,
-    // Daemon/API callers may be browser-extension or localhost clients that
-    // only need to request extraction, not select host filesystem paths. Keep
-    // slide artifacts under the per-user Summarize directory so an authenticated
-    // request cannot write/delete slide files in arbitrary writable locations.
+    // Clients may request slides, but only the daemon chooses the host output directory.
     slidesDir: ".summarize/slides",
     slidesSceneThreshold: request.slidesSceneThreshold,
     slidesSceneThresholdExplicit: typeof request.slidesSceneThreshold !== "undefined",
@@ -94,16 +85,8 @@ export async function parseSummarizeRequest({
   cors,
   env,
   resolveToolPath,
-}: {
-  req: http.IncomingMessage;
-  res: http.ServerResponse;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
-  resolveToolPath: (
-    binary: string,
-    env: Record<string, string | undefined>,
-    explicitEnvKey?: string,
-  ) => string | null;
+}: RouteContext & {
+  resolveToolPath: ResolveToolPath;
 }): Promise<ParsedSummarizeRequest | null> {
   let body: unknown;
   try {

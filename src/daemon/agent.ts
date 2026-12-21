@@ -24,6 +24,16 @@ function assertAgentAssistantSucceeded(assistant: AssistantMessage): AssistantMe
   throw new Error(assistant.errorMessage || `Agent stopped with reason: ${assistant.stopReason}`);
 }
 
+function skillUpdateSchema() {
+  return {
+    type: "object",
+    properties: {
+      old_string: { type: "string" },
+      new_string: { type: "string" },
+    },
+  };
+}
+
 // i18n-ignore: Tool schemas are the model protocol, independent of the UI locale.
 const TOOL_DEFINITIONS: Record<string, Tool> = {
   navigate: {
@@ -114,48 +124,12 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
           type: "object",
           additionalProperties: false,
           properties: {
-            name: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-              },
-            },
-            shortDescription: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-              },
-            },
-            domainPatterns: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-              },
-            },
-            description: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-              },
-            },
-            examples: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-              },
-            },
-            library: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-              },
-            },
+            name: skillUpdateSchema(),
+            shortDescription: skillUpdateSchema(),
+            domainPatterns: skillUpdateSchema(),
+            description: skillUpdateSchema(),
+            examples: skillUpdateSchema(),
+            library: skillUpdateSchema(),
           },
         },
       },
@@ -279,6 +253,8 @@ const TOOL_DEFINITIONS: Record<string, Tool> = {
   },
 };
 
+export type AgentReply = AssistantMessage | { role: "assistant"; content: string };
+
 type AgentRequest = {
   env: Record<string, string | undefined>;
   pageUrl: string;
@@ -332,7 +308,10 @@ async function prepareAgentRequest({
         signal,
       }),
     );
-    return { transport: "cli" as const, text: result.text };
+    return {
+      transport: "cli" as const,
+      assistant: { role: "assistant" as const, content: result.text },
+    };
   }
 
   const { provider, model, maxOutputTokens, apiKeys } = resolved;
@@ -345,20 +324,20 @@ async function prepareAgentRequest({
     apiKey,
     signal,
   };
-  return { transport: "native" as const, provider, model, context, options };
+  return { transport: "native" as const, model, context, options };
 }
 
 export async function streamAgentResponse(
   request: AgentRequest & {
     onChunk: (text: string) => void;
-    onAssistant: (assistant: AssistantMessage) => void;
+    onAssistant: (assistant: AgentReply) => void;
   },
 ): Promise<void> {
   const { onChunk, onAssistant } = request;
   const prepared = await prepareAgentRequest(request);
   if (prepared.transport === "cli") {
-    onChunk(prepared.text);
-    onAssistant({ role: "assistant", content: prepared.text } as unknown as AssistantMessage);
+    onChunk(prepared.assistant.content);
+    onAssistant(prepared.assistant);
     return;
   }
   const { model, context, options } = prepared;
@@ -379,10 +358,10 @@ export async function streamAgentResponse(
   onAssistant(assertAgentAssistantSucceeded(assistant));
 }
 
-export async function completeAgentResponse(request: AgentRequest): Promise<AssistantMessage> {
+export async function completeAgentResponse(request: AgentRequest): Promise<AgentReply> {
   const prepared = await prepareAgentRequest(request);
   if (prepared.transport === "cli") {
-    return { role: "assistant", content: prepared.text } as unknown as AssistantMessage;
+    return prepared.assistant;
   }
   const { model, context, options } = prepared;
   return assertAgentAssistantSucceeded(await completeSimple(model, context, options));
