@@ -1,18 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 import { isAbsolute, join, resolve as resolvePath } from "node:path";
+import { hashContent } from "./cache-keys.js";
+import type { MediaCacheVerifyMode } from "./config.js";
 import type { MediaCache, MediaCacheEntry } from "./content/index.js";
 import { acquireFileLock } from "./shared/file-lock.js";
-
-export type MediaCacheVerifyMode = "none" | "size" | "hash";
-
-export type MediaCacheConfig = {
-  enabled?: boolean;
-  maxMb?: number;
-  ttlDays?: number;
-  path?: string;
-  verify?: MediaCacheVerifyMode;
-};
 
 type MediaCacheIndexEntry = {
   url: string;
@@ -33,7 +25,7 @@ type MediaCacheIndex = {
 
 export const DEFAULT_MEDIA_CACHE_MAX_MB = 2048;
 export const DEFAULT_MEDIA_CACHE_TTL_DAYS = 7;
-export const DEFAULT_MEDIA_CACHE_VERIFY: MediaCacheVerifyMode = "size";
+const DEFAULT_MEDIA_CACHE_VERIFY: MediaCacheVerifyMode = "size";
 
 const INDEX_VERSION = 1;
 const INDEX_FILENAME = "index.json";
@@ -58,10 +50,6 @@ export function resolveMediaCachePath({
   if (!home) return null;
   return join(home, ".summarize", "cache", "media");
 }
-
-const hashKey = (value: string): string => {
-  return createHash("sha256").update(value).digest("hex");
-};
 
 const hashFile = async (filePath: string): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -106,11 +94,11 @@ const readIndex = async (indexPath: string): Promise<MediaCacheIndex> => {
     ) {
       return {
         version: INDEX_VERSION,
-        entries: parsed.entries as Record<string, MediaCacheIndexEntry>,
+        entries: parsed.entries,
       };
     }
   } catch {
-    // ignore
+    // Missing or unreadable indexes are treated as an empty cache.
   }
   return { version: INDEX_VERSION, entries: {} };
 };
@@ -229,10 +217,8 @@ export async function createMediaCache({
       }
     }
     if (totalBytes <= maxBytes) return;
-    const sorted = entries
-      .map(([key, entry]) => ({ key, entry }))
-      .sort((a, b) => a.entry.lastAccessAtMs - b.entry.lastAccessAtMs);
-    for (const { key, entry } of sorted) {
+    entries.sort(([, a], [, b]) => a.lastAccessAtMs - b.lastAccessAtMs);
+    for (const [key, entry] of entries) {
       if (totalBytes <= maxBytes) break;
       const size = typeof entry.sizeBytes === "number" ? entry.sizeBytes : 0;
       await removeEntry(cacheDir, index, key, entry);
@@ -246,45 +232,26 @@ export async function createMediaCache({
       const now = Date.now();
       const index = await readIndex(indexPath);
       const pruned = await pruneExpired(index, now);
-      const key = hashKey(url);
+      const key = hashContent(url);
       const entry = index.entries[key];
       if (!entry) {
         if (pruned) await writeIndex(indexPath, index);
         return null;
       }
 
-      const filePath = join(cacheDir, entry.fileName);
-      let stat: { size: number } | null = null;
-      try {
-        stat = await fs.stat(filePath);
-      } catch {
+      const size = await computeSizeBytes(entry);
+      const sizeMismatch =
+        verify === "size" && typeof entry.sizeBytes === "number" && entry.sizeBytes !== size;
+      const hash =
+        size !== null && verify === "hash" ? await hashFile(join(cacheDir, entry.fileName)) : null;
+      if (size === null || sizeMismatch || (hash && entry.sha256 && entry.sha256 !== hash)) {
         await removeEntry(cacheDir, index, key, entry);
         await writeIndex(indexPath, index);
         return null;
       }
-
-      if (verify === "size" && typeof entry.sizeBytes === "number") {
-        if (stat.size !== entry.sizeBytes) {
-          await removeEntry(cacheDir, index, key, entry);
-          await writeIndex(indexPath, index);
-          return null;
-        }
-      }
-      if (verify === "hash") {
-        const hash = await hashFile(filePath);
-        if (entry.sha256 && entry.sha256 !== hash) {
-          await removeEntry(cacheDir, index, key, entry);
-          await writeIndex(indexPath, index);
-          return null;
-        }
-        entry.sha256 = hash;
-      }
-
-      if (typeof entry.sizeBytes !== "number" || entry.sizeBytes !== stat.size) {
-        entry.sizeBytes = stat.size;
-      }
+      if (hash) entry.sha256 = hash;
+      entry.sizeBytes = size;
       entry.lastAccessAtMs = now;
-      index.entries[key] = entry;
       await writeIndex(indexPath, index);
       return normalizeEntry(cacheDir, entry);
     });
@@ -307,7 +274,7 @@ export async function createMediaCache({
       return null;
     }
 
-    const key = hashKey(url);
+    const key = hashContent(url);
     const ext = resolveExtension(filename, mediaType);
     const fileName = `${key}${ext}`;
     const stagingPath = join(cacheDir, `.${key}.incoming-${process.pid}-${randomUUID()}`);
