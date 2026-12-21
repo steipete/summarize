@@ -7,8 +7,7 @@ import {
   withTimeoutFallback,
 } from "./generate-text-shared.js";
 import type { LlmRequestOptions } from "./generate-text-types.js";
-import { parseGatewayStyleModelId } from "./model-id.js";
-import type { LlmProvider } from "./model-id.js";
+import { parseGatewayStyleModelId, type LlmProvider } from "./model-id.js";
 import {
   getGatewayProviderProfile,
   isOpenAiCompatibleProvider,
@@ -36,8 +35,10 @@ import {
 } from "./providers/openai/request-options.js";
 import { isApiOpenAiBaseUrl } from "./providers/openai/transport.js";
 import { extractText } from "./providers/shared.js";
-import type { OpenAiClientConfig } from "./providers/types.js";
 import type { LlmTokenUsage } from "./types.js";
+
+// i18n-ignore: Stable stream error used to preserve the first deadline failure.
+const TIMEOUT_MESSAGE = "LLM request timed out";
 
 export type StreamTextWithContextArgs = LlmRequestOptions & {
   context: Context;
@@ -106,52 +107,26 @@ function createTimedTextStream({
 }): AsyncIterable<string> {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   const startedAtMs = Date.now();
-  const timeoutError = new Error("LLM request timed out");
+  const timeoutError = new Error(TIMEOUT_MESSAGE);
   const markTimedOut = () => {
     setLastError(timeoutError);
     controller.abort();
+    return timeoutError;
   };
-  const startTimeout = () => {
-    if (timeoutId) return;
-    timeoutId = setTimeout(markTimedOut, timeoutMs);
-  };
-  const stopTimeout = () => {
-    if (!timeoutId) return;
-    clearTimeout(timeoutId);
-    timeoutId = null;
-  };
-  const nextWithDeadline = async <T>(promise: Promise<T>): Promise<T> => {
-    const elapsed = Date.now() - startedAtMs;
-    const remaining = timeoutMs - elapsed;
-    if (remaining <= 0) {
-      markTimedOut();
-      throw timeoutError;
-    }
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    try {
-      return await Promise.race([
-        promise,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            markTimedOut();
-            reject(timeoutError);
-          }, remaining);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  };
-
   return {
     async *[Symbol.asyncIterator]() {
-      startTimeout();
+      // The controller must also abort when the consumer pauses between chunks.
+      timeoutId ??= setTimeout(markTimedOut, timeoutMs);
       const iterator = textStream[Symbol.asyncIterator]();
       try {
         while (true) {
           let result: IteratorResult<string>;
           try {
-            result = await nextWithDeadline(iterator.next());
+            result = await withRequestDeadline(
+              iterator.next(),
+              timeoutMs - (Date.now() - startedAtMs),
+              markTimedOut,
+            );
           } catch (error) {
             setLastError(error);
             throw error;
@@ -160,52 +135,31 @@ function createTimedTextStream({
           yield result.value;
         }
       } finally {
-        stopTimeout();
-        if (typeof iterator.return === "function") {
-          const cleanup = iterator.return();
-          const cleanupPromise =
-            typeof cleanup === "undefined" ? undefined : (cleanup as Promise<unknown>);
-          if (typeof cleanupPromise?.catch === "function") {
-            void cleanupPromise.catch(() => {});
-          }
-        }
+        if (timeoutId) clearTimeout(timeoutId);
+        timeoutId = null;
+        // A stalled producer may never finish cleanup. Preserve the stream's original outcome.
+        void Promise.resolve(iterator.return?.()).catch(() => {});
       }
     },
   };
 }
 
-async function withRequestDeadline<T>({
-  promise,
-  timeoutMs,
-  controller,
-  setLastError,
-}: {
-  promise: Promise<T>;
-  timeoutMs: number;
-  controller: AbortController;
-  setLastError: (error: unknown) => void;
-}): Promise<T> {
-  const timeoutError = new Error("LLM request timed out");
-  if (timeoutMs <= 0) {
-    setLastError(timeoutError);
-    controller.abort();
-    throw timeoutError;
-  }
-
-  let timer: ReturnType<typeof setTimeout> | null = null;
+async function withRequestDeadline<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  expire: () => Error,
+): Promise<T> {
+  if (timeoutMs <= 0) throw expire();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          setLastError(timeoutError);
-          controller.abort();
-          reject(timeoutError);
-        }, timeoutMs);
+        timer = setTimeout(() => reject(expire()), timeoutMs);
       }),
     ]);
   } finally {
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
   }
 }
 
@@ -265,14 +219,12 @@ export async function streamTextWithContext({
   const controller = new AbortController();
   let lastError: unknown = null;
   const setLastError = (error: unknown) => {
-    if (
-      (lastError as Error | null)?.message ===
-      /* i18n-ignore: Stable LLM timeout error, before UI formatting. */ "LLM request timed out"
-    )
-      return;
+    if ((lastError as Error | null)?.message === TIMEOUT_MESSAGE) return;
     lastError = error;
   };
 
+  const timedStream = (textStream: AsyncIterable<string>) =>
+    createTimedTextStream({ textStream, timeoutMs, controller, setLastError });
   const streamSimpleText = (
     model: Parameters<typeof streamSimple>[0],
     options: Parameters<typeof streamSimple>[2],
@@ -285,17 +237,14 @@ export async function streamTextWithContext({
       signal: controller.signal,
     });
     return {
-      textStream: createTimedTextStream({
-        textStream: collectTextDeltas({
+      textStream: timedStream(
+        collectTextDeltas({
           stream,
           onError: (error) => {
             lastError = normalizeError(error);
           },
         }),
-        timeoutMs,
-        controller,
-        setLastError,
-      }),
+      ),
       canonicalModelId: parsed.canonical,
       provider: parsed.provider,
       ...resolveStreamCompletion(stream, timeoutMs),
@@ -358,12 +307,9 @@ export async function streamTextWithContext({
       );
     }
 
-    if (
-      providerProfile.execution === "openai-http" ||
-      isOpenAiCompatibleProvider(parsed.provider)
-    ) {
-      const provider = parsed.provider as "openai" | "zai" | "nvidia" | "minimax" | "ollama";
-      const openaiConfig: OpenAiClientConfig = resolveOpenAiCompatibleClientConfigForProvider({
+    const provider = parsed.provider;
+    if (provider === "openai" || isOpenAiCompatibleProvider(provider)) {
+      const openaiConfig = resolveOpenAiCompatibleClientConfigForProvider({
         provider,
         openaiApiKey: apiKeys.openaiApiKey,
         openrouterApiKey: apiKeys.openrouterApiKey,
@@ -376,48 +322,12 @@ export async function streamTextWithContext({
         requestOptions,
       });
       if (
-        parsed.provider === "openai" &&
+        provider === "openai" &&
         (openaiConfig.isOpenRouter ||
           requestOptions ||
-          (isOpenAiGpt6ModelId(parsed.model) &&
-            !openaiConfig.isOpenRouter &&
-            isApiOpenAiBaseUrl(openaiConfig.baseURL)))
+          (isOpenAiGpt6ModelId(parsed.model) && isApiOpenAiBaseUrl(openaiConfig.baseURL)))
       ) {
-        if (parsed.provider === "openai") {
-          const streamResult = await withRequestDeadline({
-            promise: streamOpenAiText({
-              modelId: parsed.model,
-              openaiConfig,
-              context,
-              temperature: effectiveTemperature,
-              maxOutputTokens,
-              signal: controller.signal,
-              fetchImpl,
-            }),
-            timeoutMs,
-            controller,
-            setLastError,
-          });
-          if (streamResult) {
-            const captured = captureFinalText(streamResult.textStream);
-            return {
-              textStream: createTimedTextStream({
-                textStream: captured.textStream,
-                timeoutMs,
-                controller,
-                setLastError,
-              }),
-              canonicalModelId: streamResult.resolvedModelId
-                ? `${parsed.provider}/${streamResult.resolvedModelId}`
-                : parsed.canonical,
-              provider: parsed.provider,
-              usage: streamResult.usage,
-              finalText: captured.finalText,
-              lastError: () => lastError,
-            };
-          }
-        }
-        const result = await completeOpenAiText({
+        const request = {
           modelId: parsed.model,
           openaiConfig,
           context,
@@ -425,30 +335,39 @@ export async function streamTextWithContext({
           maxOutputTokens,
           signal: controller.signal,
           fetchImpl,
+        };
+        const stream = await withRequestDeadline(streamOpenAiText(request), timeoutMs, () => {
+          const error = new Error(TIMEOUT_MESSAGE);
+          setLastError(error);
+          controller.abort();
+          return error;
         });
+        const result = stream ?? (await completeOpenAiText(request));
+        const captured =
+          "textStream" in result
+            ? captureFinalText(result.textStream)
+            : {
+                textStream: {
+                  async *[Symbol.asyncIterator]() {
+                    yield result.text;
+                  },
+                },
+                finalText: Promise.resolve(result.text.trim() || null),
+              };
         return {
-          textStream: createTimedTextStream({
-            textStream: {
-              async *[Symbol.asyncIterator]() {
-                yield result.text;
-              },
-            },
-            timeoutMs,
-            controller,
-            setLastError,
-          }),
+          textStream: timedStream(captured.textStream),
           canonicalModelId: result.resolvedModelId
-            ? `${parsed.provider}/${result.resolvedModelId}`
+            ? `${provider}/${result.resolvedModelId}`
             : parsed.canonical,
-          provider: parsed.provider,
+          provider,
           usage: Promise.resolve(result.usage),
-          finalText: Promise.resolve(result.text.trim() || null),
+          finalText: captured.finalText,
           lastError: () => lastError,
         };
       }
-      const model = isOpenAiCompatibleProvider(parsed.provider)
+      const model = isOpenAiCompatibleProvider(provider)
         ? resolveOpenAiCompatibleGatewayModel({
-            provider: parsed.provider,
+            provider,
             modelId: parsed.model,
             context,
             openaiConfig,
@@ -467,7 +386,7 @@ export async function streamTextWithContext({
       if (normalized) throw normalized;
     }
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("LLM request timed out");
+      throw new Error(TIMEOUT_MESSAGE);
     }
     throw error;
   }

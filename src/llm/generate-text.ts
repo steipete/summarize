@@ -12,8 +12,7 @@ import {
 } from "./generate-text-shared.js";
 import { streamTextWithContext, type StreamTextResult } from "./generate-text-stream.js";
 import type { LlmRequestOptions } from "./generate-text-types.js";
-import { parseGatewayStyleModelId } from "./model-id.js";
-import type { LlmProvider } from "./model-id.js";
+import { parseGatewayStyleModelId, type LlmProvider } from "./model-id.js";
 import type { Prompt } from "./prompt.js";
 import {
   getGatewayProviderProfile,
@@ -30,7 +29,6 @@ import { resolveOpenAiCompatibleGatewayModel, resolveXaiModel } from "./provider
 import { completeOpenAiText } from "./providers/openai.js";
 import { validateOpenAiRequestOptions } from "./providers/openai/request-options.js";
 import { extractText, throwIfAssistantMessageFailed } from "./providers/shared.js";
-import type { OpenAiClientConfig } from "./providers/types.js";
 import type { LlmTokenUsage } from "./types.js";
 import { normalizeTokenUsage } from "./usage.js";
 export { streamTextWithContext } from "./generate-text-stream.js";
@@ -98,6 +96,15 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
     reasoningEffort: requestOptions?.reasoningEffort,
   });
   const maxRetries = Math.max(0, retries);
+  const normalizeAbort = (error: unknown) =>
+    error instanceof DOMException && error.name === "AbortError"
+      ? new Error(`LLM request timed out after ${timeoutMs}ms (model ${parsed.canonical}).`)
+      : error;
+  const waitForRetry = (attempt: number, error: unknown) => {
+    const delayMs = computeRetryDelayMs(attempt);
+    onRetry?.({ attempt: attempt + 1, maxRetries, delayMs, error });
+    return sleep(delayMs);
+  };
 
   let documentAttempt = 0;
   while (documentAttempt <= maxRetries) {
@@ -132,37 +139,31 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
       break;
     } catch (error) {
       if (error instanceof DocumentFallbackError) throw error.fallbackError;
-      const normalizedError =
-        error instanceof DOMException && error.name === "AbortError"
-          ? new Error(`LLM request timed out after ${timeoutMs}ms (model ${parsed.canonical}).`)
-          : error;
+      const normalizedError = normalizeAbort(error);
       if (!isRetryableLlmError(normalizedError) || documentAttempt >= maxRetries) {
         throw normalizedError;
       }
-      const delayMs = computeRetryDelayMs(documentAttempt);
-      onRetry?.({
-        attempt: documentAttempt + 1,
-        maxRetries,
-        delayMs,
-        error: normalizedError,
-      });
-      await sleep(delayMs);
+      await waitForRetry(documentAttempt, normalizedError);
       documentAttempt += 1;
     }
   }
 
   const context = promptToContext(prompt);
 
-  const resolveOpenAiConfig = (provider: "openai" = "openai"): OpenAiClientConfig =>
-    resolveOpenAiCompatibleClientConfigForProvider({
-      provider,
-      openaiApiKey: apiKeys.openaiApiKey,
-      openrouterApiKey: apiKeys.openrouterApiKey,
-      forceOpenRouter,
-      openaiBaseUrlOverride,
-      forceChatCompletions,
-      requestOptions,
-    });
+  const resultForModel = ({
+    text,
+    usage,
+    resolvedModelId,
+  }: {
+    text: string;
+    usage: LlmTokenUsage | null;
+    resolvedModelId?: string;
+  }) => ({
+    text,
+    canonicalModelId: resolvedModelId ? `${parsed.provider}/${resolvedModelId}` : parsed.canonical,
+    provider: parsed.provider,
+    usage,
+  });
 
   const completeSimpleText = async ({
     model,
@@ -193,6 +194,13 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
   while (attempt <= maxRetries) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const request = {
+      modelId: parsed.model,
+      context,
+      temperature: effectiveTemperature,
+      maxOutputTokens,
+      signal: controller.signal,
+    };
     try {
       if (providerProfile.execution === "simple") {
         const apiKey = apiKeys.xaiApiKey;
@@ -221,41 +229,23 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
             "Missing GEMINI_API_KEY (or GOOGLE_GENERATIVE_AI_API_KEY / GOOGLE_API_KEY) for google/... model",
           );
         const result = await completeGoogleText({
-          modelId: parsed.model,
+          ...request,
           apiKey,
-          context,
-          temperature: effectiveTemperature,
-          maxOutputTokens,
-          signal: controller.signal,
           googleBaseUrlOverride,
         });
-        return {
-          text: result.text,
-          canonicalModelId: parsed.canonical,
-          provider: parsed.provider,
-          usage: result.usage,
-        };
+        return resultForModel(result);
       }
 
       if (providerProfile.execution === "anthropic") {
         const apiKey = apiKeys.anthropicApiKey;
         if (!apiKey) throw new Error("Missing ANTHROPIC_API_KEY for anthropic/... model");
         const result = await completeAnthropicText({
-          modelId: parsed.model,
+          ...request,
           apiKey,
-          context,
-          temperature: effectiveTemperature,
-          maxOutputTokens,
           reasoningEffort: requestOptions?.reasoningEffort,
-          signal: controller.signal,
           anthropicBaseUrlOverride,
         });
-        return {
-          text: result.text,
-          canonicalModelId: parsed.canonical,
-          provider: parsed.provider,
-          usage: result.usage,
-        };
+        return resultForModel(result);
       }
 
       if (isOpenAiCompatibleProvider(parsed.provider)) {
@@ -284,42 +274,30 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
           signal: controller.signal,
           ...(parsed.provider === "minimax" ? { onPayload: enableMinimaxReasoningSplit } : {}),
         });
-        return {
-          text: result.text,
-          canonicalModelId: parsed.canonical,
-          provider: parsed.provider,
-          usage: result.usage,
-        };
+        return resultForModel(result);
       }
 
-      if (providerProfile.execution === "openai-http") {
-        const provider = parsed.provider as "openai";
-        const openaiConfig = resolveOpenAiConfig(provider);
+      if (parsed.provider === "openai") {
+        const openaiConfig = resolveOpenAiCompatibleClientConfigForProvider({
+          provider: parsed.provider,
+          openaiApiKey: apiKeys.openaiApiKey,
+          openrouterApiKey: apiKeys.openrouterApiKey,
+          forceOpenRouter,
+          openaiBaseUrlOverride,
+          forceChatCompletions,
+          requestOptions,
+        });
         const result = await completeOpenAiText({
-          modelId: parsed.model,
+          ...request,
           openaiConfig,
-          context,
-          temperature: effectiveTemperature,
-          maxOutputTokens,
-          signal: controller.signal,
           fetchImpl,
         });
-        return {
-          text: result.text,
-          canonicalModelId: result.resolvedModelId
-            ? `${provider}/${result.resolvedModelId}`
-            : parsed.canonical,
-          provider,
-          usage: result.usage,
-        };
+        return resultForModel(result);
       }
 
       throw new Error(`Unknown provider ${parsed.provider}`);
     } catch (error) {
-      const normalizedError =
-        error instanceof DOMException && error.name === "AbortError"
-          ? new Error(`LLM request timed out after ${timeoutMs}ms (model ${parsed.canonical}).`)
-          : error;
+      const normalizedError = normalizeAbort(error);
       const googleFallbackModelId =
         parsed.provider === "google" &&
         isGoogleEmptySummaryError(normalizedError) &&
@@ -351,9 +329,7 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
         if (normalized) throw normalized;
       }
       if (isRetryableLlmError(normalizedError) && attempt < maxRetries) {
-        const delayMs = computeRetryDelayMs(attempt);
-        onRetry?.({ attempt: attempt + 1, maxRetries, delayMs, error: normalizedError });
-        await sleep(delayMs);
+        await waitForRetry(attempt, normalizedError);
         attempt += 1;
         continue;
       }
