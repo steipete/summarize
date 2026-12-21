@@ -1,15 +1,7 @@
 import { CliError } from "../../locale.js";
+import { asRecord, asNumber, asArray, asString } from "./fields.js";
 import { extractMediaFromBirdRaw, extractMediaFromXurlRaw } from "./media.js";
 import type { BirdTweetPayload } from "./types.js";
-
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" ? (value as Record<string, unknown>) : null;
-
-const asArray = (value: unknown): unknown[] | null => (Array.isArray(value) ? value : null);
-
-const asString = (value: unknown): string | null => (typeof value === "string" ? value : null);
-
-const asNumber = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
 function resolveXurlTopLevelError(root: Record<string, unknown> | null): CliError | null {
   if (!root) return null;
@@ -47,10 +39,7 @@ function resolveXurlArticleText(article: Record<string, unknown> | null): string
   if (body) return body;
   if (title) return title;
 
-  const articleResults = asRecord(article.article_results);
-  const articleResult = asRecord(articleResults?.result);
-  if (!articleResult) return null;
-  return resolveXurlArticleText(articleResult);
+  return resolveXurlArticleText(asRecord(asRecord(article.article_results)?.result));
 }
 
 function resolveXurlTweetText(data: Record<string, unknown>): string | null {
@@ -58,9 +47,10 @@ function resolveXurlTweetText(data: Record<string, unknown>): string | null {
   const noteTweet = asRecord(data.note_tweet);
   const noteTweetText = asString(noteTweet?.text)?.trim() ?? "";
   const articleText = resolveXurlArticleText(asRecord(data.article)) ?? "";
-  const candidates = [dataText, noteTweetText, articleText].filter((value) => value.length > 0);
-  if (candidates.length === 0) return null;
-  return candidates.sort((left, right) => right.length - left.length)[0] ?? null;
+  let text = dataText;
+  if (noteTweetText.length > text.length) text = noteTweetText;
+  if (articleText.length > text.length) text = articleText;
+  return text || null;
 }
 
 export function parseXurlTweetPayload(raw: unknown): BirdTweetPayload {
@@ -72,7 +62,7 @@ export function parseXurlTweetPayload(raw: unknown): BirdTweetPayload {
   if (errors && errors.length > 0) {
     const first = asRecord(errors[0]);
     const message = asString(first?.message);
-    if (message) throw new CliError("error.xurlApi", { message: String(message) });
+    if (message) throw new CliError("error.xurlApi", { message });
   }
 
   const data = asRecord(root?.data);
@@ -108,14 +98,11 @@ export function parseXurlTweetPayload(raw: unknown): BirdTweetPayload {
 }
 
 export function parseBirdTweetPayload(raw: unknown): BirdTweetPayload {
-  const parsed = raw as
-    | (BirdTweetPayload & { _raw?: unknown })
-    | Array<BirdTweetPayload & { _raw?: unknown }>;
-  const tweet = Array.isArray(parsed) ? parsed[0] : parsed;
+  const tweet = asRecord(Array.isArray(raw) ? raw[0] : raw);
   if (!tweet || typeof tweet.text !== "string") {
     throw new CliError("error.birdPayload");
   }
-  const { _raw, ...rest } = tweet as BirdTweetPayload & { _raw?: unknown };
+  const { _raw, ...rest } = tweet;
   const media = extractMediaFromBirdRaw(_raw);
-  return { ...rest, media, client: "bird" };
+  return { ...rest, text: tweet.text, media, client: "bird" };
 }

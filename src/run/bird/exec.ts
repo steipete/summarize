@@ -27,9 +27,7 @@ export function execTweetCli(
         if (error) {
           const detail = stderrText || stdoutText;
           const suffix = detail ? `: ${detail}` : "";
-          reject(
-            new CliError("error.tweetRead", { binary: String(binary), suffix: String(suffix) }),
-          );
+          reject(new CliError("error.tweetRead", { binary, suffix }));
           return;
         }
         resolve(stdoutText);
