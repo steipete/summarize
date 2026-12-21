@@ -11,7 +11,6 @@ import type {
 } from "./types.js";
 
 export const OPENAI_DIARIZATION_CHUNK_SECONDS = 8 * 60;
-const OPENAI_DIARIZATION_CHUNK_CONCURRENCY = 1;
 const OPENAI_DIARIZATION_CHUNK_ATTEMPTS = 3;
 
 export async function transcribeOpenAiMediaFileInChunks({
@@ -47,29 +46,24 @@ export async function transcribeOpenAiMediaFileInChunks({
       .sort()
       .map((name) => join(chunkRoot, name));
     if (chunkPaths.length === 0) throw new Error("ffmpeg produced no OpenAI diarization chunks");
-    let completedChunks = 0;
-    const chunkResults = await mapWithConcurrency(
-      chunkPaths,
-      OPENAI_DIARIZATION_CHUNK_CONCURRENCY,
-      async (chunkPath, chunkIndex) => {
-        const result = await transcribeOpenAiChunkWithRetry({ chunkPath, apiKey, env });
-        completedChunks += 1;
-        onProgress?.({
-          partIndex: completedChunks,
-          parts: chunkPaths.length,
-          processedDurationSeconds:
-            totalDurationSeconds === null
-              ? null
-              : Math.min(completedChunks * chunkDurationSeconds, totalDurationSeconds),
-          totalDurationSeconds,
-        });
-        return { chunkIndex, result };
-      },
-    );
-
+    const chunkResults: TranscriptionSegment[][] = [];
+    // Process sequentially so a failed chunk stops subsequent uploads.
+    for (const [index, chunkPath] of chunkPaths.entries()) {
+      const result = await transcribeOpenAiChunkWithRetry({ chunkPath, apiKey, env });
+      chunkResults.push(result.segments ?? []);
+      onProgress?.({
+        partIndex: index + 1,
+        parts: chunkPaths.length,
+        processedDurationSeconds:
+          totalDurationSeconds === null
+            ? null
+            : Math.min((index + 1) * chunkDurationSeconds, totalDurationSeconds),
+        totalDurationSeconds,
+      });
+    }
     const segments = chunkResults
-      .flatMap(({ chunkIndex, result }) =>
-        namespaceOpenAiChunkSegments(result.segments ?? [], chunkIndex, chunkDurationSeconds),
+      .flatMap((segments, index) =>
+        namespaceOpenAiChunkSegments(segments, index, chunkDurationSeconds),
       )
       .sort((left, right) => left.startMs - right.startMs);
     const text = formatDiarizedTranscript(segments);
@@ -97,8 +91,7 @@ async function transcribeOpenAiChunkWithRetry({
   apiKey: string;
   env: Record<string, string | undefined>;
 }): Promise<WhisperTranscriptionResult> {
-  let lastError: unknown = null;
-  for (let attempt = 1; attempt <= OPENAI_DIARIZATION_CHUNK_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; ; attempt += 1) {
     try {
       return await transcribeFileWithOpenAiDiarization({
         filePath: chunkPath,
@@ -108,7 +101,6 @@ async function transcribeOpenAiChunkWithRetry({
         options: { env, allowEmpty: true },
       });
     } catch (error) {
-      lastError = error;
       if (attempt === OPENAI_DIARIZATION_CHUNK_ATTEMPTS || !isRetryableOpenAiError(error)) {
         throw error;
       }
@@ -118,7 +110,6 @@ async function transcribeOpenAiChunkWithRetry({
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
-  throw lastError;
 }
 
 export function isRetryableOpenAiError(error: unknown): boolean {
@@ -175,29 +166,4 @@ function namespaceOpenAiChunkSegments(
       speaker: `Speaker ${chunkIndex * 1_000 + ordinal}`,
     };
   });
-}
-
-async function mapWithConcurrency<T, R>(
-  values: T[],
-  concurrency: number,
-  callback: (value: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(values.length);
-  let nextIndex = 0;
-  let firstError: unknown = null;
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, values.length) }, async () => {
-      while (nextIndex < values.length && firstError === null) {
-        const index = nextIndex;
-        nextIndex += 1;
-        try {
-          results[index] = await callback(values[index]!, index);
-        } catch (error) {
-          firstError ??= error;
-        }
-      }
-    }),
-  );
-  if (firstError !== null) throw firstError;
-  return results;
 }

@@ -1,13 +1,3 @@
-import {
-  resolveAssemblyAiApiKey,
-  resolveDeepgramApiKey,
-  resolveElevenLabsApiKey,
-  resolveFalApiKey,
-  resolveGeminiApiKey,
-  resolveGroqApiKey,
-  resolveOpenAiTranscriptionApiKey,
-} from "../../transcription/whisper/provider-setup.js";
-
 export type TranscriptionConfig = {
   env?: Record<string, string | undefined>;
   groqApiKey: string | null;
@@ -21,17 +11,8 @@ export type TranscriptionConfig = {
   remoteMediaMaxBytes: number | null;
 };
 
-type TranscriptionConfigInput = {
-  env?: Record<string, string | undefined>;
+type TranscriptionConfigInput = Partial<Omit<TranscriptionConfig, "remoteMediaMaxBytes">> & {
   transcription?: Partial<TranscriptionConfig> | null;
-  groqApiKey?: string | null;
-  assemblyaiApiKey?: string | null;
-  deepgramApiKey?: string | null;
-  elevenlabsApiKey?: string | null;
-  geminiApiKey?: string | null;
-  openaiApiKey?: string | null;
-  falApiKey?: string | null;
-  geminiModel?: string | null;
   remoteMediaMaxBytes?: number | string | null;
 };
 
@@ -54,36 +35,22 @@ export function normalizeRemoteMediaMaxBytes(
 export function resolveTranscriptionConfig(input: TranscriptionConfigInput): TranscriptionConfig {
   const fromObject = input.transcription ?? null;
   const env = fromObject?.env ?? input.env;
+  const source = env ?? process.env;
+  const key = (name: Extract<keyof TranscriptionConfig, `${string}ApiKey`>) =>
+    normalizeKey(fromObject?.[name] ?? input[name]);
   return {
     env,
-    groqApiKey: resolveGroqApiKey({
-      env,
-      groqApiKey: fromObject?.groqApiKey ?? input.groqApiKey,
-    }),
-    assemblyaiApiKey: resolveAssemblyAiApiKey({
-      env,
-      assemblyaiApiKey: fromObject?.assemblyaiApiKey ?? input.assemblyaiApiKey,
-    }),
-    deepgramApiKey: resolveDeepgramApiKey({
-      env,
-      deepgramApiKey: fromObject?.deepgramApiKey ?? input.deepgramApiKey,
-    }),
-    elevenlabsApiKey: resolveElevenLabsApiKey({
-      env,
-      elevenlabsApiKey: fromObject?.elevenlabsApiKey ?? input.elevenlabsApiKey,
-    }),
-    geminiApiKey: resolveGeminiApiKey({
-      env,
-      geminiApiKey: fromObject?.geminiApiKey ?? input.geminiApiKey,
-    }),
-    openaiApiKey: resolveOpenAiTranscriptionApiKey({
-      env,
-      openaiApiKey: fromObject?.openaiApiKey ?? input.openaiApiKey,
-    }),
-    falApiKey: resolveFalApiKey({
-      env,
-      falApiKey: fromObject?.falApiKey ?? input.falApiKey,
-    }),
+    groqApiKey: key("groqApiKey") ?? normalizeKey(source.GROQ_API_KEY),
+    assemblyaiApiKey: key("assemblyaiApiKey") ?? normalizeKey(source.ASSEMBLYAI_API_KEY),
+    deepgramApiKey: key("deepgramApiKey") ?? normalizeKey(source.DEEPGRAM_API_KEY),
+    elevenlabsApiKey: key("elevenlabsApiKey") ?? normalizeKey(source.ELEVENLABS_API_KEY),
+    geminiApiKey:
+      key("geminiApiKey") ??
+      normalizeKey(source.GEMINI_API_KEY) ??
+      normalizeKey(source.GOOGLE_GENERATIVE_AI_API_KEY) ??
+      normalizeKey(source.GOOGLE_API_KEY),
+    openaiApiKey: key("openaiApiKey") ?? normalizeKey(source.OPENAI_API_KEY),
+    falApiKey: key("falApiKey") ?? normalizeKey(source.FAL_KEY),
     geminiModel: normalizeKey(fromObject?.geminiModel ?? input.geminiModel),
     remoteMediaMaxBytes: normalizeRemoteMediaMaxBytes(
       fromObject?.remoteMediaMaxBytes ??

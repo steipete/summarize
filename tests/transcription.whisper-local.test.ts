@@ -7,18 +7,15 @@ import {
 import { createTranscriptionRun } from "../packages/core/src/transcription/whisper/request.js";
 
 const mocks = vi.hoisted(() => ({
-  resolveOnnxModelPreference: vi.fn(),
   transcribeWithOnnxCli: vi.fn(),
   transcribeWithOnnxCliFile: vi.fn(),
   isWhisperCppReady: vi.fn(),
   transcribeWithWhisperCppFile: vi.fn(),
 }));
-vi.mock("../packages/core/src/transcription/onnx-cli.js", () => ({
+vi.mock(import("../packages/core/src/transcription/onnx-cli.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   transcribeWithOnnxCli: mocks.transcribeWithOnnxCli,
   transcribeWithOnnxCliFile: mocks.transcribeWithOnnxCliFile,
-}));
-vi.mock("../packages/core/src/transcription/whisper/preferences.js", () => ({
-  resolveOnnxModelPreference: mocks.resolveOnnxModelPreference,
 }));
 vi.mock("../packages/core/src/transcription/whisper/whisper-cpp.js", () => ({
   isWhisperCppReady: mocks.isWhisperCppReady,
@@ -44,7 +41,6 @@ function createRun(kind: "bytes" | "file", filename: string | null = "audio") {
 describe.each(["bytes", "file"] as const)("local Whisper adapters (%s)", (kind) => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.resolveOnnxModelPreference.mockReturnValue(null);
     mocks.isWhisperCppReady.mockResolvedValue(false);
   });
 
@@ -56,8 +52,18 @@ describe.each(["bytes", "file"] as const)("local Whisper adapters (%s)", (kind) 
     expect(mocks.transcribeWithOnnxCliFile).not.toHaveBeenCalled();
   });
 
+  it("honors an explicit Whisper preference when ONNX commands exist", async () => {
+    const run = createRun(kind);
+    run.options.env = {
+      SUMMARIZE_TRANSCRIBER: " whisper ",
+      SUMMARIZE_ONNX_PARAKEET_CMD: "available",
+    };
+    await expect(transcribeWithLocalOnnx(run)).resolves.toBeNull();
+    expect(mocks.transcribeWithOnnxCli).not.toHaveBeenCalled();
+    expect(mocks.transcribeWithOnnxCliFile).not.toHaveBeenCalled();
+  });
+
   it("keeps source dispatch, progress, and accumulated ONNX notes", async () => {
-    mocks.resolveOnnxModelPreference.mockReturnValue("parakeet");
     const transcribe =
       kind === "bytes" ? mocks.transcribeWithOnnxCli : mocks.transcribeWithOnnxCliFile;
     transcribe.mockResolvedValue({
@@ -67,11 +73,14 @@ describe.each(["bytes", "file"] as const)("local Whisper adapters (%s)", (kind) 
       notes: ["engine note"],
     });
     const run = createRun(kind);
+    run.options.env.SUMMARIZE_TRANSCRIBER = "parakeet";
     run.notes.push("earlier");
     const result = await transcribeWithLocalOnnx(run);
     expect(result).toMatchObject({ text: "result", notes: ["earlier", "engine note"] });
     expect(result?.notes).toBe(run.notes);
-    expect(transcribe).toHaveBeenCalledOnce();
+    expect(transcribe).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: "parakeet" }),
+    );
     if (kind === "file") {
       expect(run.options.onProgress).toHaveBeenCalledExactlyOnceWith({
         partIndex: null,
@@ -85,7 +94,6 @@ describe.each(["bytes", "file"] as const)("local Whisper adapters (%s)", (kind) 
   });
 
   it("records ONNX failures and allows provider fallback", async () => {
-    mocks.resolveOnnxModelPreference.mockReturnValue("canary");
     const transcribe =
       kind === "bytes" ? mocks.transcribeWithOnnxCli : mocks.transcribeWithOnnxCliFile;
     const provider = kind === "file" ? "onnx-canary" : null;
@@ -96,7 +104,11 @@ describe.each(["bytes", "file"] as const)("local Whisper adapters (%s)", (kind) 
       notes: ["diagnostic"],
     });
     const run = createRun(kind);
+    run.options.env = { SUMMARIZE_TRANSCRIBER: "CANARY", SUMMARIZE_ONNX_PARAKEET_CMD: "available" };
     await expect(transcribeWithLocalOnnx(run)).resolves.toBeNull();
+    expect(transcribe).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: "canary" }),
+    );
     expect(run.notes).toEqual([
       "diagnostic",
       `${provider ?? "onnx"} failed; falling back to Whisper: failed`,
@@ -104,12 +116,15 @@ describe.each(["bytes", "file"] as const)("local Whisper adapters (%s)", (kind) 
   });
 
   it("passes through empty ONNX results without manufacturing diagnostics", async () => {
-    mocks.resolveOnnxModelPreference.mockReturnValue("parakeet");
     const transcribe =
       kind === "bytes" ? mocks.transcribeWithOnnxCli : mocks.transcribeWithOnnxCliFile;
     transcribe.mockResolvedValue({ text: null, provider: "onnx-parakeet", error: null, notes: [] });
     const run = createRun(kind);
+    run.options.env.SUMMARIZE_ONNX_PARAKEET_CMD = "available";
     await expect(transcribeWithLocalOnnx(run)).resolves.toBeNull();
+    expect(transcribe).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: "parakeet" }),
+    );
     expect(run.notes).toEqual([]);
   });
 
