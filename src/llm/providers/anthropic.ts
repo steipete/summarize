@@ -1,5 +1,4 @@
-import type { Context, Model, ThinkingLevel } from "@earendil-works/pi-ai";
-import type { Api } from "@earendil-works/pi-ai";
+import type { Api, Context, Model, ThinkingLevel } from "@earendil-works/pi-ai";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
 import {
   findCurrentAnthropicModel,
@@ -18,36 +17,6 @@ import {
   throwIfAssistantMessageFailed,
 } from "./shared.js";
 
-function effortToThinkingLevel(
-  effort: OpenAiReasoningEffort | undefined,
-): ThinkingLevel | undefined {
-  if (!effort || effort === "none") return undefined;
-  return effort;
-}
-
-/**
- * Decide the model and `reasoning` option to pass into the pi-ai Anthropic
- * adapter. Shared by non-streaming and streaming text dispatch.
- *
- * pi-ai enables extended thinking whenever the caller passes a `reasoning`
- * option (provided `model.reasoning` is true). So:
- *
- * - Registered models with `reasoning: true` (Claude 4+): forward `reasoning`.
- *   Registered Claude 4.x models also carry `compat.forceAdaptiveThinking`, so
- *   pi-ai emits the adaptive thinking form their backends expect.
- * - Registered models with `reasoning: false` (Claude 3 / 3.5): drop
- *   `reasoning` entirely; forwarding it would have pi-ai send a `thinking`
- *   block to an API that rejects it.
- * - Synthetic custom-gateway models (registry miss plus explicit
- *   `ANTHROPIC_BASE_URL` in front of newer Claude versions):
- *   `createSyntheticModel` hard-codes `reasoning: false` and sets no `compat`,
- *   so we flip a copy to `reasoning: true` AND set
- *   `compat.forceAdaptiveThinking`. Without the latter, pi-ai sends
- *   `thinking: { type: "enabled", budget_tokens }`, which Anthropic-on-Bedrock
- *   gateways reject (they require `thinking: { type: "adaptive" }` +
- *   `output_config.effort`). Setting it makes the synthetic model emit the same
- *   adaptive form that registered Claude 4.x models already do.
- */
 export function prepareAnthropicReasoning({
   baseModel,
   isSyntheticCustomGateway,
@@ -65,24 +34,21 @@ export function prepareAnthropicReasoning({
       `${baseModel.name} requires adaptive thinking; use --thinking low instead of none.`,
     );
   }
-  const reasoning = effortToThinkingLevel(reasoningEffort);
-  if (!reasoning) return { model: baseModel };
-  if (!baseModel.reasoning) {
-    if (isSyntheticCustomGateway || findCurrentAnthropicModel(baseModel.id)) {
-      return {
-        model: {
-          ...baseModel,
-          reasoning: true,
-          compat: { ...baseModel.compat, forceAdaptiveThinking: true },
-        },
-        reasoning,
-      };
-    }
-    // Registered but flagged unsupported (e.g. Claude 3/3.5): drop reasoning
-    // so pi-ai does not enable thinking on a model the API rejects it for.
+  if (!reasoningEffort || reasoningEffort === "none") return { model: baseModel };
+  if (baseModel.reasoning) return { model: baseModel, reasoning: reasoningEffort };
+  if (!isSyntheticCustomGateway && !findCurrentAnthropicModel(baseModel.id)) {
+    // Older registered models reject thinking options.
     return { model: baseModel };
   }
-  return { model: baseModel, reasoning };
+  // Newer gateway models need adaptive thinking even when absent from the SDK catalog.
+  return {
+    model: {
+      ...baseModel,
+      reasoning: true,
+      compat: { ...baseModel.compat, forceAdaptiveThinking: true },
+    },
+    reasoning: reasoningEffort,
+  };
 }
 
 function parseAnthropicErrorPayload(
@@ -198,11 +164,7 @@ export async function completeAnthropicDocument({
     throw new Error("Internal error: expected a document attachment for Anthropic.");
   }
   const baseUrl = resolveBaseUrlOverride(anthropicBaseUrlOverride) ?? "https://api.anthropic.com";
-  // Join onto the base URL so a path prefix on the override survives. Using
-  // `new URL("/v1/messages", baseUrl)` would treat the absolute path as
-  // root-relative and discard any prefix (e.g. a custom Anthropic-compatible
-  // gateway exposed at `https://host/anthropic` would lose `/anthropic` and
-  // POST to `https://host/v1/messages`). Mirror completeGoogleDocument's join.
+  // A root-relative URL would discard the gateway's path prefix.
   const url = new URL(`${baseUrl.replace(/\/$/, "")}/v1/messages`);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -242,10 +204,10 @@ export async function completeAnthropicDocument({
 
     const bodyText = await response.text();
     if (!response.ok) {
-      const error = new Error(`Anthropic API error (${response.status}).`);
-      (error as { statusCode?: number }).statusCode = response.status;
-      (error as { responseBody?: string }).responseBody = bodyText;
-      throw error;
+      throw Object.assign(new Error(`Anthropic API error (${response.status}).`), {
+        statusCode: response.status,
+        responseBody: bodyText,
+      });
     }
 
     const data = JSON.parse(bodyText) as {
