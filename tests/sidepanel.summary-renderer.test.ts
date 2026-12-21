@@ -20,6 +20,31 @@ describe("sidepanel summary renderer", () => {
     });
   }
 
+  type SummaryOptions = Parameters<typeof renderSummaryMarkdownDisplay>[0];
+
+  function renderSummary(
+    options: Pick<SummaryOptions, "hostEl" | "markdown" | "headerSetStatus"> &
+      Partial<SummaryOptions>,
+  ) {
+    const url = "https://example.com/watch";
+    renderSummaryMarkdownDisplay({
+      activeTabUrl: url,
+      autoSummarize: false,
+      currentSourceTitle: "Video",
+      currentSourceUrl: url,
+      hasSlides: false,
+      inputMode: "video",
+      md: { render: (value) => `<p>${value}</p>` },
+      phase: "idle",
+      renderInlineSlides: vi.fn(),
+      slidesEnabled: false,
+      slidesLayout: "gallery",
+      tabTitle: "Video",
+      tabUrl: url,
+      ...options,
+    });
+  }
+
   it("renders and clears empty states", () => {
     const hostEl = document.createElement("div");
     renderSummaryEmptyState({
@@ -47,16 +72,10 @@ describe("sidepanel summary renderer", () => {
     const hostEl = document.createElement("div");
     const copyButtonEl = createHeaderCopyButton();
     const renderInlineSlides = vi.fn();
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
+    renderSummary({
       headerSetStatus: vi.fn(),
       hostEl,
       copyButtonEl,
-      inputMode: "video",
       markdown: "[00:10] intro\n\n[link](https://example.com)",
       md: {
         render: (value) =>
@@ -64,18 +83,15 @@ describe("sidepanel summary renderer", () => {
             .replace("[00:10](timestamp:10)", '<a href="timestamp:10">00:10</a>')
             .replace("[link](https://example.com)", '<a href="https://example.com">link</a>'),
       },
-      phase: "done",
       renderInlineSlides,
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
     });
 
     const links = Array.from(hostEl.querySelectorAll("a"));
     expect(links[0]?.classList.contains("chatTimestamp")).toBe(true);
     expect(links[0]?.getAttribute("target")).toBeNull();
+    expect(links[0]?.hasAttribute("rel")).toBe(false);
     expect(links[1]?.getAttribute("target")).toBe("_blank");
+    expect(links[1]?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(renderInlineSlides).toHaveBeenCalledWith(hostEl, { fallback: true });
     expect(hostEl.querySelector(".render__copy")).toBeNull();
     expect(copyButtonEl.classList.contains("hidden")).toBe(false);
@@ -88,24 +104,11 @@ describe("sidepanel summary renderer", () => {
     const writeText = vi.fn(async () => {});
     setClipboard(writeText);
 
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
+    renderSummary({
       headerSetStatus: setStatus,
       hostEl,
       copyButtonEl,
-      inputMode: "video",
       markdown: "# Title\n\nBody",
-      md: { render: (value) => `<p>${value}</p>` },
-      phase: "done",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
     });
 
     copyButtonEl.click();
@@ -122,24 +125,11 @@ describe("sidepanel summary renderer", () => {
     const writeText = vi.fn(async () => {});
     setClipboard(writeText);
 
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
+    renderSummary({
       headerSetStatus: setStatus,
       hostEl,
       copyButtonEl,
-      inputMode: "video",
       markdown: "   ",
-      md: { render: (value) => `<p>${value}</p>` },
-      phase: "done",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
     });
 
     expect(hostEl.textContent).toContain("Summarize");
@@ -148,153 +138,69 @@ describe("sidepanel summary renderer", () => {
     expect(setStatus).not.toHaveBeenCalledWith(message("copied"));
   });
 
-  it("falls back to execCommand copy when clipboard write fails", async () => {
-    const hostEl = document.createElement("div");
-    const copyButtonEl = createHeaderCopyButton();
-    const setStatus = vi.fn();
-    const writeText = vi.fn(async () => {
-      throw new Error("blocked");
-    });
-    const execCommand = vi.fn(() => true);
-    setClipboard(writeText);
-    Object.assign(document, { execCommand });
+  it.each([true, false])(
+    "reports the fallback copy result when clipboard access fails (success=%s)",
+    async (success) => {
+      const copyButtonEl = createHeaderCopyButton();
+      const setStatus = vi.fn();
+      setClipboard(async () => {
+        throw new Error("blocked");
+      });
+      const execCommand = vi.fn(() => success);
+      Object.assign(document, { execCommand });
+      renderSummary({
+        headerSetStatus: setStatus,
+        hostEl: document.createElement("div"),
+        copyButtonEl,
+        markdown: "Body",
+      });
 
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
-      headerSetStatus: setStatus,
-      hostEl,
-      copyButtonEl,
-      inputMode: "video",
-      markdown: "Body",
-      md: { render: (value) => `<p>${value}</p>` },
-      phase: "done",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
-    });
+      copyButtonEl.click();
+      await Promise.resolve();
 
-    copyButtonEl.click();
-    await Promise.resolve();
-
-    expect(execCommand).toHaveBeenCalledWith("copy");
-    expect(setStatus).toHaveBeenCalledWith(message("copied"));
-  });
-
-  it("surfaces a failed execCommand fallback", async () => {
-    const hostEl = document.createElement("div");
-    const copyButtonEl = createHeaderCopyButton();
-    const setStatus = vi.fn();
-    const writeText = vi.fn(async () => {
-      throw new Error("blocked");
-    });
-    const execCommand = vi.fn(() => false);
-    setClipboard(writeText);
-    Object.assign(document, { execCommand });
-
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
-      headerSetStatus: setStatus,
-      hostEl,
-      copyButtonEl,
-      inputMode: "video",
-      markdown: "Body",
-      md: { render: (value) => `<p>${value}</p>` },
-      phase: "done",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
-    });
-
-    copyButtonEl.click();
-    await Promise.resolve();
-
-    expect(execCommand).toHaveBeenCalledWith("copy");
-    expect(setStatus).toHaveBeenCalledWith(message("copy.failed"));
-  });
+      expect(execCommand).toHaveBeenCalledWith("copy");
+      expect(setStatus).toHaveBeenCalledWith(success ? message("copied") : message("copy.failed"));
+      expect(document.querySelector("textarea")).toBeNull();
+    },
+  );
 
   it("falls back to the empty state and reports markdown render errors", () => {
     const hostEl = document.createElement("div");
     const setStatus = vi.fn();
 
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
+    renderSummary({
       autoSummarize: true,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
       headerSetStatus: setStatus,
       hostEl,
-      inputMode: "video",
       markdown: "",
       md: { render: (value) => value },
       phase: "connecting",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
     });
     expect(hostEl.textContent).toContain("Preparing summary");
 
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
+    renderSummary({
       headerSetStatus: setStatus,
       hostEl,
-      inputMode: "video",
       markdown: "body",
       md: {
         render: () => {
           throw new Error("broken markdown");
         },
       },
-      phase: "done",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
     });
     expect(setStatus).toHaveBeenCalledWith(
       message("error.message", { error: expect.stringContaining("broken markdown") }),
     );
 
-    renderSummaryMarkdownDisplay({
-      activeTabUrl: "https://example.com/watch",
-      autoSummarize: false,
-      currentSourceTitle: "Video",
-      currentSourceUrl: "https://example.com/watch",
-      hasSlides: false,
+    renderSummary({
       headerSetStatus: setStatus,
       hostEl,
-      inputMode: "video",
       markdown: "body",
       md: {
         render: () => {
           throw "bad markdown";
         },
       },
-      phase: "done",
-      renderInlineSlides: vi.fn(),
-      slidesEnabled: false,
-      slidesLayout: "gallery",
-      tabTitle: "Video",
-      tabUrl: "https://example.com/watch",
     });
     expect(setStatus).toHaveBeenCalledWith(message("error.message", { error: "bad markdown" }));
   });

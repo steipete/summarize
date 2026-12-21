@@ -13,7 +13,7 @@ import { createChatStreamRuntime } from "./chat-stream-runtime";
 import { createChatUiRuntime } from "./chat-ui-runtime";
 import { isPanelChatAvailable } from "./panel-capabilities";
 import { patchPanelState } from "./panel-state-store";
-import { parseTimestampHref } from "./timestamp-links";
+import { bindTimestampLinks } from "./timestamp-links";
 import type { ChatMessage, PanelState } from "./types";
 
 const CHAT_LIMITS: ChatHistoryLimits = {
@@ -190,17 +190,7 @@ export function createSidepanelChatRuntime({
     executeAgentLoop: automationRuntime.runAgentLoop,
   });
 
-  chatMessagesEl.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement | null;
-    const link = target?.closest("a.chatTimestamp") as HTMLAnchorElement | null;
-    const href = link?.getAttribute("href") ?? "";
-    if (!href.startsWith("timestamp:")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const seconds = parseTimestampHref(href);
-    if (seconds == null) return;
-    seekToTimestamp(seconds);
-  });
+  bindTimestampLinks(chatMessagesEl, seekToTimestamp);
 
   const migrateHistory = async (
     fromTabId: number | null,

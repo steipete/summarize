@@ -77,10 +77,7 @@ select {
   max-width: 100%;
 }
 
-.pickerPositioner[data-picker="length"] .pickerContent {
-  min-width: min(200px, 100%);
-}
-
+.pickerPositioner[data-picker="length"] .pickerContent,
 .pickerPositioner[data-picker="source"] .pickerContent {
   min-width: min(200px, 100%);
 }
@@ -128,14 +125,6 @@ select:focus {
 
 input[type="range"] {
   width: 100%;
-}
-
-.drawerFooter {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
 }
 
 .progress {
@@ -231,18 +220,6 @@ main {
   }
   100% {
     transform: translateX(160%);
-  }
-}
-
-@keyframes chatPulse {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 0.9;
-    transform: translateY(-2px);
   }
 }
 

@@ -9,6 +9,7 @@ import {
   shouldInvalidateCurrentSource,
 } from "./session-policy";
 import type { SetupDisplay } from "./setup-runtime";
+import { resolveSlidesInputMode } from "./slides-session-state";
 import type { PanelPhase, PanelState, UiState } from "./types";
 
 type AppearanceControlsLike = {
@@ -61,7 +62,6 @@ type UiStateRuntimeOpts = {
   maybeStartPendingSummaryRunForUrl: (url: string | null) => boolean;
   maybeStartPendingSlidesForUrl: (url: string | null) => void;
   requestSlidesCapture: () => void;
-  resolveActiveSlidesRunId: () => string | null;
   applyPanelCache: (payload: PanelCachePayload, opts?: { preserveChat?: boolean }) => void;
   resetSummaryView: (opts?: { preserveChat?: boolean }) => void;
   abortSummaryStream: () => void;
@@ -90,14 +90,7 @@ type UiStateRuntimeOpts = {
 };
 
 function applyCachedOrReset(
-  opts: Pick<
-    UiStateRuntimeOpts,
-    | "panelState"
-    | "panelCacheController"
-    | "applyPanelCache"
-    | "requestSlidesCapture"
-    | "resetSummaryView"
-  >,
+  opts: UiStateRuntimeOpts,
   tabId: number | null,
   url: string | null,
   preserveChat: boolean,
@@ -114,16 +107,12 @@ function applyCachedOrReset(
       ) {
         opts.requestSlidesCapture();
       }
-    } else {
-      opts.panelState.currentSource = null;
-      opts.resetSummaryView({ preserveChat });
-      opts.panelCacheController.request(tabId, url, preserveChat);
+      return;
     }
-    return;
   }
-
   opts.panelState.currentSource = null;
   opts.resetSummaryView({ preserveChat });
+  if (tabId && url) opts.panelCacheController.request(tabId, url, preserveChat);
 }
 
 export function createUiStateRuntime(opts: UiStateRuntimeOpts) {
@@ -191,7 +180,6 @@ export function createUiStateRuntime(opts: UiStateRuntimeOpts) {
           nextTabUrl ?? opts.navigationRuntime.getLastAgentNavigationUrl(),
         );
       }
-      const previousTabId = activeTabId;
       patchPanelState(opts.panelState, "navigation", {
         activeTabId: nextTabId,
         activeTabUrl: nextTabUrl,
@@ -202,7 +190,7 @@ export function createUiStateRuntime(opts: UiStateRuntimeOpts) {
       if (navigation.shouldClearChat) {
         void opts.clearChatHistoryForActiveTab();
       } else if (navigation.shouldMigrateChat) {
-        void opts.migrateChatHistory(previousTabId, nextTabId, nextTabUrl);
+        void opts.migrateChatHistory(activeTabId, nextTabId, nextTabUrl);
       }
       if (navigation.nextInputMode) {
         patchPanelState(opts.panelState, "slidesSession", { inputMode: navigation.nextInputMode });
@@ -278,8 +266,7 @@ export function createUiStateRuntime(opts: UiStateRuntimeOpts) {
     if (!opts.panelState.slidesSession.slidesEnabled) opts.hideSlideNotice();
     if (
       opts.panelState.slidesSession.slidesEnabled &&
-      (opts.panelState.slidesSession.inputModeOverride ??
-        opts.panelState.slidesSession.inputMode) === "video"
+      resolveSlidesInputMode(opts.panelState.slidesSession) === "video"
     ) {
       opts.maybeApplyPendingSlidesSummary();
       opts.maybeStartPendingSummaryRunForUrl(nextTabUrl ?? null);
@@ -344,14 +331,12 @@ export function createUiStateRuntime(opts: UiStateRuntimeOpts) {
         opts.headerController.setBaseTitle(nextTabTitle);
       }
     }
-    if (!opts.panelState.currentSource) {
-      if (!ignoreTransientTabState) {
-        opts.panelState.lastMeta = { inputSummary: null, model: null, modelLabel: null };
-        opts.headerController.setBaseTitle(
-          nextTabTitle || nextTabUrl || extensionMessage("brand.name"),
-        );
-        opts.headerController.setBaseSubtitle("");
-      }
+    if (!opts.panelState.currentSource && !ignoreTransientTabState) {
+      opts.panelState.lastMeta = { inputSummary: null, model: null, modelLabel: null };
+      opts.headerController.setBaseTitle(
+        nextTabTitle || nextTabUrl || extensionMessage("brand.name"),
+      );
+      opts.headerController.setBaseSubtitle("");
     }
     if (!opts.isStreaming()) {
       opts.headerController.setStatus(state.status);
