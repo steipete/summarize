@@ -5,7 +5,7 @@ type Rgb = { r: number; g: number; b: number };
 export const CLI_THEME_NAMES = ["aurora", "ember", "moss", "mono"] as const;
 export type CliThemeName = (typeof CLI_THEME_NAMES)[number];
 
-export type ThemeRole =
+type ThemeRole =
   | "heading"
   | "accent"
   | "accentStrong"
@@ -95,7 +95,7 @@ const THEMES: Record<CliThemeName, ThemePalette> = {
   },
 };
 
-export const DEFAULT_CLI_THEME: CliThemeName = "aurora";
+const DEFAULT_CLI_THEME: CliThemeName = "aurora";
 
 export function listCliThemes(): CliThemeName[] {
   return [...CLI_THEME_NAMES];

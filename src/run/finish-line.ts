@@ -23,10 +23,9 @@ export {
   buildSummaryFinishLabel,
   type ExtractDiagnosticsForFinishLine,
 } from "./finish-line-labels.js";
-export { buildLengthPartsForFinishLine, type ExtractedForLengths } from "./finish-line-lengths.js";
+export { buildLengthPartsForFinishLine } from "./finish-line-lengths.js";
 
-export type FinishLineText = { line: string; details: string | null };
-export type FinishLineModel = { lineParts: string[]; detailParts: string[] };
+type FinishLineText = { line: string; details: string | null };
 type FinishLineOptions = {
   elapsedMs: number;
   elapsedLabel?: string | CliMessage | null;
@@ -77,12 +76,6 @@ export function writeFinishLine(
   if (detailed && text.details) stderr.write(`${theme ? theme.dim(text.details) : text.details}\n`);
 }
 
-export function buildFinishLineText(
-  options: FinishLineOptions & { detailed: boolean },
-): FinishLineText {
-  return formatFinishLineText(buildFinishLineModel(options), options.detailed);
-}
-
 export function buildFinishLineVariants({
   compactExtraParts,
   detailedExtraParts,
@@ -105,14 +98,8 @@ export function buildFinishLineVariants({
   };
 }
 
-export function formatFinishLineText(model: FinishLineModel, detailed: boolean): FinishLineText {
-  return {
-    line: model.lineParts.join(" · "),
-    details: detailed && model.detailParts.length ? model.detailParts.join(" | ") : null,
-  };
-}
-
-export function buildFinishLineModel({
+export function buildFinishLineText({
+  detailed,
   elapsedMs,
   elapsedLabel,
   label,
@@ -121,7 +108,7 @@ export function buildFinishLineModel({
   costUsd,
   extraParts,
   locale = "en",
-}: FinishLineOptions): FinishLineModel {
+}: FinishLineOptions & { detailed: boolean }): FinishLineText {
   const t = createCliTranslator(locale);
   const compact = extraParts?.find(
     (part): part is Extract<FinishPart, { kind: "compactTranscript" }> =>
@@ -129,11 +116,13 @@ export function buildFinishLineModel({
   );
   const count = (value: number | null) =>
     value === null ? t("finish.unknown") : formatCompactCount(value, locale);
+  const formatMediaDuration = (seconds: number, approximate: boolean) =>
+    approximate
+      ? formatMinutesSmart(seconds / 60, locale)
+      : formatDurationSecondsSmart(seconds, locale);
   const compactText = compact
     ? t("finish.compactTranscript", {
-        duration: compact.approximate
-          ? formatMinutesSmart(compact.durationSeconds / 60, locale)
-          : formatDurationSecondsSmart(compact.durationSeconds, locale),
+        duration: formatMediaDuration(compact.durationSeconds, compact.approximate),
         media: compact.media,
         words: compact.words,
         count: count(compact.words),
@@ -186,6 +175,9 @@ export function buildFinishLineModel({
     model ? formatModelLabelForDisplay(model) : null,
     tokens,
   ].filter((part): part is string => part !== null);
+  const line = lineParts.join(" · ");
+  if (!detailed) return { line, details: null };
+
   const lengths: string[] = [];
   const misc: string[] = [];
   for (const part of extraParts ?? []) {
@@ -196,9 +188,7 @@ export function buildFinishLineModel({
           ...part.values,
           duration:
             typeof part.values.durationSeconds === "number"
-              ? part.values.approximate
-                ? formatMinutesSmart(part.values.durationSeconds / 60, locale)
-                : formatDurationSecondsSmart(part.values.durationSeconds, locale)
+              ? formatMediaDuration(part.values.durationSeconds, Boolean(part.values.approximate))
               : "",
         }),
       );
@@ -214,5 +204,6 @@ export function buildFinishLineModel({
   if (report.services.apify.requests > 0)
     services.push(`apify=${count(report.services.apify.requests)}`);
   if (services.length) detailParts.push(t("finish.services", { services: services.join(" ") }));
-  return { lineParts, detailParts: [...detailParts, ...misc] };
+  const details = detailParts.concat(misc);
+  return { line, details: details.length ? details.join(" | ") : null };
 }

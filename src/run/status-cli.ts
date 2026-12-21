@@ -34,7 +34,7 @@ type StatusProvider = {
   models?: string[];
 };
 
-export type StatusReport = {
+type StatusReport = {
   model: StatusModel;
   presets: StatusPreset[];
   providers: StatusProvider[];
@@ -320,7 +320,7 @@ async function applyProviderProbes({
   }
 }
 
-export async function buildStatusReport({
+async function buildStatusReport({
   env,
   fetchImpl,
   probe,
