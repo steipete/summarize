@@ -28,16 +28,7 @@ export async function runPiCli(options: ResolvedCliRunOptions): Promise<CliRunRe
     if (options.systemPrompt) args.push("--system-prompt", options.systemPrompt);
     if (options.requestedModel) args.push("--model", options.requestedModel);
     args.push(`@${promptPath}`);
-    const { stdout } = await execCliWithInput({
-      execFileImpl: options.execFileImpl,
-      cmd: options.binary,
-      args,
-      input: "",
-      timeoutMs: options.timeoutMs,
-      env: options.env,
-      cwd: isolatedCwd ?? options.cwd,
-      signal: options.signal,
-    });
+    const stdout = await execCliWithInput({ ...options, args, cwd: isolatedCwd ?? options.cwd });
     return parsePiOutputFromJsonl(stdout);
   } finally {
     if (promptDir) await fs.rm(promptDir, { recursive: true, force: true }).catch(() => {});
