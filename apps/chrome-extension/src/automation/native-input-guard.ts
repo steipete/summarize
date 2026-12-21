@@ -33,17 +33,7 @@ export function updateArmedTabs(args: {
   return true;
 }
 
-export function updateNativeInputArmedTabs(args: {
-  armedTabs: Set<number> | Map<number, string>;
-  senderHasTab: boolean;
-  tabId?: number;
-  enabled?: boolean;
-  capability?: string | null;
-}): boolean {
-  return updateArmedTabs(args);
-}
-
-export function getArmedTabGuardError(args: {
+function getArmedTabGuardError(args: {
   armedTabs: Set<number> | Map<number, string>;
   senderTabId?: number;
   feature: string;
@@ -73,7 +63,7 @@ export function getArtifactsGuardError(args: {
   return getArmedTabGuardError({ ...args, feature: "Artifacts bridge" });
 }
 
-export async function withArmedTab<T, TMessage extends { tabId: number; enabled: boolean }>(args: {
+async function withArmedTab<T, TMessage extends { tabId: number; enabled: boolean }>(args: {
   enabled: boolean;
   tabId: number;
   armMessage: (input: { tabId: number; enabled: boolean }) => TMessage;

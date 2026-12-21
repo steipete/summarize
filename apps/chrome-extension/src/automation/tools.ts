@@ -4,9 +4,12 @@ import type {
 } from "@steipete/summarize-core/runtime";
 import { hasDebuggerCapability } from "../lib/automation-capabilities";
 import { message as uiMessage } from "../lib/i18n";
-import { executeAskUserWhichElementTool } from "./ask-user-which-element";
-import { executeNavigateTool } from "./navigate";
-import { executeReplTool } from "./repl";
+import {
+  executeAskUserWhichElementTool,
+  type AskUserWhichElementArgs,
+} from "./ask-user-which-element";
+import { executeNavigateTool, type NavigateArgs } from "./navigate";
+import { executeReplTool, type ReplArgs } from "./repl";
 import { executeSkillTool, type SkillToolArgs } from "./skills";
 import { getActiveTabUrl } from "./tools/active-tab";
 import { executeArtifactsTool, type ArtifactsToolArgs } from "./tools/artifacts";
@@ -28,30 +31,6 @@ export type AutomationToolName = (typeof TOOL_NAMES)[number];
 
 export function getAutomationToolNames(): AutomationToolName[] {
   return TOOL_NAMES.filter((name) => name !== "debugger" || hasDebuggerCapability());
-}
-
-function buildToolResultMessage({
-  toolCallId,
-  toolName,
-  text,
-  isError,
-  details,
-}: {
-  toolCallId: string;
-  toolName: string;
-  text: string;
-  isError: boolean;
-  details?: unknown;
-}): ToolResultMessage {
-  return {
-    role: "toolResult",
-    toolCallId,
-    toolName,
-    content: [{ type: "text", text }],
-    details,
-    isError,
-    timestamp: Date.now(),
-  };
 }
 
 async function maybeNotifyUserScriptsNotice(message: string) {
@@ -77,16 +56,22 @@ async function maybeNotifyUserScriptsNotice(message: string) {
 }
 
 export async function executeToolCall(toolCall: ToolCall): Promise<ToolResultMessage> {
+  const reply = (
+    { text, details }: { text: string; details?: unknown },
+    isError = false,
+  ): ToolResultMessage => ({
+    role: "toolResult",
+    toolCallId: toolCall.id,
+    toolName: toolCall.name,
+    content: [{ type: "text", text }],
+    details,
+    isError,
+    timestamp: Date.now(),
+  });
+
   try {
     if (toolCall.name === "navigate") {
-      const result = await executeNavigateTool(
-        toolCall.arguments as {
-          url?: string;
-          newTab?: boolean;
-          listTabs?: boolean;
-          switchToTab?: number;
-        },
-      );
+      const result = await executeNavigateTool(toolCall.arguments as NavigateArgs);
       let text = "";
       if (result.tabs) {
         text =
@@ -107,99 +92,35 @@ export async function executeToolCall(toolCall: ToolCall): Promise<ToolResultMes
         );
         text = `${text}\n\nSkills:\n${skillLines.join("\n")}`;
       }
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text,
-        isError: false,
-        details: result,
-      });
+      return reply({ text, details: result });
     }
 
     if (toolCall.name === "repl") {
-      const result = await executeReplTool(toolCall.arguments as { title: string; code: string });
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text: result.output,
-        isError: false,
-        details: result.files?.length ? { files: result.files } : undefined,
-      });
+      const { output, files } = await executeReplTool(toolCall.arguments as ReplArgs);
+      return reply({ text: output, details: files?.length ? { files } : undefined });
     }
-
     if (toolCall.name === "ask_user_which_element") {
       const result = await executeAskUserWhichElementTool(
-        toolCall.arguments as { message?: string },
+        toolCall.arguments as AskUserWhichElementArgs,
       );
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text: `Selected ${result.selector}`,
-        isError: false,
-        details: result,
-      });
+      return reply({ text: `Selected ${result.selector}`, details: result });
     }
-
     if (toolCall.name === "skill") {
-      const result = await executeSkillTool(toolCall.arguments as SkillToolArgs, getActiveTabUrl);
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text: result.text,
-        isError: false,
-        details: result.details,
-      });
+      return reply(await executeSkillTool(toolCall.arguments as SkillToolArgs, getActiveTabUrl));
     }
-
     if (toolCall.name === "debugger") {
-      const result = await executeDebuggerTool(
-        toolCall.arguments as { action?: string; code?: string },
-      );
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text: result.text,
-        isError: false,
-        details: result.details,
-      });
+      return reply(await executeDebuggerTool(toolCall.arguments));
     }
-
     if (toolCall.name === "summarize") {
-      const result = await executeSummarizeTool(toolCall.arguments as SummarizeToolArgs);
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text: result.text,
-        isError: false,
-        details: result.details,
-      });
+      return reply(await executeSummarizeTool(toolCall.arguments as SummarizeToolArgs));
     }
-
     if (toolCall.name === "artifacts") {
-      const result = await executeArtifactsTool(toolCall.arguments as ArtifactsToolArgs);
-      return buildToolResultMessage({
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        text: result.text,
-        isError: false,
-        details: result.details,
-      });
+      return reply(await executeArtifactsTool(toolCall.arguments as ArtifactsToolArgs));
     }
-
-    return buildToolResultMessage({
-      toolCallId: toolCall.id,
-      toolName: toolCall.name,
-      text: `Unknown tool: ${toolCall.name}`,
-      isError: true,
-    });
+    return reply({ text: `Unknown tool: ${toolCall.name}` }, true);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (toolCall.name === "repl") await maybeNotifyUserScriptsNotice(message).catch(() => {});
-    return buildToolResultMessage({
-      toolCallId: toolCall.id,
-      toolName: toolCall.name,
-      text: message,
-      isError: true,
-    });
+    return reply({ text: message }, true);
   }
 }
