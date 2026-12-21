@@ -4,10 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { chromium, expect, firefox } from "@playwright/test";
-import type {
-  AgentAssistantMessage as AssistantMessage,
-  AgentMessage as Message,
-} from "@steipete/summarize-core/runtime";
+import type { AgentAssistantMessage as AssistantMessage } from "@steipete/summarize-core/runtime";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const consoleErrorAllowlist: RegExp[] = [];
@@ -90,7 +87,7 @@ export function buildUiState(overrides: Partial<UiState>): UiState {
   };
 }
 
-export function buildAssistant(text: string): AssistantMessage {
+function buildAssistant(text: string): AssistantMessage {
   return {
     role: "assistant",
     content: [{ type: "text", text }],
@@ -630,5 +627,3 @@ export async function closeExtension(context: BrowserContext, userDataDir: strin
   // Chromium can finish writing its profile just after context shutdown.
   fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
-
-export type ChatLikeMessage = Message;
