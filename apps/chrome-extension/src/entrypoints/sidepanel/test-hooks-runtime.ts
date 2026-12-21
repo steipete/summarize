@@ -1,4 +1,4 @@
-import type { BgToPanel, UiState } from "../../lib/panel-contracts";
+import type { UiState } from "../../lib/panel-contracts";
 import type { SidepanelDom } from "./dom";
 import { isPanelChatAvailable } from "./panel-capabilities";
 import { patchPanelState } from "./panel-state-store";
@@ -88,9 +88,7 @@ export function registerSidepanelRuntimeTestHooks({
       panelState.ui = state;
       stateEffectsRuntime.applyUiState(state);
     },
-    applyBgMessage: (message: BgToPanel) => {
-      stateEffectsRuntime.handleBgMessage(message);
-    },
+    applyBgMessage: stateEffectsRuntime.handleBgMessage,
     applySummarySnapshot: runRuntime.summaryRunRuntime.applySnapshot,
     applySummaryMarkdown: (markdown) => {
       renderMarkdown(markdown);

@@ -12,7 +12,7 @@ import {
   hasUserChatMessage,
 } from "./chat-state";
 import { patchPanelState, replacePanelChatMessage } from "./panel-state-store";
-import { parseTimestampSeconds } from "./timestamp-links";
+import { decorateMarkdownLinks, linkifyTimestamps } from "./timestamp-links";
 import type { ChatMessage, PanelState } from "./types";
 
 type RenderOptions = { prepend?: boolean; scroll?: boolean };
@@ -41,8 +41,6 @@ export class ChatController {
 
   private readonly scrollToBottom?: () => void;
   private readonly onNewContent?: () => void;
-
-  private readonly timestampPattern = /\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g;
 
   constructor(opts: ChatControllerOptions) {
     this.messagesEl = opts.messagesEl;
@@ -158,14 +156,14 @@ export class ChatController {
       const msgEl = this.messagesEl.querySelector<HTMLElement>(`[data-id="${lastMsg.id}"]`);
       if (msgEl) {
         if (content.trim()) {
-          msgEl.innerHTML = this.markdown.render(this.linkifyTimestamps(content));
+          msgEl.innerHTML = this.markdown.render(linkifyTimestamps(content));
           msgEl.removeAttribute("data-placeholder");
         } else {
           this.renderTypingIndicator(msgEl);
           msgEl.setAttribute("data-placeholder", "true");
         }
         msgEl.classList.add("streaming");
-        this.decorateAnchors(msgEl);
+        decorateMarkdownLinks(msgEl);
         this.onNewContent?.();
         this.scrollToBottom?.();
       }
@@ -229,14 +227,6 @@ export class ChatController {
     }
   }
 
-  private linkifyTimestamps(content: string): string {
-    return content.replace(this.timestampPattern, (match, time) => {
-      const seconds = parseTimestampSeconds(time);
-      if (seconds == null) return match;
-      return `[${time}](timestamp:${seconds})`;
-    });
-  }
-
   private createMessageElement(message: ChatMessage): HTMLDivElement {
     const msgEl = document.createElement("div");
     msgEl.className = `chatMessage ${message.role}`;
@@ -248,7 +238,7 @@ export class ChatController {
         ? message.content.filter((part) => part.type === "toolCall")
         : [];
       if (text.trim() || toolCalls.length) {
-        msgEl.innerHTML = this.markdown.render(this.linkifyTimestamps(text));
+        msgEl.innerHTML = this.markdown.render(linkifyTimestamps(text));
         if (text.trim() && toolCalls.length) msgEl.append(document.createElement("hr"));
         for (const call of toolCalls) {
           const heading = document.createElement("p");
@@ -267,7 +257,7 @@ export class ChatController {
         msgEl.classList.add("streaming");
         msgEl.setAttribute("data-placeholder", "true");
       }
-      this.decorateAnchors(msgEl);
+      decorateMarkdownLinks(msgEl);
     } else if (message.role === "toolResult") {
       msgEl.classList.add("tool");
       if (message.isError) msgEl.classList.add("error");
@@ -319,20 +309,6 @@ export class ChatController {
     }
 
     return msgEl;
-  }
-
-  private decorateAnchors(root: HTMLElement) {
-    for (const a of Array.from(root.querySelectorAll("a"))) {
-      const href = a.getAttribute("href") ?? "";
-      if (href.startsWith("timestamp:")) {
-        a.classList.add("chatTimestamp");
-        a.removeAttribute("target");
-        a.removeAttribute("rel");
-        continue;
-      }
-      a.setAttribute("target", "_blank");
-      a.setAttribute("rel", "noopener noreferrer");
-    }
   }
 }
 

@@ -66,6 +66,12 @@ describe("sidepanel presentation runtime", () => {
       inputMode: undefined,
     });
 
+    dom.renderEl.innerHTML = '<a class="chatTimestamp" href="timestamp:74"><span>1:14</span></a>';
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    dom.renderEl.querySelector("span")?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(send).toHaveBeenLastCalledWith({ type: "panel:seek", seconds: 74 });
+
     const retryLastAction = vi.fn();
     runtime.feedback.bindActions(retryLastAction);
     runtime.feedback.errorController.showPanelError("Failure");

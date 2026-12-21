@@ -11,7 +11,9 @@ afterEach(() => {
 
 it("refreshes model presets from either model control without involving the language controls", () => {
   const html = readFileSync("apps/chrome-extension/src/entrypoints/options/index.html", "utf8");
-  document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+  const page = new DOMParser().parseFromString(html, "text/html");
+  page.querySelector("script")?.remove();
+  document.body.innerHTML = page.body.innerHTML;
   const elements = getOptionsElements();
   const refreshModelsIfStale = vi.fn();
   const scheduleAutoSave = vi.fn();

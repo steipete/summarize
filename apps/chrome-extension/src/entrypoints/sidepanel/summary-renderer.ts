@@ -6,7 +6,7 @@ import {
 } from "../../lib/i18n";
 import { selectMarkdownForLayout } from "./slides-state";
 import { buildSummaryEmptyState } from "./summary-empty-state";
-import { linkifyTimestamps } from "./timestamp-links";
+import { decorateMarkdownLinks, linkifyTimestamps } from "./timestamp-links";
 import type { PanelPhase } from "./types";
 
 const scrollRestoreVersions = new WeakMap<HTMLElement, number>();
@@ -37,21 +37,17 @@ function configureCopyButton({
 }
 
 function preserveHostScroll(hostEl: HTMLElement, render: () => void) {
-  const scrollEl = hostEl.closest("main") as HTMLElement | null;
-  const restoreVersion = scrollEl ? (scrollRestoreVersions.get(scrollEl) ?? 0) + 1 : 0;
-  if (scrollEl) {
-    scrollRestoreVersions.set(scrollEl, restoreVersion);
-  }
-  const previousTop = scrollEl?.scrollTop ?? 0;
-  const previousDistanceFromBottom = scrollEl
-    ? scrollEl.scrollHeight - previousTop - scrollEl.clientHeight
-    : Number.POSITIVE_INFINITY;
-  const shouldPreserve = Boolean(scrollEl) && previousTop > 0 && previousDistanceFromBottom >= 0;
+  const scrollEl = hostEl.closest("main");
+  if (!scrollEl) return render();
+  const restoreVersion = (scrollRestoreVersions.get(scrollEl) ?? 0) + 1;
+  scrollRestoreVersions.set(scrollEl, restoreVersion);
+  const previousTop = scrollEl.scrollTop;
+  const previousDistanceFromBottom = scrollEl.scrollHeight - previousTop - scrollEl.clientHeight;
   const wasNearBottom = previousDistanceFromBottom < 32;
 
   render();
 
-  if (!scrollEl || !shouldPreserve) return;
+  if (previousTop <= 0 || previousDistanceFromBottom < 0) return;
 
   const restore = () => {
     if (scrollRestoreVersions.get(scrollEl) !== restoreVersion) return;
@@ -79,10 +75,9 @@ async function copySummaryText({
     headerSetStatus(uiMessage("copied"));
     return;
   } catch {
-    // fallback
+    // Clipboard access can be denied in an unfocused panel.
   }
   const selection = document.getSelection();
-  const range = document.createRange();
   const ghost = document.createElement("textarea");
   ghost.value = trimmed;
   ghost.setAttribute("readonly", "true");
@@ -94,7 +89,6 @@ async function copySummaryText({
   const ok = document.execCommand("copy");
   ghost.remove();
   selection?.removeAllRanges();
-  range.detach();
   headerSetStatus(ok ? uiMessage("copied") : uiMessage("copy.failed"));
 }
 
@@ -204,16 +198,6 @@ export function renderSummaryMarkdownDisplay({
     headerSetStatus(uiMessage("error.message", { error: message }));
     return;
   }
-  for (const a of Array.from(hostEl.querySelectorAll("a"))) {
-    const href = a.getAttribute("href") ?? "";
-    if (href.startsWith("timestamp:")) {
-      a.classList.add("chatTimestamp");
-      a.removeAttribute("target");
-      a.removeAttribute("rel");
-      continue;
-    }
-    a.setAttribute("target", "_blank");
-    a.setAttribute("rel", "noopener noreferrer");
-  }
+  decorateMarkdownLinks(hostEl);
   renderInlineSlides(hostEl, { fallback: true });
 }

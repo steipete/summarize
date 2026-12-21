@@ -3,6 +3,7 @@ import { getDaemonOrigin } from "../../lib/daemon-url";
 import { message as uiMessage, type LocalizedText } from "../../lib/i18n";
 import type { Settings, SlidesLayout } from "../../lib/settings";
 import { patchPanelState } from "./panel-state-store";
+import { resolveSlidesInputMode } from "./slides-session-state";
 import type { SlideTextMode } from "./slides-state";
 import { resolveSlidesRenderLayout } from "./slides-view-policy";
 import type { PanelState } from "./types";
@@ -69,10 +70,6 @@ async function fetchSlideTools(
 }
 
 export function createSummarizeControlRuntime(options: SummarizeControlRuntimeOptions) {
-  const getEffectiveMode = () =>
-    options.panelState.slidesSession.inputModeOverride ??
-    options.panelState.slidesSession.inputMode;
-
   const handleSlidesTextModeChange = (next: SlideTextMode) => {
     if (next === "ocr" && !options.panelState.slidesSession.slidesOcrEnabled) return;
     if (!options.slidesTextController.setTextMode(next)) return;
@@ -118,7 +115,7 @@ export function createSummarizeControlRuntime(options: SummarizeControlRuntimeOp
     });
     await options.patchSettings({ slidesEnabled: value.slides });
 
-    if (value.slides && getEffectiveMode() === "video") {
+    if (value.slides && resolveSlidesInputMode(options.panelState.slidesSession) === "video") {
       options.maybeApplyPendingSlidesSummary();
       options.maybeStartPendingSlidesForUrl(options.panelState.navigation.activeTabUrl);
     }
@@ -152,7 +149,7 @@ export function createSummarizeControlRuntime(options: SummarizeControlRuntimeOp
     options.renderSlidesHostEl.dataset.layout = resolveSlidesRenderLayout({
       preferredLayout: options.panelState.slidesSession.slidesLayout,
       slidesEnabled: options.panelState.slidesSession.slidesEnabled,
-      inputMode: getEffectiveMode(),
+      inputMode: resolveSlidesInputMode(options.panelState.slidesSession),
     });
     options.renderMarkdownDisplay();
     options.applySlidesRendererLayout();
