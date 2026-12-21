@@ -1,6 +1,6 @@
 import { resolveLocalDirectMediaSource } from "@steipete/summarize-core/content/local-file";
 import type { ExtractedLinkContent } from "../content/index.js";
-import { extractYouTubeVideoId, isDirectVideoInput, isYouTubeUrl } from "../content/index.js";
+import { extractYouTubeVideoId, isDirectVideoInput } from "../content/index.js";
 import { buildDirectSourceId, buildYoutubeSourceId } from "./source-id.js";
 import type { SlideSource } from "./types.js";
 
@@ -16,6 +16,18 @@ function resolveLocalDirectVideoSource(raw: string): SlideSource | null {
   };
 }
 
+function youtubeSource(videoId: string): SlideSource {
+  return {
+    url: `https://www.youtube.com/watch?v=${videoId}`,
+    kind: "youtube",
+    sourceId: buildYoutubeSourceId(videoId),
+  };
+}
+
+function directSource(url: string): SlideSource {
+  return { url, kind: "direct", sourceId: buildDirectSourceId(url) };
+}
+
 export function resolveSlideSource({
   url,
   extracted,
@@ -28,13 +40,7 @@ export function resolveSlideSource({
     extractYouTubeVideoId(extracted.video?.url ?? "") ??
     extractYouTubeVideoId(extracted.url) ??
     extractYouTubeVideoId(url);
-  if (youtubeCandidate) {
-    return {
-      url: `https://www.youtube.com/watch?v=${youtubeCandidate}`,
-      kind: "youtube",
-      sourceId: buildYoutubeSourceId(youtubeCandidate),
-    };
-  }
+  if (youtubeCandidate) return youtubeSource(youtubeCandidate);
 
   if (
     extracted.video?.kind === "direct" ||
@@ -42,24 +48,7 @@ export function resolveSlideSource({
     isDirectVideoInput(url)
   ) {
     const normalized = directUrl || url;
-    return (
-      resolveLocalDirectVideoSource(normalized) ?? {
-        url: normalized,
-        kind: "direct",
-        sourceId: buildDirectSourceId(normalized),
-      }
-    );
-  }
-
-  if (isYouTubeUrl(url)) {
-    const fallbackId = extractYouTubeVideoId(url);
-    if (fallbackId) {
-      return {
-        url: `https://www.youtube.com/watch?v=${fallbackId}`,
-        kind: "youtube",
-        sourceId: buildYoutubeSourceId(fallbackId),
-      };
-    }
+    return resolveLocalDirectVideoSource(normalized) ?? directSource(normalized);
   }
 
   return null;
@@ -67,35 +56,7 @@ export function resolveSlideSource({
 
 export function resolveSlideSourceFromUrl(url: string): SlideSource | null {
   const youtubeCandidate = extractYouTubeVideoId(url);
-  if (youtubeCandidate) {
-    return {
-      url: `https://www.youtube.com/watch?v=${youtubeCandidate}`,
-      kind: "youtube",
-      sourceId: buildYoutubeSourceId(youtubeCandidate),
-    };
-  }
+  if (youtubeCandidate) return youtubeSource(youtubeCandidate);
 
-  const localSource = resolveLocalDirectVideoSource(url);
-  if (localSource) return localSource;
-
-  if (isDirectVideoInput(url)) {
-    return {
-      url,
-      kind: "direct",
-      sourceId: buildDirectSourceId(url),
-    };
-  }
-
-  if (isYouTubeUrl(url)) {
-    const fallbackId = extractYouTubeVideoId(url);
-    if (fallbackId) {
-      return {
-        url: `https://www.youtube.com/watch?v=${fallbackId}`,
-        kind: "youtube",
-        sourceId: buildYoutubeSourceId(fallbackId),
-      };
-    }
-  }
-
-  return null;
+  return resolveLocalDirectVideoSource(url) ?? (isDirectVideoInput(url) ? directSource(url) : null);
 }
