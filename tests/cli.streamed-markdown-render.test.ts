@@ -1,167 +1,94 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { stripVTControlCharacters } from "node:util";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
+import { cliHomeWithPrices, fetchExampleArticle } from "./helpers/cli-home.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
-import { captureStream as collectStream } from "./helpers/streams.js";
+import { captureStream, discardStream } from "./helpers/streams.js";
 
-const htmlResponse = (html: string, status = 200) =>
-  new Response(html, {
-    status,
-    headers: { "Content-Type": "text/html" },
-  });
-
-const mocks = vi.hoisted(() => ({
-  streamSimple: vi.fn(),
-  getModel: vi.fn(() => {
-    throw new Error("no model");
-  }),
-}));
+const streamSimple = vi.hoisted(() => vi.fn());
 
 vi.mock("@earendil-works/pi-ai/compat", () => ({
-  streamSimple: mocks.streamSimple,
-  getModel: mocks.getModel,
+  streamSimple,
+  getModel: () => {
+    throw new Error("no model");
+  },
 }));
 
-describe("cli streamed markdown rendering", () => {
-  it("streams rendered markdown (append-only) when stdout is a TTY", async () => {
-    mocks.streamSimple.mockImplementation(() =>
-      makeTextDeltaStream(
-        ["[A](https://example.com)\n"],
-        makeAssistantMessage({
-          text: "[A](https://example.com)\n",
-          usage: { input: 100, output: 50, totalTokens: 150 },
-        }),
-      ),
-    );
-    const root = mkdtempSync(join(tmpdir(), "summarize-stream-md-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
+async function render(chunks: string[], term?: string, flags: string[] = []) {
+  streamSimple.mockImplementationOnce(() =>
+    makeTextDeltaStream(
+      chunks,
+      makeAssistantMessage({
+        text: chunks.join(""),
+        usage: { input: 100, output: 50 },
       }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
+    ),
+  );
+  const home = cliHomeWithPrices({
+    "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
+  });
+  const catalog = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("unexpected catalog fetch"));
+  const stdout = captureStream();
+  await runCli(
+    [
+      "--model",
+      "openai/gpt-5.2",
+      "--timeout",
+      "2s",
+      "--stream",
+      "auto",
+      ...flags,
+      "https://example.com",
+    ],
+    {
+      env: { HOME: home, OPENAI_API_KEY: "test", TERM: term },
+      fetch: fetchExampleArticle,
+      stdout: Object.assign(stdout.stream, { isTTY: true, columns: 80 }),
+      stderr: discardStream(),
+    },
+  );
+  expect(catalog).not.toHaveBeenCalled();
+  return stdout.getText();
+}
 
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
+describe("cli streamed markdown rendering", () => {
+  afterEach(() => vi.restoreAllMocks());
 
-    const html =
-      "<!doctype html><html><head><title>Hello</title></head>" +
-      "<body><article><p>Hi</p></article></body></html>";
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.url;
-      if (url === "https://example.com") return htmlResponse(html);
-      throw new Error(`Unexpected fetch call: ${url}`);
-    });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean; columns?: number }).isTTY = true;
-    (stdout.stream as unknown as { columns?: number }).columns = 80;
-    const stderr = collectStream();
-
-    await runCli(
-      ["--model", "openai/gpt-5.2", "--timeout", "2s", "--stream", "auto", "https://example.com"],
-      {
-        env: { HOME: root, OPENAI_API_KEY: "test", TERM: "xterm-256color" },
-        fetch: fetchMock as unknown as typeof fetch,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    const out = stdout.getText();
+  it("appends output without clearing the screen or hiding the cursor", async () => {
+    const out = await render(["[A](https://example.com)\n"], "xterm-256color");
     expect(out).toContain("https://example.com");
-    expect(out).not.toContain("\u001b[?2026h");
-    expect(out).not.toContain("\u001b[?2026l");
-    expect(out).not.toContain("\u001b[0J");
-    expect(out).not.toContain("\u001b[?25l");
-    expect(out).not.toContain("\u001b[?25h");
-
-    globalFetchSpy.mockRestore();
+    for (const sequence of ["?2026h", "?2026l", "0J", "?25l", "?25h"]) {
+      expect(out).not.toContain(`\u001b[${sequence}`);
+    }
   });
 
   it("does not add an extra blank line before headings", async () => {
-    mocks.streamSimple.mockImplementationOnce(() =>
-      makeTextDeltaStream(
-        ["A\n\n## B\n"],
-        makeAssistantMessage({
-          text: "A\n\n## B\n",
-          usage: { input: 100, output: 50, totalTokens: 150 },
-        }),
-      ),
-    );
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-stream-md-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const html =
-      "<!doctype html><html><head><title>Hello</title></head>" +
-      "<body><article><p>Hi</p></article></body></html>";
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.url;
-      if (url === "https://example.com") return htmlResponse(html);
-      throw new Error(`Unexpected fetch call: ${url}`);
-    });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean; columns?: number }).isTTY = true;
-    (stdout.stream as unknown as { columns?: number }).columns = 80;
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "openai/gpt-5.2",
-        "--timeout",
-        "2s",
-        "--stream",
-        "auto",
-        "--no-color",
-        "https://example.com",
-      ],
-      {
-        env: { HOME: root, OPENAI_API_KEY: "test", TERM: "xterm-256color" },
-        fetch: fetchMock as unknown as typeof fetch,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    const out = stdout.getText();
+    const out = await render(["A\n\n## B\n"], "xterm-256color", ["--no-color"]);
     expect(out).toContain("A\n\nB\n");
     expect(out).not.toContain("A\n\n\nB\n");
+  });
 
-    globalFetchSpy.mockRestore();
+  it("does not replay earlier lines when a reference definition arrives", async () => {
+    const out = await render(["Here is a link: [Example][1]\n\n", "[1]: https://example.com\n"]);
+    expect(out).toContain("[1]: https://example.com");
+    expect(out.match(/Here is a link:/g)).toHaveLength(1);
+  });
+
+  it("materializes inline links so URLs remain clickable", async () => {
+    const out = await render(["Inline link: [Example](https://inline.example.com)\n"]);
+    expect(out).toContain("https://inline.example.com");
+  });
+
+  it("keeps Markdown links literal inside fenced code", async () => {
+    const out = await render([
+      "Outside: [Example](https://outside.example.com)\n\n",
+      "```txt\n",
+      "Inside: [Nope](https://inside.example.com)\n",
+      "```\n",
+    ]);
+    expect(out).toContain("https://outside.example.com");
+    expect(stripVTControlCharacters(out)).toContain("Inside: [Nope](https://inside.example.com)");
   });
 });

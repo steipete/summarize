@@ -1,305 +1,94 @@
 import type { ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExecFileFn } from "../src/markitdown.js";
 import { runCli } from "../src/run.js";
+import { cliHomeWithPrices } from "./helpers/cli-home.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
-import { captureStream as collectStream } from "./helpers/streams.js";
+import { captureStream, discardStream } from "./helpers/streams.js";
 
-const mocks = vi.hoisted(() => ({
-  completeSimple: vi.fn(),
-  streamSimple: vi.fn(),
-  getModel: vi.fn(() => {
-    throw new Error("no model");
-  }),
-}));
+const mocks = vi.hoisted(() => ({ completeSimple: vi.fn(), streamSimple: vi.fn() }));
 
 vi.mock("@earendil-works/pi-ai/compat", () => ({
-  completeSimple: mocks.completeSimple,
-  streamSimple: mocks.streamSimple,
-  getModel: mocks.getModel,
+  ...mocks,
+  getModel: () => {
+    throw new Error("no model");
+  },
 }));
 
-mocks.completeSimple.mockImplementation(async () =>
-  makeAssistantMessage({
-    text: "OK",
-    provider: "google",
-    usage: { input: 10, output: 2, totalTokens: 12 },
-  }),
-);
-mocks.streamSimple.mockImplementation(() => {
-  const error = new Error(
-    "models/gemini-3-flash-preview is not found for API version v1beta, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.",
-  ) as Error & { url?: string; statusCode?: number; responseBody?: string };
-  error.url =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:streamGenerateContent?alt=sse";
-  error.statusCode = 404;
-  error.responseBody = JSON.stringify({
-    error: {
-      code: 404,
-      status: "NOT_FOUND",
-      message:
-        "models/gemini-3-flash-preview is not found for API version v1beta, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.",
-    },
-  });
-  throw error;
-});
+const model = "gemini-3-flash-preview";
 
-const execFileMock: ExecFileFn = ((file, args, _options, callback) => {
-  void file;
-  void args;
+function reply(text: string) {
+  return makeAssistantMessage({ text, provider: "google", usage: { input: 10, output: 2 } });
+}
+
+const execFileMock = ((_file, _args, _options, callback) => {
   callback(null, "# converted\n\nhello\n", "");
-  return { pid: 123 } as unknown as ChildProcess;
+  return { pid: 123 } as ChildProcess;
 }) as ExecFileFn;
 
+async function runStream() {
+  const home = cliHomeWithPrices({
+    [model]: { input_cost_per_token: 0.0000002, output_cost_per_token: 0.0000008 },
+  });
+  const stdout = captureStream();
+  await runCli(
+    ["--model", `google/${model}`, "--timeout", "2s", "--stream", "on", "https://example.com"],
+    {
+      env: { HOME: home, GOOGLE_GENERATIVE_AI_API_KEY: "test", UVX_PATH: "uvx" },
+      fetch: async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/models?key=")) {
+          expect(init?.method ?? "GET").toBe("GET");
+          return Response.json({
+            models: [{ name: `models/${model}`, supportedGenerationMethods: ["generateContent"] }],
+          });
+        }
+        if (url !== "https://example.com") throw new Error(`unexpected fetch: ${url}`);
+        return new Response("<html><body><h1>Example</h1></body></html>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      },
+      execFile: execFileMock,
+      stdout: Object.assign(stdout.stream, { isTTY: true }),
+      stderr: discardStream(),
+    },
+  );
+  expect(mocks.streamSimple).toHaveBeenCalledTimes(1);
+  return stdout.getText();
+}
+
 describe("cli google streaming fallback", () => {
+  beforeEach(() => {
+    mocks.completeSimple.mockReset().mockResolvedValue(reply("OK"));
+    mocks.streamSimple.mockReset();
+  });
+
   it("falls back to non-streaming when streaming times out", async () => {
-    mocks.completeSimple.mockClear();
-    mocks.streamSimple.mockClear();
     mocks.streamSimple.mockImplementationOnce(() => {
       throw new Error("LLM request timed out");
     });
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-google-stream-timeout-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gemini-3-flash-preview": {
-          input_cost_per_token: 0.0000002,
-          output_cost_per_token: 0.0000008,
-        },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/models?key=")) {
-        expect(init?.method ?? "GET").toBe("GET");
-        return new Response(
-          JSON.stringify({
-            models: [
-              {
-                name: "models/gemini-3-flash-preview",
-                supportedGenerationMethods: ["generateContent"],
-              },
-            ],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      if (url === "https://example.com") {
-        return new Response("<html><body><h1>Example</h1></body></html>", {
-          status: 200,
-          headers: { "content-type": "text/html; charset=utf-8" },
-        });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean }).isTTY = true;
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "google/gemini-3-flash-preview",
-        "--timeout",
-        "2s",
-        "--stream",
-        "on",
-        "https://example.com",
-      ],
-      {
-        env: { HOME: root, GOOGLE_GENERATIVE_AI_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: fetchMock as unknown as typeof fetch,
-        execFile: execFileMock,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toContain("OK");
+    expect(await runStream()).toContain("OK");
     expect(mocks.completeSimple).toHaveBeenCalledTimes(1);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to non-streaming when streamGenerateContent is rejected at runtime", async () => {
-    mocks.completeSimple.mockClear();
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-google-stream-fallback-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gemini-3-flash-preview": {
-          input_cost_per_token: 0.0000002,
-          output_cost_per_token: 0.0000008,
-        },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/models?key=")) {
-        expect(init?.method ?? "GET").toBe("GET");
-        return new Response(
-          JSON.stringify({
-            models: [
-              {
-                name: "models/gemini-3-flash-preview",
-                supportedGenerationMethods: ["generateContent"],
-              },
-            ],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      if (url === "https://example.com") {
-        return new Response("<html><body><h1>Example</h1></body></html>", {
-          status: 200,
-          headers: { "content-type": "text/html; charset=utf-8" },
-        });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
+    const message = `models/${model} is not found for API version v1beta, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.`;
+    mocks.streamSimple.mockImplementationOnce(() => {
+      throw Object.assign(new Error(message), {
+        url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+        statusCode: 404,
+        responseBody: JSON.stringify({ error: { code: 404, status: "NOT_FOUND", message } }),
+      });
     });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean }).isTTY = true;
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "google/gemini-3-flash-preview",
-        "--timeout",
-        "2s",
-        "--stream",
-        "on",
-        "https://example.com",
-      ],
-      {
-        env: { HOME: root, GOOGLE_GENERATIVE_AI_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: fetchMock as unknown as typeof fetch,
-        execFile: execFileMock,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toContain("OK");
+    expect(await runStream()).toContain("OK");
     expect(mocks.completeSimple).toHaveBeenCalledTimes(1);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(1);
   });
 
   it("still streams when ListModels omits streamGenerateContent", async () => {
-    mocks.completeSimple.mockClear();
-    mocks.streamSimple.mockClear();
-
     mocks.streamSimple.mockImplementationOnce(() =>
-      makeTextDeltaStream(
-        ["STREAMED"],
-        makeAssistantMessage({
-          text: "STREAMED",
-          provider: "google",
-          usage: { input: 10, output: 2, totalTokens: 12 },
-        }),
-      ),
+      makeTextDeltaStream(["STREAMED"], reply("STREAMED")),
     );
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-google-stream-ok-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gemini-3-flash-preview": {
-          input_cost_per_token: 0.0000002,
-          output_cost_per_token: 0.0000008,
-        },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/models?key=")) {
-        expect(init?.method ?? "GET").toBe("GET");
-        return new Response(
-          JSON.stringify({
-            models: [
-              {
-                name: "models/gemini-3-flash-preview",
-                supportedGenerationMethods: ["generateContent"],
-              },
-            ],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      if (url === "https://example.com") {
-        return new Response("<html><body><h1>Example</h1></body></html>", {
-          status: 200,
-          headers: { "content-type": "text/html; charset=utf-8" },
-        });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean }).isTTY = true;
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "google/gemini-3-flash-preview",
-        "--timeout",
-        "2s",
-        "--stream",
-        "on",
-        "https://example.com",
-      ],
-      {
-        env: { HOME: root, GOOGLE_GENERATIVE_AI_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: fetchMock as unknown as typeof fetch,
-        execFile: execFileMock,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toContain("STREAMED");
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(1);
-    expect(mocks.completeSimple).toHaveBeenCalledTimes(0);
+    expect(await runStream()).toContain("STREAMED");
+    expect(mocks.completeSimple).not.toHaveBeenCalled();
   });
 });
