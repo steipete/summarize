@@ -73,18 +73,15 @@ export async function executeSummaryAttempts<T extends SummaryResult>({
   let result: T | null = null;
   let usedAttempt: ModelAttempt | null = null;
   let summaryFromCache = false;
-  let cacheChecked = false;
+  const cacheKey =
+    store && contentHash && promptHash
+      ? (model: string) =>
+          buildSummaryCacheKey({ contentHash, promptHash, model, lengthKey, languageKey })
+      : null;
 
-  if (store && contentHash && promptHash) {
-    cacheChecked = true;
+  if (store && cacheKey) {
     if (autoSelectionModel) {
-      const key = buildSummaryCacheKey({
-        contentHash,
-        promptHash,
-        model: autoSelectionModel,
-        lengthKey,
-        languageKey,
-      });
+      const key = cacheKey(autoSelectionModel);
       const cached = store.getJson<{ summary?: unknown; model?: unknown }>(
         /* i18n-ignore: Cache namespace identifier, not displayed copy. */ "summary",
         key,
@@ -114,13 +111,7 @@ export async function executeSummaryAttempts<T extends SummaryResult>({
     if (!summaryFromCache) {
       for (const attempt of attempts) {
         if (!envHasKeyFor(attempt.requiredEnv)) continue;
-        const key = buildSummaryCacheKey({
-          contentHash,
-          promptHash,
-          model: attempt.userModelId,
-          lengthKey,
-          languageKey,
-        });
+        const key = cacheKey(attempt.userModelId);
         const summary = store.getText(
           /* i18n-ignore: Cache namespace identifier, not displayed copy. */ "summary",
           key,
@@ -136,7 +127,7 @@ export async function executeSummaryAttempts<T extends SummaryResult>({
     }
   }
 
-  if (cacheChecked && !summaryFromCache) {
+  if (cacheKey && !summaryFromCache) {
     verbose("cache miss summary");
   }
   onCacheResolved?.(summaryFromCache);
@@ -210,24 +201,12 @@ export async function executeSummaryAttempts<T extends SummaryResult>({
     result = await normalizeResult(result, usedAttempt);
   }
 
-  if (!summaryFromCache && store && contentHash && promptHash) {
-    const perModelKey = buildSummaryCacheKey({
-      contentHash,
-      promptHash,
-      model: usedAttempt.userModelId,
-      lengthKey,
-      languageKey,
-    });
+  if (!summaryFromCache && store && cacheKey) {
+    const perModelKey = cacheKey(usedAttempt.userModelId);
     store.setText("summary", perModelKey, result.summary, ttlMs);
     verbose("cache write summary");
     if (autoSelectionModel) {
-      const selectionKey = buildSummaryCacheKey({
-        contentHash,
-        promptHash,
-        model: autoSelectionModel,
-        lengthKey,
-        languageKey,
-      });
+      const selectionKey = cacheKey(autoSelectionModel);
       store.setJson(
         "summary",
         selectionKey,

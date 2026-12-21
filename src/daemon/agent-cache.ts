@@ -21,7 +21,7 @@ export type AgentCacheInput = {
 
 type ChatHistoryMessage = Extract<Message, { role: "user" | "assistant" | "toolResult" }>;
 
-export function buildAgentCacheKey({
+function buildAgentCacheKey({
   pageUrl,
   cacheContent,
   model,
@@ -39,18 +39,16 @@ export function buildAgentCacheKey({
     raw: language,
     fallback: { kind: "auto" },
   });
-  const modelKey = typeof model === "string" && model.trim() ? model.trim() : "auto";
   return buildSummaryCacheKey({
     contentHash,
     promptHash,
-    model: modelKey,
+    model: model?.trim() || "auto",
     lengthKey: buildLengthKey(lengthArg),
     languageKey: buildLanguageKey(outputLanguage),
   });
 }
 
-function filterChatHistoryMessages(raw: unknown): ChatHistoryMessage[] {
-  if (!Array.isArray(raw)) return [];
+function filterChatHistoryMessages(raw: unknown[]): ChatHistoryMessage[] {
   const now = Date.now();
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
@@ -81,15 +79,9 @@ export function readAgentHistory({
   const cacheStore = resolveCacheStore(cacheState);
   if (!cacheStore) return null;
   const cached = cacheStore.getJson<unknown>("chat", buildAgentCacheKey(cacheInput));
-  if (!cached) return null;
-  const rawMessages = Array.isArray(cached)
-    ? cached
-    : typeof cached === "object" &&
-        cached &&
-        Array.isArray((cached as { messages?: unknown }).messages)
-      ? (cached as { messages: unknown[] }).messages
-      : null;
-  return rawMessages ? filterChatHistoryMessages(rawMessages) : null;
+  if (Array.isArray(cached)) return filterChatHistoryMessages(cached);
+  if (!cached || typeof cached !== "object" || !("messages" in cached)) return null;
+  return Array.isArray(cached.messages) ? filterChatHistoryMessages(cached.messages) : null;
 }
 
 export function writeAgentHistory({
