@@ -72,27 +72,14 @@ export function mergeModelRequestOptions(
     if (typeof entry.serviceTier === "string" && entry.serviceTier.trim().length > 0) {
       merged.serviceTier = entry.serviceTier.trim();
     }
-    if (entry.reasoningEffort ?? entry.thinking) {
-      merged.reasoningEffort = entry.reasoningEffort ?? entry.thinking;
-    }
+    const effort = entry.reasoningEffort ?? entry.thinking;
+    if (effort) merged.reasoningEffort = effort;
     if (entry.textVerbosity) merged.textVerbosity = entry.textVerbosity;
   }
   return Object.keys(merged).length > 0 ? merged : undefined;
 }
 
-/**
- * Merge request options for a specific provider.
- *
- * - `openaiGlobalDefault` comes from the persisted `openai.*` config block — a
- *   provider-scoped default that must NOT bleed into non-openai requests.
- * - `openaiOverride` comes from `--fast` / `--service-tier`, which are
- *   documented as OpenAI-only knobs. Also only for the openai provider.
- * - `cliReasoningEffortOverride` comes from the explicit `--thinking` CLI flag,
- *   which is cross-provider (the user opted in for this run). It is forwarded
- *   to whichever provider is dispatched.
- * - `attemptOptions` is the per-attempt options bag (from the model config or
- *   provider-prefixed CLI id) and applies to every provider.
- */
+// --thinking applies to every attempt. OpenAI defaults and --service-tier stay provider-scoped.
 export function mergeRequestOptionsForProvider({
   provider,
   openaiGlobalDefault,
