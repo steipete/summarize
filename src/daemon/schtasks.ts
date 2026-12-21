@@ -3,27 +3,18 @@ import path from "node:path";
 import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import { execDaemonCommand, serviceCommandError } from "./command.js";
 import { readDaemonConfig } from "./config.js";
-import { DAEMON_HOST, DAEMON_WINDOWS_TASK_NAME } from "./constants.js";
+import { DAEMON_CONFIG_DIR, DAEMON_HOST, DAEMON_WINDOWS_TASK_NAME } from "./constants.js";
 
-function resolveHomeDir(env: Record<string, string | undefined>): string {
+function resolveTaskPaths(env: Record<string, string | undefined>) {
   const home = env.USERPROFILE?.trim() || env.HOME?.trim();
   if (!home) throw new CliError("error.missingHome");
-  return home;
-}
-
-function resolveTaskScriptPath(env: Record<string, string | undefined>): string {
-  const home = resolveHomeDir(env);
-  return path.join(home, ".summarize", "daemon.cmd");
-}
-
-function resolveTaskLauncherPath(env: Record<string, string | undefined>): string {
-  const home = resolveHomeDir(env);
-  return path.join(home, ".summarize", "daemon-launch.vbs");
-}
-
-function resolveTaskDefinitionPath(env: Record<string, string | undefined>): string {
-  const home = resolveHomeDir(env);
-  return path.join(home, ".summarize", "daemon-task.xml");
+  const dir = path.join(home, DAEMON_CONFIG_DIR);
+  return {
+    dir,
+    scriptPath: path.join(dir, "daemon.cmd"),
+    launcherPath: path.join(dir, "daemon-launch.vbs"),
+    xmlPath: path.join(dir, "daemon-task.xml"),
+  };
 }
 
 function resolveCurrentUserPrincipal(env: Record<string, string | undefined>): string {
@@ -111,18 +102,6 @@ function encodeScheduledTaskXml(xml: string): Buffer {
   return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, "utf16le")]);
 }
 
-function resolveLegacyLauncherPath(env: Record<string, string | undefined>): string {
-  // The pre-XML installer wrote a different VBS at this path. Removed in
-  // favor of daemon-launch.vbs; we still clean it up on upgrade.
-  const home = resolveHomeDir(env);
-  return path.join(home, ".summarize", "daemon-run.vbs");
-}
-
-function resolveLegacyPidPath(env: Record<string, string | undefined>): string {
-  const home = resolveHomeDir(env);
-  return path.join(home, ".summarize", "daemon.pid");
-}
-
 function quoteCmdArg(value: string): string {
   if (!/[ \t"]/g.test(value)) return value;
   return `"${value.replace(/"/g, '\\"')}"`;
@@ -160,7 +139,7 @@ function parseCommandLine(value: string): string[] {
 export async function readScheduledTaskCommand(
   env: Record<string, string | undefined>,
 ): Promise<{ programArguments: string[]; workingDirectory?: string } | null> {
-  const scriptPath = resolveTaskScriptPath(env);
+  const { scriptPath } = resolveTaskPaths(env);
   try {
     const content = await fs.readFile(scriptPath, "utf8");
     let workingDirectory = "";
@@ -287,12 +266,14 @@ async function assertSchtasksAvailable() {
   throw serviceCommandError("schtasks", detail, "unavailable");
 }
 
-async function removeLegacyPidArtifact(env: Record<string, string | undefined>): Promise<void> {
-  // Earlier versions tracked a PID file alongside the launcher. The launcher
-  // path moved to daemon-launch.vbs and PID tracking is gone — clean up
-  // both leftovers from upgraded installs.
-  await fs.unlink(resolveLegacyLauncherPath(env)).catch(() => {});
-  await fs.unlink(resolveLegacyPidPath(env)).catch(() => {});
+async function removeTaskFiles(paths: string[]) {
+  // Clean up all artifacts even if an earlier file is missing or in use.
+  for (const file of paths) await fs.unlink(file).catch(() => {});
+}
+
+function legacyTaskFiles(dir: string) {
+  // Pre-XML installations tracked the PID and used a different VBS launcher.
+  return [path.join(dir, "daemon-run.vbs"), path.join(dir, "daemon.pid")];
 }
 
 export async function installScheduledTask({
@@ -307,15 +288,13 @@ export async function installScheduledTask({
   workingDirectory?: string;
 }): Promise<{ scriptPath: string }> {
   await assertSchtasksAvailable();
-  const scriptPath = resolveTaskScriptPath(env);
-  const launcherPath = resolveTaskLauncherPath(env);
-  const xmlPath = resolveTaskDefinitionPath(env);
-  await fs.mkdir(path.dirname(scriptPath), { recursive: true });
+  const { dir, scriptPath, launcherPath, xmlPath } = resolveTaskPaths(env);
+  await fs.mkdir(dir, { recursive: true });
   const script = buildTaskScript({ programArguments, workingDirectory });
   await fs.writeFile(scriptPath, script, "utf8");
   const launcher = buildLauncherVbs({ programArguments, workingDirectory });
   await fs.writeFile(launcherPath, launcher, "utf8");
-  await removeLegacyPidArtifact(env);
+  await removeTaskFiles(legacyTaskFiles(dir));
 
   const userPrincipal = resolveCurrentUserPrincipal(env);
   const xml = buildScheduledTaskXml({ launcherPath, userPrincipal });
@@ -366,7 +345,7 @@ export async function uninstallScheduledTask({
     throw serviceCommandError("schtasks delete", deleted.stderr || deleted.stdout);
   }
 
-  const scriptPath = resolveTaskScriptPath(env);
+  const { dir, scriptPath, launcherPath, xmlPath } = resolveTaskPaths(env);
   try {
     await fs.unlink(scriptPath);
     stdout.write(
@@ -377,9 +356,7 @@ export async function uninstallScheduledTask({
       `${createCliTranslator(resolveCliLocaleFromEnv(env))("service.taskMissing", { path: scriptPath })}\n`,
     );
   }
-  await fs.unlink(resolveTaskLauncherPath(env)).catch(() => {});
-  await fs.unlink(resolveTaskDefinitionPath(env)).catch(() => {});
-  await removeLegacyPidArtifact(env);
+  await removeTaskFiles([launcherPath, xmlPath, ...legacyTaskFiles(dir)]);
 }
 
 export async function restartScheduledTask({

@@ -1,6 +1,5 @@
 import { readCliOptionValue } from "../cli-args.js";
-import { CliError } from "../locale.js";
-import { type CliLocale, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
+import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import { buildDaemonHelp } from "../run/help.js";
 import {
   checkAuth,
@@ -11,7 +10,7 @@ import {
 } from "./cli-health.js";
 import {
   formatProgramArguments,
-  readInstalledDaemonCommand,
+  type DaemonProgram,
   resolveDaemonProgramArguments,
   resolveDaemonService,
   startDetachedContainerDaemon,
@@ -65,31 +64,6 @@ function readExtensionIdArg(argv: string[]): string | null {
   return extensionId;
 }
 
-function writeWindowsContainerInstallInstructions({
-  stdout,
-  configPath,
-  programArguments,
-  workingDirectory,
-  locale,
-}: {
-  locale: CliLocale;
-  stdout: NodeJS.WritableStream;
-  configPath: string;
-  programArguments: string[];
-  workingDirectory?: string;
-}) {
-  const t = createCliTranslator(locale);
-  stdout.write(`${t("daemon.windowsDetected")}\n`);
-  stdout.write(`${t("daemon.configPath", { value: configPath })}\n`);
-  stdout.write(`${t("daemon.command", { value: formatProgramArguments(programArguments) })}\n`);
-  if (workingDirectory) {
-    stdout.write(`${t("daemon.cwd", { value: workingDirectory })}\n`);
-  }
-  stdout.write(`${t("daemon.windowsNoAutostart")}\n`);
-  stdout.write(`${t("daemon.windowsInstallHint")}\n`);
-  stdout.write(`${t("daemon.windowsNativeHint")}\n`);
-}
-
 export async function handleDaemonRequest({
   normalizedArgv,
   envForRun,
@@ -105,6 +79,18 @@ export async function handleDaemonRequest({
   if (!sub || wantHelp(normalizedArgv)) {
     stdout.write(`${buildDaemonHelp(locale)}\n`);
     return true;
+  }
+
+  const inWindowsContainer = () =>
+    process.platform === "win32" && isWindowsContainerEnvironment(envForRun);
+  function writeCommand(program: DaemonProgram | null) {
+    if (!program?.programArguments.length) return;
+    stdout.write(
+      `${t("daemon.command", { value: formatProgramArguments(program.programArguments) })}\n`,
+    );
+    if (program.workingDirectory) {
+      stdout.write(`${t("daemon.cwd", { value: program.workingDirectory })}\n`);
+    }
   }
 
   if (sub === "install") {
@@ -131,45 +117,27 @@ export async function handleDaemonRequest({
       },
     });
 
-    const windowsContainerMode =
-      process.platform === "win32" && isWindowsContainerEnvironment(envForRun);
-
-    if (windowsContainerMode) {
-      const { programArguments, workingDirectory } = await resolveDaemonProgramArguments({ dev });
-      await startDetachedContainerDaemon({
-        env: envForRun,
-        programArguments,
-        workingDirectory,
-      });
-      await waitForHealthWithRetries({
-        fetchImpl,
-        port,
-        attempts: 5,
-        timeoutMs: 5000,
-        delayMs: 500,
-      });
-      const authed = await checkAuthWithRetries({
-        fetchImpl,
-        token: token.trim(),
-        port,
-        attempts: 5,
-        delayMs: 400,
-      });
-      if (!authed) throw new CliError("error.daemonAuth");
-      writeWindowsContainerInstallInstructions({
-        locale,
-        stdout,
-        configPath,
-        programArguments,
-        workingDirectory,
-      });
+    const program = await resolveDaemonProgramArguments({ dev });
+    const verifyInstallation = async () => {
+      await waitForHealthWithRetries(fetchImpl, port, "install");
+      if (!(await checkAuthWithRetries(fetchImpl, port, token.trim())))
+        throw new CliError("error.daemonAuth");
+    };
+    if (inWindowsContainer()) {
+      await startDetachedContainerDaemon({ env: envForRun, ...program });
+      await verifyInstallation();
+      stdout.write(`${t("daemon.windowsDetected")}\n`);
+      stdout.write(`${t("daemon.configPath", { value: configPath })}\n`);
+      writeCommand(program);
+      stdout.write(`${t("daemon.windowsNoAutostart")}\n`);
+      stdout.write(`${t("daemon.windowsInstallHint")}\n`);
+      stdout.write(`${t("daemon.windowsNativeHint")}\n`);
       stdout.write(`${t("daemon.containerReady")}\n`);
       return true;
     }
 
-    const { programArguments, workingDirectory } = await resolveDaemonProgramArguments({ dev });
     const service = resolveDaemonService();
-    await service.install({ env: envForRun, stdout, programArguments, workingDirectory });
+    await service.install({ env: envForRun, stdout, ...program });
     const nativeProgram = await resolveDaemonProgramArguments({ dev, subcommand: "native-host" });
     if (extensionId) nativeProgram.programArguments.push("--extension-id", extensionId);
     const nativeHost = await installNativeMessagingHost({
@@ -177,15 +145,7 @@ export async function handleDaemonRequest({
       program: nativeProgram,
       extensionId: extensionId ?? undefined,
     });
-    await waitForHealthWithRetries({ fetchImpl, port, attempts: 5, timeoutMs: 5000, delayMs: 500 });
-    const authed = await checkAuthWithRetries({
-      fetchImpl,
-      token: token.trim(),
-      port,
-      attempts: 5,
-      delayMs: 400,
-    });
-    if (!authed) throw new CliError("error.daemonAuth");
+    await verifyInstallation();
 
     stdout.write(`${t("daemon.configPath", { value: configPath })}\n`);
     stdout.write(
@@ -193,133 +153,72 @@ export async function handleDaemonRequest({
         ? `${t("daemon.nativePath", { value: nativeHost.manifestPath ?? "" })}\n`
         : `${t("daemon.nativeUnavailable", { reason: nativeHost.reason ?? "" })}\n`,
     );
-    const installedCommand = await readInstalledDaemonCommand(envForRun);
-    if (installedCommand?.programArguments?.length) {
-      stdout.write(
-        `${t("daemon.command", { value: formatProgramArguments(installedCommand.programArguments) })}\n`,
-      );
-      if (installedCommand.workingDirectory) {
-        stdout.write(`${t("daemon.cwd", { value: installedCommand.workingDirectory })}\n`);
-      }
-    }
+    writeCommand(await service.readCommand(envForRun));
     stdout.write(`${t("daemon.ready")}\n`);
     return true;
   }
 
-  if (sub === "status") {
+  if (sub === "status" || sub === "restart") {
     const cfg = await readDaemonConfig({ env: envForRun });
     if (!cfg) {
       stdout.write(`${t("daemon.notInstalled")}\n`);
       stdout.write(`${t("daemon.installHint")}\n`);
       return true;
     }
-    if (process.platform === "win32" && isWindowsContainerEnvironment(envForRun)) {
-      const healthy = await (async () => {
-        try {
-          await waitForHealth({ fetchImpl, port: cfg.port, timeoutMs: 1000 });
-          return true;
-        } catch {
-          return false;
-        }
-      })();
-      const authed = healthy
-        ? await checkAuth({ fetchImpl, token: daemonConfigPrimaryToken(cfg), port: cfg.port })
-        : false;
-      stdout.write(`${t("daemon.manualAutostart")}\n`);
+
+    const service = inWindowsContainer() ? null : resolveDaemonService();
+    if (sub === "status") {
+      const loaded = await service?.isLoaded();
+      const installed = service && (await isNativeMessagingHostInstalled({ env: envForRun }));
+      let healthy = true;
+      try {
+        await waitForHealth({ fetchImpl, port: cfg.port, timeoutMs: 1000 });
+      } catch {
+        healthy = false;
+      }
+      const authed =
+        healthy &&
+        (await checkAuth({ fetchImpl, token: daemonConfigPrimaryToken(cfg), port: cfg.port }));
+      if (service) {
+        const state = loaded ? service.loadedText : service.notLoadedText;
+        stdout.write(t("daemon.service", { service: service.label, state }) + "\n");
+        stdout.write(t("daemon.nativeStatus", { installed: Boolean(installed) }) + "\n");
+      } else {
+        stdout.write(`${t("daemon.manualAutostart")}\n`);
+      }
       stdout.write(t("daemon.health", { healthy, address: `${DAEMON_HOST}:${cfg.port}` }) + "\n");
       stdout.write(t("daemon.auth", { ok: authed }) + "\n");
       return true;
     }
-    const service = resolveDaemonService();
-    const loaded = await service.isLoaded({ env: envForRun });
-    const nativeHostInstalled = await isNativeMessagingHostInstalled({ env: envForRun });
-    const healthy = await (async () => {
-      try {
-        await waitForHealth({ fetchImpl, port: cfg.port, timeoutMs: 1000 });
-        return true;
-      } catch {
-        return false;
-      }
-    })();
-    const authed = healthy
-      ? await checkAuth({ fetchImpl, token: daemonConfigPrimaryToken(cfg), port: cfg.port })
-      : false;
 
-    stdout.write(
-      t("daemon.service", {
-        service: service.label,
-        state: (loaded ? service.loadedText : service.notLoadedText).replaceAll(" ", "_"),
-      }) + "\n",
-    );
-    stdout.write(t("daemon.nativeStatus", { installed: nativeHostInstalled }) + "\n");
-    stdout.write(t("daemon.health", { healthy, address: `${DAEMON_HOST}:${cfg.port}` }) + "\n");
-    stdout.write(t("daemon.auth", { ok: authed }) + "\n");
-    return true;
-  }
-
-  if (sub === "restart") {
-    const cfg = await readDaemonConfig({ env: envForRun });
-    if (!cfg) {
-      stdout.write(`${t("daemon.notInstalled")}\n`);
-      stdout.write(`${t("daemon.installHint")}\n`);
-      return true;
-    }
-    if (process.platform === "win32" && isWindowsContainerEnvironment(envForRun)) {
+    if (!service) {
       stdout.write(`${t("daemon.windowsManual")}\n`);
       stdout.write(`${t("daemon.windowsRestart")}\n`);
       return true;
     }
-    const service = resolveDaemonService();
-    const loaded = await service.isLoaded({ env: envForRun });
-    if (!loaded) {
+    if (!(await service.isLoaded())) {
       stdout.write(`${t("daemon.serviceMissing", { service: service.label })}\n`);
       return true;
     }
 
     await service.restart({ env: envForRun, stdout });
-    const installedCommand = await readInstalledDaemonCommand(envForRun);
-    if (installedCommand?.programArguments?.length) {
-      stdout.write(
-        `${t("daemon.command", { value: formatProgramArguments(installedCommand.programArguments) })}\n`,
-      );
-      if (installedCommand.workingDirectory) {
-        stdout.write(`${t("daemon.cwd", { value: installedCommand.workingDirectory })}\n`);
-      }
-    }
+    writeCommand(await service.readCommand(envForRun));
     await sleep(8000);
     let healthy = true;
     try {
-      await waitForHealthWithRetries({
-        fetchImpl,
-        port: cfg.port,
-        attempts: 3,
-        timeoutMs: 15000,
-        delayMs: 500,
-      });
+      await waitForHealthWithRetries(fetchImpl, cfg.port, "restart");
     } catch {
       healthy = false;
     }
-    const authed = healthy
-      ? await checkAuthWithRetries({
-          fetchImpl,
-          token: daemonConfigPrimaryToken(cfg),
-          port: cfg.port,
-          attempts: 5,
-          delayMs: 400,
-        })
-      : false;
-    if (!healthy || !authed) {
-      stdout.write(`${t("daemon.starting")}\n`);
-      return true;
-    }
-
-    stdout.write(`${t("daemon.restarted")}\n`);
+    const ready =
+      healthy && (await checkAuthWithRetries(fetchImpl, cfg.port, daemonConfigPrimaryToken(cfg)));
+    stdout.write(`${ready ? t("daemon.restarted") : t("daemon.starting")}\n`);
     return true;
   }
 
   if (sub === "uninstall") {
     await uninstallNativeMessagingHost({ env: envForRun });
-    if (process.platform === "win32" && isWindowsContainerEnvironment(envForRun)) {
+    if (inWindowsContainer()) {
       stdout.write(`${t("daemon.windowsUninstalled")}\n`);
       return true;
     }
