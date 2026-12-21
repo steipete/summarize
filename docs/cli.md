@@ -217,37 +217,12 @@ Notes:
 
 ## Quick smoke test (all CLI providers)
 
-Use a tiny local text file and run each provider with a longer timeout (Gemini can be slower):
+Use the name of a signed-in provider from `summarize status`. This sends a synthetic paragraph to the selected CLI. The explicit summary request avoids the short-input shortcut.
 
 ```bash
-printf "Summarize CLI smoke input.\nOne short paragraph. Reply can be brief.\n" >/tmp/summarize-cli-smoke.txt
-
-summarize --cli codex --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli claude --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli gemini --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli agent --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli openclaw --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli opencode --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli copilot --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli agy --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli pi --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli devin --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli grok --plain --timeout 2m /tmp/summarize-cli-smoke.txt
+printf 'The clinic opens at 8. Bring your insurance card.\n' | summarize - --cli codex --force-summary --plain --timeout 2m
 ```
-
-If Agent fails with auth, run `agent login` (interactive) or set `CURSOR_API_KEY`.
 
 ## Generate free preset (OpenRouter)
 
-`summarize` ships with a built-in preset `free`, backed by OpenRouter `:free` models.
-To regenerate the candidate list (and persist it in your config):
-
-```bash
-summarize refresh-free
-```
-
-Options:
-
-- `--runs 2` (default): extra timing runs per selected model (total runs = 1 + runs)
-- `--smart 3` (default): number of “smart-first” picks (rest filled by fastest)
-- `--set-default`: also sets `"model": "free"` in `~/.summarize/config.json`
+Run [`summarize refresh-free`](commands/refresh-free.md) with `OPENROUTER_API_KEY` configured to regenerate the `free` preset. Add `--set-default` to select the preset for subsequent runs.

@@ -6,11 +6,11 @@ summary: "Install the summarize CLI and optional media dependencies."
 
 # Install
 
-`summarize` ships as a single npm package and a Homebrew formula. The CLI works on its own. Chrome Browser mode also works without the local daemon; the daemon adds faster and broader media support.
+The CLI runs independently of the browser extension and local daemon.
 
 ## Requirements
 
-- Node **24 or newer**.
+- The npm and npx commands require Node.js **24 or newer**. The standalone macOS binaries include their own runtime.
 - macOS, Linux, or Windows. Containers work too — see [Notes](#notes-windows-containers) below.
 - Optional: native `ffmpeg`, `yt-dlp`, `tesseract` for expanded media support.
 
@@ -37,10 +37,8 @@ The [macOS archives on GitHub Releases](https://github.com/steipete/summarize/re
 ### npx (no install)
 
 ```bash
-npx -y @steipete/summarize "https://example.com"
+npx -y @steipete/summarize --version
 ```
-
-Useful for one-shot summaries on a fresh machine.
 
 ### Library use
 
@@ -117,7 +115,7 @@ Full list and routing details: [LLM overview](llm.md). For free OpenRouter model
 
 ```bash
 summarize --version
-summarize "https://en.wikipedia.org/wiki/Llama" --extract --format md | head
+printf 'Pickup at Oak Street at 19:45.\n' | summarize - --extract --plain --metrics off
 ```
 
 ## Local Docs Preview

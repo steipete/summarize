@@ -1,4 +1,4 @@
-# Summarize 📝 — Link in, signal out.
+# Summarize
 
 [![CI](https://img.shields.io/github/actions/workflow/status/steipete/summarize/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/steipete/summarize/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@steipete/summarize?style=flat-square)](https://www.npmjs.com/package/@steipete/summarize)
@@ -9,21 +9,15 @@ Summarize extracts clean text and produces summaries from web pages, files, YouT
 
 ![Summarize extension screenshot](docs/assets/summarize-extension.png)
 
-```console
-$ summarize "https://example.com" --extract --plain
-This domain is for use in documentation examples without needing permission. Avoid use in operations.
-[Learn more](https://iana.org/domains/example)
-```
-
 ## Install
 
-Run it once without installing:
+Run the CLI once with npm.
 
 ```bash
 npx -y @steipete/summarize --version
 ```
 
-Or install the CLI with npm or Homebrew:
+For repeated use, install with npm or Homebrew.
 
 ```bash
 npm install --global @steipete/summarize
@@ -37,19 +31,20 @@ The npm package requires Node.js 24 or newer. Homebrew/core and the [macOS archi
 
 ## Quick start
 
-Extract readable content without an API key:
+Try a local extraction without an API key. The result goes to stdout.
 
 ```bash
-summarize "https://example.com" --extract --plain
+printf 'Pickup at Oak Street at 19:45.\n' | summarize - --extract --plain --metrics off
 ```
 
-For a model-generated summary, configure a [supported provider](docs/llm.md) or use an authenticated coding CLI:
+For a summary, configure a [model provider](docs/llm.md) or select a CLI you already use.
 
 ```bash
-summarize "https://example.com" --cli codex
+summarize status
+summarize "https://en.wikipedia.org/wiki/Llama" --cli codex --length short
 ```
 
-The default `auto` model chooses among configured providers. The [five-minute quickstart](docs/quickstart.md) covers API keys, local models, files, YouTube, podcasts, and JSON output.
+The default `auto` model chooses among configured providers. See the [quickstart](docs/quickstart.md) for files, media and JSON output.
 
 ### Languages
 
@@ -103,15 +98,7 @@ The focused guides describe [YouTube extraction](docs/youtube.md), [media routin
 
 Model IDs use `provider/model` names. Summarize works with configured API providers, OpenAI-compatible endpoints, Ollama, OpenRouter free models, and authenticated coding CLIs such as Codex, Claude, Gemini, OpenClaw, GitHub Copilot, and Grok.
 
-The OpenAI budget default is GPT-6 Luna; `fast` selects GPT-6.2 Sol. For GPT-6.3 Astra, use `--model openai/gpt-6.3-astra --thinking high`. Anthropic defaults remain Claude Sonnet 5.5, with Haiku 5.5, Opus 5.5, and Fable 5.2 available explicitly. See the [current model and reasoning guide](docs/llm.md).
-
-Configuration lives at `~/.summarize/config.json`; command-line flags take precedence. Inspect the effective setup without exposing keys:
-
-```bash
-summarize status
-```
-
-Read the [model guide](docs/llm.md), [automatic selection rules](docs/model-auto.md), [CLI provider guide](docs/cli.md), and [configuration reference](docs/config.md) for the full setup.
+Save defaults in `~/.summarize/config.json`. Command-line flags take precedence. Read the [model guide](docs/llm.md), [automatic selection rules](docs/model-auto.md), [CLI provider guide](docs/cli.md), and [configuration reference](docs/config.md) for the full setup.
 
 ## Library
 
@@ -123,15 +110,7 @@ npm install @steipete/summarize-core
 
 The package exports focused content and prompt entry points. See the [core package README](packages/core/README.md) for usage.
 
-## Documentation
-
-Start with the [documentation index](docs/README.md), then follow the guide for your task:
-
-- [Installation](docs/install.md) and [quickstart](docs/quickstart.md)
-- [Commands](docs/commands/index.md) and [configuration](docs/config.md)
-- [Website extraction](docs/website.md) and [Firecrawl fallback](docs/firecrawl.md)
-- [YouTube](docs/youtube.md), [media](docs/media.md), and [slides](docs/slides.md)
-- [Agent skill](.agents/skills/summarize/SKILL.md) for automated workflows
+See the [documentation index](docs/README.md) and the [Summarize skill](.agents/skills/summarize/SKILL.md) for automated workflows.
 
 ## Development
 
@@ -139,8 +118,8 @@ Requires Node.js 24 and the workspace's pinned pnpm version through Corepack.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm build
-pnpm check
+pnpm run build
+pnpm run check
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for repository layout and extension workflows.
