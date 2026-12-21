@@ -4,6 +4,7 @@ import { logExtensionEvent } from "../../lib/extension-logs";
 import type { LocalizedText } from "../../lib/i18n";
 import { setText as setUiText, message as uiMessage } from "../../lib/i18n";
 import type { SseSlidesData } from "../../lib/runtime-contracts";
+import { formatSlideTimestamp } from "../../lib/slides-text";
 import { patchPanelState } from "./panel-state-store";
 import { createSlideImageLoader, normalizeSlideImageUrl } from "./slide-images";
 import {
@@ -13,7 +14,6 @@ import {
 } from "./slides-payload";
 import { createSlidesRenderer } from "./slides-renderer";
 import { resolveSlidesInputMode } from "./slides-session-state";
-import { formatSlideTimestamp } from "./slides-state";
 import type { createSlidesTextController } from "./slides-text-controller";
 import { renderSummaryMarkdownDisplay } from "./summary-renderer";
 import type { PanelState, SlideSummarySource } from "./types";

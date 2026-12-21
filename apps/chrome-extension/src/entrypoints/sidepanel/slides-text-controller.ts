@@ -1,6 +1,6 @@
+import { parseTranscriptTimedText } from "@steipete/summarize-core/slides";
 import { logExtensionEvent } from "../../lib/extension-logs";
 import type { SseSlidesData } from "../../lib/runtime-contracts";
-import { parseTranscriptTimedText } from "../../lib/slides-text";
 import { createInitialSlidesTextState, patchPanelState } from "./panel-state-store";
 import {
   buildSlideDescriptions,

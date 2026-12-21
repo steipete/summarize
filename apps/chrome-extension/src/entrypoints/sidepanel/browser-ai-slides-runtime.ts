@@ -1,3 +1,8 @@
+import {
+  buildSlideTextFallback,
+  parseSlideSummariesFromMarkdown,
+  splitSlideTitleFromText,
+} from "@steipete/summarize-core/slides";
 import { normalizeBrowserAiGeneratedPoints } from "../../lib/browser-summary";
 import { daemonFetch } from "../../lib/daemon-fetch";
 import { daemonOrigin } from "../../lib/daemon-url";
@@ -5,11 +10,6 @@ import { logExtensionEvent } from "../../lib/extension-logs";
 import { message as uiMessage } from "../../lib/i18n";
 import { isGeminiNanoModel } from "../../lib/model-routing";
 import { loadSettings } from "../../lib/settings";
-import {
-  buildSlideTextFallback,
-  parseSlideSummariesFromMarkdown,
-  splitSlideTitleFromText,
-} from "../../lib/slides-text";
 import type {
   BrowserAiPromptInput,
   createBrowserAiSummaryRuntime,

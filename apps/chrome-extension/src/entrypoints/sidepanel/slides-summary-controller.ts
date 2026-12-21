@@ -1,7 +1,7 @@
+import { buildSlidePresentation } from "@steipete/summarize-core/slides";
 import { message as uiMessage } from "../../lib/i18n";
-import { buildSlidePresentation } from "../../lib/slides-presentation";
+import { createTimeline, resolveSlidesLengthArg } from "../../lib/slides-text";
 import { createInitialSlidesSummaryState, patchPanelState } from "./panel-state-store";
-import { createTimeline, resolveSlidesLengthArg } from "./slides-state";
 import { createStreamController } from "./stream-controller";
 import type { PanelState, RunStart, SlideSummarySource, UiState } from "./types";
 
