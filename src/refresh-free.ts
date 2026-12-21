@@ -1,5 +1,10 @@
-import { CliError, emitCliMessage, type CliProgressCallback } from "./locale.js";
-import { createCliTranslator, resolveCliLocaleFromEnv } from "./locale.js";
+import {
+  CliError,
+  emitCliMessage,
+  type CliProgressCallback,
+  createCliTranslator,
+  resolveCliLocaleFromEnv,
+} from "./locale.js";
 import {
   benchmarkOpenRouterModels,
   refineBenchmarkCandidates,
@@ -62,26 +67,25 @@ export async function refreshFree({
     setDefault: false,
     ...options,
   };
-  const EXTRA_RUNS = Math.max(0, Math.floor(resolved.runs));
-  const TOTAL_RUNS = 1 + EXTRA_RUNS;
-  const SMART = Math.max(0, Math.floor(resolved.smart));
-  const MAX_CANDIDATES = Math.max(1, Math.floor(resolved.maxCandidates));
-  const CONCURRENCY = Math.max(1, Math.floor(resolved.concurrency));
-  const TIMEOUT_MS = Math.max(1, Math.floor(resolved.timeoutMs));
-  const MIN_PARAM_B = Math.max(0, Math.floor(resolved.minParamB));
-  const MAX_AGE_DAYS = Math.max(0, Math.floor(resolved.maxAgeDays));
-  const applyMaxAgeFilter = MAX_AGE_DAYS > 0;
+  const extraRuns = Math.max(0, Math.floor(resolved.runs));
+  const totalRuns = 1 + extraRuns;
+  const smart = Math.max(0, Math.floor(resolved.smart));
+  const maxCandidates = Math.max(1, Math.floor(resolved.maxCandidates));
+  const concurrency = Math.max(1, Math.floor(resolved.concurrency));
+  const timeoutMs = Math.max(1, Math.floor(resolved.timeoutMs));
+  const minParamB = Math.max(0, Math.floor(resolved.minParamB));
+  const maxAgeDays = Math.max(0, Math.floor(resolved.maxAgeDays));
 
   reporter.fetchingCatalog();
   const catalogModels = await fetchOpenRouterCatalog(fetchImpl);
   const { freeModelsAll, freeModelsAgeFiltered, freeModels, ageFilteredIds, smallFilteredIds } =
     filterOpenRouterFreeModels(catalogModels, {
-      maxAgeDays: MAX_AGE_DAYS,
-      minParamB: MIN_PARAM_B,
+      maxAgeDays,
+      minParamB,
     });
   if (freeModels.length === 0) {
-    if (applyMaxAgeFilter) {
-      throw new CliError("error.noRecentFreeModels", { MAX_AGE_DAYS });
+    if (maxAgeDays > 0) {
+      throw new CliError("error.noRecentFreeModels", { MAX_AGE_DAYS: maxAgeDays });
     }
     throw new CliError("error.noFreeModels");
   }
@@ -90,7 +94,7 @@ export async function refreshFree({
   reporter.filteredOldModels({
     count: ageFilteredCount,
     total: freeModelsAll.length,
-    maxAgeDays: MAX_AGE_DAYS,
+    maxAgeDays,
     ids: ageFilteredIds,
   });
 
@@ -98,26 +102,24 @@ export async function refreshFree({
   reporter.filteredSmallModels({
     count: filteredCount,
     total: freeModelsAgeFiltered.length,
-    minParamB: MIN_PARAM_B,
+    minParamB,
     ids: smallFilteredIds,
   });
 
   const smartSorted = rankOpenRouterModelsForBenchmark(freeModels);
 
-  const freeIds = smartSorted.map((m) => m.id);
-
   reporter.benchmarkStarting({
-    modelCount: freeIds.length,
-    totalRuns: TOTAL_RUNS,
-    concurrency: CONCURRENCY,
-    timeoutMs: TIMEOUT_MS,
+    modelCount: smartSorted.length,
+    totalRuns,
+    concurrency,
+    timeoutMs,
   });
 
   const benchmark = await benchmarkOpenRouterModels({
     models: smartSorted,
     openrouterKey,
-    concurrency: CONCURRENCY,
-    timeoutMs: TIMEOUT_MS,
+    concurrency,
+    timeoutMs,
     fetchImpl,
     onProgress: (state) => reporter.benchmarkProgress(state),
     onSuccess: (result) => reporter.benchmarkSuccess(result),
@@ -127,30 +129,30 @@ export async function refreshFree({
 
   reporter.benchmarkFinished();
 
-  const ok = benchmark.working;
-  if (ok.length === 0) {
+  const { working } = benchmark;
+  if (working.length === 0) {
     throw new CliError("error.noWorkingFreeModels", { testedCount: benchmark.testedCount });
   }
 
   reporter.benchmarkResults({
-    workingCount: ok.length,
+    workingCount: working.length,
     testedCount: benchmark.testedCount,
     failureCounts: benchmark.failureCounts,
   });
 
-  const selectionOptions = { smart: SMART, maxCandidates: MAX_CANDIDATES };
-  const selectedIdsInitial = selectBenchmarkCandidates(ok, selectionOptions);
+  const selectionOptions = { smart, maxCandidates };
+  const selectedIdsInitial = selectBenchmarkCandidates(working, selectionOptions);
 
-  if (EXTRA_RUNS > 0 && selectedIdsInitial.length > 0) {
-    reporter.refining(selectedIdsInitial.length, EXTRA_RUNS);
+  if (extraRuns > 0 && selectedIdsInitial.length > 0) {
+    reporter.refining(selectedIdsInitial.length, extraRuns);
   }
 
   const refined = await refineBenchmarkCandidates({
-    working: ok,
+    working,
     selectedIds: selectedIdsInitial,
-    extraRuns: EXTRA_RUNS,
+    extraRuns,
     openrouterKey,
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs,
     fetchImpl,
     onFailure: ({ modelId, error }) => reporter.refinementFailure(modelId, error),
   });
@@ -159,7 +161,7 @@ export async function refreshFree({
   const selected =
     selectedIds.length > 0
       ? selectedIds.map((id) => `openrouter/${id}`)
-      : refined.slice(0, MAX_CANDIDATES).map((r) => `openrouter/${r.openrouterModelId}`);
+      : refined.slice(0, maxCandidates).map((r) => `openrouter/${r.openrouterModelId}`);
   reporter.selected(selected.length);
 
   const configPath = await writeFreeModelConfig({
@@ -167,11 +169,10 @@ export async function refreshFree({
     candidates: selected,
     setDefault: resolved.setDefault,
   });
-  stdout.write(
-    `${createCliTranslator(resolveCliLocaleFromEnv(env))("refresh.wroteConfig", { path: configPath })}\n`,
-  );
+  const locale = resolveCliLocaleFromEnv(env);
+  stdout.write(`${createCliTranslator(locale)("refresh.wroteConfig", { path: configPath })}\n`);
 
-  emitCliMessage(onMessage, resolveCliLocaleFromEnv(env), "refresh.wroteConfig", {
+  emitCliMessage(onMessage, locale, "refresh.wroteConfig", {
     path: configPath,
   });
   reporter.selectedModels(selectedIds, refined);

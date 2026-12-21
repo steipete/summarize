@@ -1,9 +1,12 @@
 import { CliError } from "../locale.js";
-export type OpenRouterModelEntry = {
-  id: string;
+type ModelCapacity = {
   contextLength: number | null;
   maxCompletionTokens: number | null;
   supportedParametersCount: number;
+};
+
+export type OpenRouterModelEntry = ModelCapacity & {
+  id: string;
   modality: string | null;
   inferredParamB: number | null;
   createdAtMs: number | null;
@@ -42,11 +45,14 @@ export function inferParamBFromIdOrName(text: string): number | null {
 }
 
 export function parseOpenRouterCatalog(payload: unknown): OpenRouterModelEntry[] {
-  if (!payload || typeof payload !== "object") return [];
-  const entries = Array.isArray((payload as { data?: unknown }).data)
-    ? ((payload as { data: unknown[] }).data ?? [])
-    : [];
-
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    !("data" in payload) ||
+    !Array.isArray(payload.data)
+  )
+    return [];
+  const entries: unknown[] = payload.data;
   return entries
     .map((entry) => {
       if (!entry || typeof entry !== "object") return null;
@@ -65,7 +71,7 @@ export function parseOpenRouterCatalog(payload: unknown): OpenRouterModelEntry[]
       const maxCompletionTokens =
         typeof topProvider?.max_completion_tokens === "number" &&
         Number.isFinite(topProvider.max_completion_tokens)
-          ? (topProvider.max_completion_tokens as number)
+          ? topProvider.max_completion_tokens
           : null;
       const supportedParametersCount = Array.isArray(obj.supported_parameters)
         ? obj.supported_parameters.filter(
@@ -119,22 +125,29 @@ export function filterOpenRouterFreeModels(
   const freeModels = freeModelsAgeFiltered.filter(
     (model) => model.inferredParamB === null || model.inferredParamB >= minParamB,
   );
-  const eligibleByAge = new Set(freeModelsAgeFiltered.map((model) => model.id));
-  const eligibleBySize = new Set(freeModels.map((model) => model.id));
-
   return {
     freeModelsAll,
     freeModelsAgeFiltered,
     freeModels,
-    ageFilteredIds: freeModelsAll
-      .filter((model) => !eligibleByAge.has(model.id))
-      .map((model) => model.id)
-      .sort((a, b) => a.localeCompare(b)),
-    smallFilteredIds: freeModelsAgeFiltered
-      .filter((model) => !eligibleBySize.has(model.id))
-      .map((model) => model.id)
-      .sort((a, b) => a.localeCompare(b)),
+    ageFilteredIds: excludedIds(freeModelsAll, freeModelsAgeFiltered),
+    smallFilteredIds: excludedIds(freeModelsAgeFiltered, freeModels),
   };
+}
+
+function excludedIds(before: OpenRouterModelEntry[], after: OpenRouterModelEntry[]) {
+  const eligible = new Set(after.map((model) => model.id));
+  return before
+    .map((model) => model.id)
+    .filter((id) => !eligible.has(id))
+    .sort((a, b) => a.localeCompare(b));
+}
+
+export function compareModelCapacity(a: ModelCapacity, b: ModelCapacity) {
+  return (
+    (b.contextLength ?? -1) - (a.contextLength ?? -1) ||
+    (b.maxCompletionTokens ?? -1) - (a.maxCompletionTokens ?? -1) ||
+    b.supportedParametersCount - a.supportedParametersCount
+  );
 }
 
 export function rankOpenRouterModelsForBenchmark(
@@ -144,15 +157,6 @@ export function rankOpenRouterModelsForBenchmark(
     const aCreated = a.createdAtMs ?? -1;
     const bCreated = b.createdAtMs ?? -1;
     if (aCreated !== bCreated) return bCreated - aCreated;
-    const aContext = a.contextLength ?? -1;
-    const bContext = b.contextLength ?? -1;
-    if (aContext !== bContext) return bContext - aContext;
-    const aOut = a.maxCompletionTokens ?? -1;
-    const bOut = b.maxCompletionTokens ?? -1;
-    if (aOut !== bOut) return bOut - aOut;
-    if (a.supportedParametersCount !== b.supportedParametersCount) {
-      return b.supportedParametersCount - a.supportedParametersCount;
-    }
-    return a.id.localeCompare(b.id);
+    return compareModelCapacity(a, b) || a.id.localeCompare(b.id);
   });
 }
