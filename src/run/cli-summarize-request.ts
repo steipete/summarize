@@ -2,7 +2,6 @@ import { createRunConfigInput } from "../application/config-state.js";
 import type { SummarizeRunInput, SummarizeRunRequest } from "../application/run-spec.js";
 import type { CliProvider } from "../config.js";
 import type { InputTarget } from "../content/asset.js";
-import type { SlideSettings } from "../slides/index.js";
 import type { RunOverrides } from "./run-settings.js";
 import { createEmptyRunOverrides } from "./run-settings.js";
 import type { RunnerFlagResolution } from "./runner-flags.js";
@@ -19,35 +18,7 @@ function toSummarizeInput(
       maxCharacters: maxExtractCharacters,
     };
   }
-  if (input.kind === "file") {
-    return { kind: "file", filePath: input.filePath };
-  }
-  return { kind: "stdin" };
-}
-
-export function createCliSummarizeRequest(options: {
-  input: InputTarget;
-  maxExtractCharacters: number | null;
-  modelOverride: string | null;
-  promptOverride: string | null;
-  lengthRaw: unknown;
-  languageRaw: unknown;
-  format: "text" | "markdown";
-  overrides: RunOverrides;
-  extractOnly: boolean;
-  slides: SlideSettings | null;
-}): SummarizeRunRequest {
-  return {
-    input: toSummarizeInput(options.input, options.maxExtractCharacters),
-    modelOverride: options.modelOverride,
-    promptOverride: options.promptOverride,
-    lengthRaw: options.lengthRaw,
-    languageRaw: options.languageRaw,
-    format: options.format,
-    overrides: options.overrides,
-    extractOnly: options.extractOnly,
-    slides: options.slides,
-  };
+  return input;
 }
 
 export function createCliSummarizeResolution(options: {
@@ -82,9 +53,8 @@ export function createCliSummarizeResolution(options: {
   };
 
   return {
-    request: createCliSummarizeRequest({
-      input: options.input,
-      maxExtractCharacters: flags.maxExtractCharacters,
+    request: {
+      input: toSummarizeInput(options.input, flags.maxExtractCharacters),
       modelOverride: options.modelOverride,
       promptOverride: options.promptOverride,
       lengthRaw: flags.lengthExplicitlySet ? programOpts.length : null,
@@ -93,7 +63,7 @@ export function createCliSummarizeResolution(options: {
       overrides,
       extractOnly: flags.extractMode,
       slides: null,
-    }),
+    } satisfies SummarizeRunRequest,
     configInput: createRunConfigInput({
       languageRaw,
       languageExplicit: flags.languageExplicitlySet,
