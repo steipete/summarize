@@ -20,37 +20,19 @@ import { parseDurationMs } from "./flags.js";
 import { CliError } from "./locale.js";
 
 export type {
-  AnthropicConfig,
-  ApiKeysConfig,
   AutoRule,
   AutoRuleKind,
-  CliAutoFallbackConfig,
   CliConfig,
-  CliMagicAutoConfig,
   CliProvider,
   CliProviderConfig,
-  EnvConfig,
-  GoogleConfig,
-  LoggingConfig,
-  LoggingFormat,
-  LoggingLevel,
-  MediaCacheConfig,
   MediaCacheVerifyMode,
   ModelConfig,
-  NvidiaConfig,
-  OllamaConfig,
-  OpenAiConfig,
   SpeakerAnchorConfig,
-  SpeakerProfileConfig,
-  SpeakerSourceConfig,
   SpeakersConfig,
   SummarizeConfig,
-  VideoMode,
-  XaiConfig,
-  ZaiConfig,
 } from "./config/types.js";
 
-export { mergeConfigEnv, resolveConfigEnv } from "./config/env.js";
+export { mergeConfigEnv } from "./config/env.js";
 
 export function loadSummarizeConfig({ env }: { env: Record<string, string | undefined> }): {
   config: SummarizeConfig | null;

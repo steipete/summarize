@@ -35,7 +35,7 @@ export type OpenAiSpeakerMapping = {
   evidence: string;
 };
 
-export type InferSpeakerMappingsResult = {
+type InferSpeakerMappingsResult = {
   mappings: OpenAiSpeakerMapping[];
   usage: LlmTokenUsage | null;
 };
