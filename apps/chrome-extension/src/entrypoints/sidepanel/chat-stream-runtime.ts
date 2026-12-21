@@ -32,9 +32,13 @@ export function createChatStreamRuntime(opts: ChatStreamRuntimeOpts) {
     const input = text.trim();
     if (!input || !opts.chatEnabled()) return;
 
+    runChat(input);
+  }
+
+  function runChat(input?: string) {
     opts.clearErrors();
     opts.resetAbort();
-    opts.addUserMessage(input);
+    if (input) opts.addUserMessage(input);
     opts.setChatStreaming(true);
     opts.metricsSetChatMode();
     opts.setLastActionChat();
@@ -68,28 +72,7 @@ export function createChatStreamRuntime(opts: ChatStreamRuntimeOpts) {
 
   function retryChat() {
     if (!opts.chatEnabled() || opts.isChatStreaming()) return;
-    if (!opts.hasUserMessages()) return;
-
-    opts.clearErrors();
-    opts.resetAbort();
-    opts.setChatStreaming(true);
-    opts.metricsSetChatMode();
-    opts.setLastActionChat();
-    opts.scrollToBottom(true);
-
-    void (async () => {
-      try {
-        await opts.executeAgentLoop();
-      } catch (err) {
-        const message = localizedErrorText(err);
-        opts.setStatus(
-          typeof message === "string" ? uiMessage("error.message", { error: message }) : message,
-        );
-        opts.showInlineError(message);
-      } finally {
-        finishStreamingMessage();
-      }
-    })();
+    if (opts.hasUserMessages()) runChat();
   }
 
   return {

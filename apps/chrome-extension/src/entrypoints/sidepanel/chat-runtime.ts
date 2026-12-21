@@ -1,11 +1,11 @@
 import type { AgentMessage as Message } from "@steipete/summarize-core/runtime";
 import type MarkdownIt from "markdown-it";
 import type { LocalizedText } from "../../lib/i18n";
-import type { BgToPanel, PanelToBg } from "../../lib/panel-contracts";
+import type { PanelToBg } from "../../lib/panel-contracts";
 import { createAutomationRuntime } from "./automation-runtime";
 import { ChatController } from "./chat-controller";
 import { createChatHistoryRuntime } from "./chat-history-runtime";
-import { createChatHistoryStore, normalizeStoredMessage } from "./chat-history-store";
+import { createChatHistoryStore } from "./chat-history-store";
 import { createChatQueueRuntime } from "./chat-queue-runtime";
 import { createChatSession } from "./chat-session";
 import type { ChatHistoryLimits } from "./chat-state";
@@ -117,8 +117,7 @@ export function createSidepanelChatRuntime({
     chatController,
     chatHistoryStore,
     chatLimits: CHAT_LIMITS,
-    normalizeStoredMessage,
-    requestChatHistory: (summary) => chatSession.requestChatHistory(summary),
+    requestChatHistory: chatSession.requestChatHistory,
     getActiveUrl: getActiveTabUrl,
   });
 
@@ -136,7 +135,6 @@ export function createSidepanelChatRuntime({
     chatInputEl,
     chatDockEl,
     chatContainerEl,
-    chatDockContainerEl: chatDockEl,
     renderEl,
     getChatEnabled: () => isPanelChatAvailable(panelState),
     getActiveTabId,
@@ -144,7 +142,6 @@ export function createSidepanelChatRuntime({
     clearMetrics: clearChatMetrics,
     clearQueuedMessages: chatQueueRuntime.clearQueuedMessages,
     clearHistory: chatHistoryRuntime.clear,
-    loadHistory: chatHistoryRuntime.load,
     persistHistory: chatHistoryRuntime.persist,
     restoreHistory: chatHistoryRuntime.restore,
     resetChatController: () => chatController.reset(),
@@ -183,7 +180,7 @@ export function createSidepanelChatRuntime({
     renderChatQueue: chatQueueRuntime.renderChatQueue,
     focusInput: () => chatInputEl.focus(),
     clearErrors,
-    resetAbort: () => chatSession.resetAbort(),
+    resetAbort: chatSession.resetAbort,
     metricsSetChatMode: setChatMetricsMode,
     setLastActionChat,
     scrollToBottom: chatUiRuntime.scrollToBottom,
@@ -222,15 +219,9 @@ export function createSidepanelChatRuntime({
     enqueueMessage: chatQueueRuntime.enqueueChatMessage,
     finishStreamingMessage: chatStreamRuntime.finishStreamingMessage,
     getQueueLength: chatQueueRuntime.getQueueLength,
-    handleAgentChunk: (message: Extract<BgToPanel, { type: "agent:chunk" }>) => {
-      chatSession.handleAgentChunk(message);
-    },
-    handleAgentResponse: (message: Extract<BgToPanel, { type: "agent:response" }>) => {
-      chatSession.handleAgentResponse(message);
-    },
-    handleHistory: (message: Extract<BgToPanel, { type: "chat:history" }>) => {
-      chatSession.handleChatHistoryResponse(message);
-    },
+    handleAgentChunk: chatSession.handleAgentChunk,
+    handleAgentResponse: chatSession.handleAgentResponse,
+    handleHistory: chatSession.handleChatHistoryResponse,
     hideAutomationNotice: automationRuntime.hideNotice,
     maybeSendQueuedMessage: chatStreamRuntime.maybeSendQueuedChat,
     migrateHistory,

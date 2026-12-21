@@ -6,6 +6,7 @@ import {
 } from "../../lib/i18n";
 import {
   buildChatRequestMessages,
+  chatMessageText,
   type ChatHistoryLimits,
   computeChatContextUsage,
   hasUserChatMessage,
@@ -90,7 +91,7 @@ export class ChatController {
   }
 
   setMessages(messages: ChatMessage[], opts?: RenderOptions) {
-    patchPanelState(this.panelState, "chat", { messages: messages });
+    patchPanelState(this.panelState, "chat", { messages });
     this.messagesEl.innerHTML = "";
     for (const message of messages) {
       this.renderMessage(message, { scroll: false });
@@ -242,7 +243,10 @@ export class ChatController {
     msgEl.dataset.id = message.id;
 
     if (message.role === "assistant") {
-      const { text, toolCalls } = splitAssistantMessage(message);
+      const text = chatMessageText(message);
+      const toolCalls = Array.isArray(message.content)
+        ? message.content.filter((part) => part.type === "toolCall")
+        : [];
       if (text.trim() || toolCalls.length) {
         msgEl.innerHTML = this.markdown.render(this.linkifyTimestamps(text));
         if (text.trim() && toolCalls.length) msgEl.append(document.createElement("hr"));
@@ -267,7 +271,7 @@ export class ChatController {
     } else if (message.role === "toolResult") {
       msgEl.classList.add("tool");
       if (message.isError) msgEl.classList.add("error");
-      const output = extractText(message);
+      const output = chatMessageText(message);
       const heading = document.createElement("p");
       setUiText(
         heading,
@@ -311,7 +315,7 @@ export class ChatController {
         msgEl.appendChild(list);
       }
     } else {
-      setUiText(msgEl, extractText(message));
+      setUiText(msgEl, chatMessageText(message));
     }
 
     return msgEl;
@@ -330,19 +334,6 @@ export class ChatController {
       a.setAttribute("rel", "noopener noreferrer");
     }
   }
-}
-
-function extractText(message: ChatMessage): string {
-  if (message.role !== "user" && message.role !== "assistant" && message.role !== "toolResult") {
-    return "";
-  }
-  const { content } = message;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("");
 }
 
 type ToolAttachment = { fileName: string; mimeType: string; contentBase64: string };
@@ -374,21 +365,4 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
     bytes[i] = binary.charCodeAt(i);
   }
   return new Blob([bytes], { type: mimeType || "application/octet-stream" });
-}
-
-function splitAssistantMessage(message: ChatMessage): {
-  text: string;
-  toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
-} {
-  const { content } = message;
-  if (typeof content === "string") return { text: content, toolCalls: [] };
-  if (!Array.isArray(content)) return { text: "", toolCalls: [] };
-  const text = content
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("");
-  const toolCalls = content
-    .filter((part) => part.type === "toolCall")
-    .map((call) => ({ name: call.name, arguments: call.arguments }));
-  return { text, toolCalls };
 }

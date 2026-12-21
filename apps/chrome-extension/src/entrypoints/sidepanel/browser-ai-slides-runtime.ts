@@ -103,8 +103,7 @@ function buildSlideBlock({
   total: number;
   body: string;
 }): string {
-  if (!body) return `[slide:${index}]\n## Interlude`;
-  if (/^interlude[.!]?$/i.test(body)) return `[slide:${index}]\n## Interlude`;
+  if (!body || /^interlude[.!]?$/i.test(body)) return `[slide:${index}]\n## Interlude`;
   const parsed = splitSlideTitleFromText({ text: body, slideIndex: index, total });
   // i18n-ignore: Fallback heading in generated summary output, independent of UI locale.
   const headline = sanitizeHeadline(parsed.title ?? "") || "Key point";
@@ -142,7 +141,7 @@ function buildBatchInput(
   title: string | null,
   includeImages: boolean,
 ): BrowserAiPromptInput {
-  if (!includeImages || !slides.some((slide) => slide.image)) {
+  if (!includeImages) {
     return buildBatchPrompt(slides, title);
   }
   const content: Array<{ type: "text"; value: string } | { type: "image"; value: Blob }> = [
@@ -205,13 +204,12 @@ async function loadSlideImage(
   try {
     const settings = await loadSettings();
     const headers = new Headers();
-    if (isDaemonSlideUrl(imageUrl, daemonOrigin(settings.daemonPort))) {
+    const fromDaemon = isDaemonSlideUrl(imageUrl, daemonOrigin(settings.daemonPort));
+    if (fromDaemon) {
       const token = settings.token.trim();
       if (token) headers.set("Authorization", `Bearer ${token}`);
     }
-    const response = await (
-      isDaemonSlideUrl(imageUrl, daemonOrigin(settings.daemonPort)) ? daemonFetchImpl : fetchImpl
-    )(imageUrl, { headers });
+    const response = await (fromDaemon ? daemonFetchImpl : fetchImpl)(imageUrl, { headers });
     if (!response.ok) return null;
     const blob = await response.blob();
     return blob.type.startsWith("image/") ? blob : null;
@@ -316,28 +314,15 @@ export function createBrowserAiSlidesRuntime(options: {
       generation === activeGeneration && options.panelState.slides?.sourceId === payload.sourceId;
     const buildMarkdown = () =>
       ordered
-        .flatMap((slide) => {
-          const source = sourceByIndex.get(slide.index);
-          const body = generatedBodies.get(slide.index);
-          if (!source || (!source.text && !source.image)) {
-            return [
-              buildSlideBlock({
-                index: slide.index,
-                total: ordered.length,
-                body: "",
-              }),
-            ];
-          }
-          if (!body) return [];
-          return [
-            buildSlideBlock({
-              index: slide.index,
-              total: ordered.length,
-              body,
-            }),
-          ];
+        .flatMap(({ index }) => {
+          const source = sourceByIndex.get(index);
+          const body = source?.text || source?.image ? generatedBodies.get(index) : "";
+          return body === undefined
+            ? []
+            : [buildSlideBlock({ index, total: ordered.length, body })];
         })
         .join("\n");
+
     const applyProgress = (complete: boolean) => {
       if (generatedBodies.size === 0) return;
       const markdown = buildMarkdown();
