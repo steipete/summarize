@@ -46,8 +46,6 @@ const PROVIDER_LABELS: Record<DirectModelConfig["provider"], string> = {
   ollama: "Ollama",
 };
 
-const PROVIDER_PREFIXES = new Set<DirectProvider>(Object.keys(PROVIDER_LABELS) as DirectProvider[]);
-
 function assertActiveProvider(
   provider: DirectProvider | "github-copilot",
 ): asserts provider is DirectModelConfig["provider"] {
@@ -73,11 +71,10 @@ function splitModelId(rawModel: string): {
   const trimmed = rawModel.trim();
   const slash = trimmed.indexOf("/");
   if (slash <= 0) return { provider: null, model: trimmed };
-  const rawPrefix = trimmed.slice(0, slash).toLowerCase();
-  assertActiveProvider(rawPrefix as DirectProvider | "github-copilot");
-  const prefix = rawPrefix as DirectProvider;
-  if (!PROVIDER_PREFIXES.has(prefix)) return { provider: null, model: trimmed };
-  return { provider: prefix, model: trimmed.slice(slash + 1) };
+  const prefix = trimmed.slice(0, slash).toLowerCase();
+  assertActiveProvider(prefix as DirectProvider | "github-copilot");
+  if (!Object.hasOwn(PROVIDER_LABELS, prefix)) return { provider: null, model: trimmed };
+  return { provider: prefix as DirectProvider, model: trimmed.slice(slash + 1) };
 }
 
 export function providerLabel(provider: DirectProvider): string {
@@ -89,12 +86,11 @@ export function resolveDirectProviderForModel(
   rawModel: string,
   fallbackProvider: DirectProvider,
 ): DirectProvider {
-  const parsed = splitModelId(rawModel);
-  if (!parsed.provider && parsed.model.toLowerCase() !== "free")
-    assertActiveProvider(fallbackProvider);
-  return parsed.model.toLowerCase() === "free"
-    ? "openrouter"
-    : (parsed.provider ?? fallbackProvider);
+  const { provider, model } = splitModelId(rawModel);
+  if (model.toLowerCase() === "free") return "openrouter";
+  if (provider) return provider;
+  assertActiveProvider(fallbackProvider);
+  return fallbackProvider;
 }
 
 function resolveAutoProvider(settings: ProviderSettings): DirectProvider {
@@ -112,11 +108,8 @@ export function resolveDirectModel(
 ): DirectModelConfig {
   const parsed = splitModelId(rawModel);
   const requestedModel = parsed.model.toLowerCase();
-  const provider = parsed.provider
-    ? resolveDirectProviderForModel(rawModel, settings.provider)
-    : requestedModel === "free"
-      ? "openrouter"
-      : resolveAutoProvider(settings);
+  const provider =
+    requestedModel === "free" ? "openrouter" : (parsed.provider ?? resolveAutoProvider(settings));
   assertActiveProvider(provider);
   const configuredBaseUrl = settings.baseUrls[provider]?.trim();
   const baseUrl = trimTrailingSlash(configuredBaseUrl || DEFAULT_BASE_URLS[provider]);
@@ -130,10 +123,7 @@ export function resolveDirectModel(
       : requestedModel === "free" && provider === "openrouter"
         ? "openrouter/free"
         : parsed.model;
-  const apiKey =
-    provider === "ollama"
-      ? providerKey(settings, provider) || "ollama"
-      : providerKey(settings, provider);
+  const apiKey = providerKey(settings, provider) || (provider === "ollama" ? "ollama" : "");
   if (!apiKey) {
     throw new Error(`Add an API key for ${providerLabel(provider)} in Settings > Runtime.`);
   }

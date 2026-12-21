@@ -15,22 +15,16 @@ export function isGeminiNanoModel(model: string): boolean {
   );
 }
 
-export function hasDirectProviderCredentials(settings: {
-  model: string;
-  provider: Settings["provider"];
-  providerApiKeys: Record<string, string | undefined> | Partial<Record<string, string>>;
-}): boolean {
+type ModelSettings = Pick<Settings, "model" | "provider" | "providerApiKeys">;
+type RoutingSettings = ModelSettings & Pick<Settings, "summaryRuntime">;
+
+export function hasDirectProviderCredentials(settings: ModelSettings): boolean {
   const provider = resolveDirectProviderForModel(settings.model, settings.provider);
   if (provider === "ollama") return true;
   return Boolean(settings.providerApiKeys[provider]?.trim());
 }
 
-export function resolveSummaryExecution(
-  settings: Pick<Settings, "summaryRuntime" | "model"> & {
-    provider: Settings["provider"];
-    providerApiKeys: Record<string, string | undefined> | Partial<Record<string, string>>;
-  },
-): SummaryExecution {
+export function resolveSummaryExecution(settings: RoutingSettings): SummaryExecution {
   if (isGeminiNanoModel(settings.model)) return "browser";
   if (settings.summaryRuntime === "daemon") return "daemon";
   if (settings.model.trim().toLowerCase() === "auto" && !hasDirectProviderCredentials(settings)) {
@@ -39,12 +33,7 @@ export function resolveSummaryExecution(
   return "direct";
 }
 
-export function resolveCapabilityExecution(
-  settings: Pick<Settings, "summaryRuntime" | "model"> & {
-    provider: Settings["provider"];
-    providerApiKeys: Record<string, string | undefined> | Partial<Record<string, string>>;
-  },
-): CapabilityExecution {
+export function resolveCapabilityExecution(settings: RoutingSettings): CapabilityExecution {
   if (settings.summaryRuntime === "daemon") return "daemon";
   return hasDirectProviderCredentials(settings) ? "direct" : "unavailable";
 }

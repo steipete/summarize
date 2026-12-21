@@ -1,6 +1,20 @@
 import type { Settings } from "./settings-types";
 import { defaultColorMode, defaultColorScheme } from "./theme";
 
+export const cliProviders = [
+  "claude",
+  "gemini",
+  "codex",
+  "agent",
+  "openclaw",
+  "opencode",
+  "copilot",
+  "agy",
+  "pi",
+  "devin",
+  "grok",
+];
+
 export const DEFAULT_DAEMON_PORT = "8787";
 
 export const defaultSettings: Settings = {

@@ -29,12 +29,10 @@ export function isTransientDaemonState(state: DaemonUiState): boolean {
 
 export function createDaemonStatusTracker(options: DaemonStatusTrackerOptions = {}) {
   const transientGraceMs = options.transientGraceMs ?? DEFAULT_TRANSIENT_GRACE_MS;
-  let lastReadyAt = 0;
-  let lastReadyState: DaemonUiState | null = null;
+  let lastReadyAt: number | null = null;
 
   const markReady = (now = Date.now()): DaemonUiState => {
     lastReadyAt = now;
-    lastReadyState = { ok: true, authed: true };
     return { ok: true, authed: true };
   };
 
@@ -42,20 +40,14 @@ export function createDaemonStatusTracker(options: DaemonStatusTrackerOptions = 
     markReady,
     resolve(next: DaemonUiState, opts: ResolveOptions = {}): DaemonUiState {
       const now = opts.now ?? Date.now();
-      const isReady = next.ok && next.authed;
-      if (isReady) {
-        return markReady(now);
-      }
-
-      const shouldKeepReady =
+      if (next.ok && next.authed) return markReady(now);
+      if (
+        lastReadyAt !== null &&
         isTransientDaemonState(next) &&
-        lastReadyState &&
-        (opts.keepReady || now - lastReadyAt <= transientGraceMs);
-
-      if (shouldKeepReady && lastReadyState) {
-        return { ...lastReadyState };
+        (opts.keepReady || now - lastReadyAt <= transientGraceMs)
+      ) {
+        return { ok: true, authed: true };
       }
-
       return next;
     },
   };
