@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildSlidesText,
-  formatSlideTimestamp,
   getActiveTab,
   openOptionsWindow,
   resolveOptionsUrl,
@@ -191,10 +190,5 @@ describe("chrome panel utils", () => {
       ]);
 
     await expect(getActiveTab(7)).resolves.toBeNull();
-  });
-
-  it("formats slide timestamps for minutes and hours", () => {
-    expect(formatSlideTimestamp(65)).toBe("1:05");
-    expect(formatSlideTimestamp(3723)).toBe("1:02:03");
   });
 });

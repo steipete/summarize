@@ -1,13 +1,13 @@
-import { SUMMARY_LENGTH_SPECS } from "@steipete/summarize-core/prompts";
-import type { SummaryLength, SseSlidesData } from "../../lib/runtime-contracts";
-import { buildSlidePresentation, type SlidePresentationCard } from "../../lib/slides-presentation";
 import {
+  buildSlidePresentation,
   buildSlideTextFallback,
   resolveSlideTextBudget,
   splitSummaryFromSlides,
   truncateSlideText,
-  type SlideTimelineEntry,
-} from "../../lib/slides-text";
+  type SlidePresentationCard,
+} from "@steipete/summarize-core/slides";
+import type { SseSlidesData } from "../../lib/runtime-contracts";
+import { createTimeline, resolveSlidesLengthArg } from "../../lib/slides-text";
 import { chooseSlideDescription, sanitizeSlideSummaryTitle } from "./slide-text-policy";
 import { shouldHideSummaryForSlides } from "./slides-view-policy";
 
@@ -19,7 +19,6 @@ const SLIDE_OCR_GIBBERISH_MIN_TOKENS = 8;
 const SLIDE_OCR_GIBBERISH_MAX_SHORT_TOKEN_RATIO = 0.55;
 const SLIDE_OCR_GIBBERISH_MAX_SYMBOL_RATIO = 0.42;
 const SLIDE_OCR_GIBBERISH_WEIRD_SYMBOL_RATIO = 0.08;
-const SLIDE_CUSTOM_LENGTH_PATTERN = /^(?<value>\d+(?:\.\d+)?)(?<unit>k|m)?$/i;
 
 export type SlideTextMode = "transcript" | "ocr";
 
@@ -61,35 +60,6 @@ export function selectMarkdownForLayout({
     return summary || slides || markdown;
   }
   return markdown;
-}
-
-export function formatSlideTimestamp(seconds: number | null | undefined): string | null {
-  if (seconds == null || !Number.isFinite(seconds)) return null;
-  const total = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  const mm = minutes.toString().padStart(2, "0");
-  const ss = secs.toString().padStart(2, "0");
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${minutes}:${ss}`;
-}
-
-export function resolveSlidesLengthArg(
-  lengthValue: string,
-): { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number } {
-  const normalized = lengthValue.trim().toLowerCase();
-  if (Object.hasOwn(SUMMARY_LENGTH_SPECS, normalized)) {
-    return { kind: "preset", preset: normalized as SummaryLength };
-  }
-  const match = normalized.match(SLIDE_CUSTOM_LENGTH_PATTERN);
-  if (!match) return { kind: "preset", preset: "short" };
-  const value = Number(match.groups?.value ?? match[1]);
-  if (!Number.isFinite(value) || value <= 0) {
-    return { kind: "preset", preset: "short" };
-  }
-  const unit = (match.groups?.unit ?? "").toLowerCase();
-  const multiplier = unit === "m" ? 1_000_000 : unit === "k" ? 1_000 : 1;
-  return { kind: "chars", maxCharacters: Math.round(value * multiplier) };
 }
 
 function normalizeSlideText(value: string): string {
@@ -155,13 +125,6 @@ function normalizeOcrText(raw: string | null | undefined): string {
 function getOcrTextForSlide(slide: SlideLike, budget: number): string {
   const text = normalizeOcrText(slide.ocrText);
   return text ? truncateSlideText(text, budget) : "";
-}
-
-export function createTimeline(slides: SlideLike[]): SlideTimelineEntry[] {
-  return slides.map((slide) => ({
-    index: slide.index,
-    timestamp: Number.isFinite(slide.timestamp) ? slide.timestamp : Number.NaN,
-  }));
 }
 
 function countSummaryParagraphs(markdown: string): number {

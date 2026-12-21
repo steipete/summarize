@@ -4,8 +4,6 @@ import { extractYouTubeVideoId, isDirectVideoInput } from "../content/index.js";
 import { buildDirectSourceId, buildYoutubeSourceId } from "./source-id.js";
 import type { SlideSource } from "./types.js";
 
-export { isDirectVideoInput } from "../content/index.js";
-
 function resolveLocalDirectVideoSource(raw: string): SlideSource | null {
   const local = resolveLocalDirectMediaSource(raw, "video");
   if (!local) return null;

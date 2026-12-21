@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildSlideDescriptions,
   deriveSlideSummaries,
-  formatSlideTimestamp,
-  resolveSlidesLengthArg,
   resolveSlidesTextState,
   selectMarkdownForLayout,
 } from "../apps/chrome-extension/src/entrypoints/sidepanel/slides-state.js";
+import {
+  createTimeline,
+  formatSlideTimestamp,
+  resolveSlidesLengthArg,
+} from "../apps/chrome-extension/src/lib/slides-text.js";
 
 describe("sidepanel slides state", () => {
   it("hides plain markdown in slide gallery mode", () => {
@@ -37,13 +40,27 @@ describe("sidepanel slides state", () => {
     expect(resolveSlidesLengthArg("12k")).toEqual({ kind: "chars", maxCharacters: 12000 });
     expect(resolveSlidesLengthArg("1.5m")).toEqual({ kind: "chars", maxCharacters: 1500000 });
     expect(resolveSlidesLengthArg("bogus")).toEqual({ kind: "preset", preset: "short" });
+    expect(resolveSlidesLengthArg("0", "medium")).toEqual({ kind: "preset", preset: "medium" });
+    expect(resolveSlidesLengthArg("  XL  ", "medium")).toEqual({ kind: "preset", preset: "xl" });
+    expect(resolveSlidesLengthArg(" 1.25K ", "medium")).toEqual({
+      kind: "chars",
+      maxCharacters: 1250,
+    });
   });
 
   it("formats slide timestamps", () => {
     expect(formatSlideTimestamp(2)).toBe("0:02");
     expect(formatSlideTimestamp(65)).toBe("1:05");
     expect(formatSlideTimestamp(3665)).toBe("1:01:05");
+    expect(formatSlideTimestamp(3723)).toBe("1:02:03");
+    expect(formatSlideTimestamp(-1)).toBe("0:00");
     expect(formatSlideTimestamp(null)).toBeNull();
+  });
+
+  it("keeps a slide with an invalid timestamp without displaying a time", () => {
+    const timeline = createTimeline([{ index: 1, timestamp: Infinity }]);
+    expect(timeline).toEqual([{ index: 1, timestamp: Number.NaN }]);
+    expect(formatSlideTimestamp(timeline[0]?.timestamp)).toBeNull();
   });
 
   it("keeps ocr mode hidden when ocr is too weak", () => {

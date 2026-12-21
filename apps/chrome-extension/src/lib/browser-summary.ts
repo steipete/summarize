@@ -1,5 +1,5 @@
+import { parseTranscriptTimedText } from "@steipete/summarize-core/slides";
 import type { BrowserAiSummaryInput } from "./panel-contracts";
-import { parseTranscriptTimedText } from "./slides-text";
 
 type BrowserSummaryInput = {
   title: string | null;
