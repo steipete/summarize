@@ -65,7 +65,7 @@
     "typecheck": "pnpm -C packages/core typecheck && tsc -p tsconfig.build.json --noEmit && pnpm -C apps/chrome-extension typecheck"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^1.8.0",
+    "@earendil-works/pi-ai": "^1.10.0",
     "@steipete/summarize-core": "workspace:*",
     "bpe-lite": "^0.5.2",
     "commander": "^15.1.0",
@@ -73,18 +73,17 @@
     "json5": "^2.2.3",
     "markdansi": "^0.3.9",
     "mime": "^4.1.2",
-    "osc-progress": "^0.3.4",
-    "tokentally": "^0.1.7",
+    "osc-progress": "^0.3.5",
+    "tokentally": "^0.2.0",
     "undici": "8.14.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
-    "@types/sanitize-html": "^2.16.2",
+    "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
-    "oxc-parser": "^0.161.0",
-    "oxfmt": "0.81.0",
-    "oxlint": "^1.96.0",
+    "oxc-parser": "^0.162.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
@@ -92,5 +91,5 @@
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@11.27.0"
+  "packageManager": "pnpm@12.29.0"
 }

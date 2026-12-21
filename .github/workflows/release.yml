@@ -149,7 +149,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
 
       - name: Enable Corepack
         run: |
@@ -348,7 +348,7 @@ jobs:
         run: |
           set -euo pipefail
           # Trusted publishing requires npm >= 11.5.1. Pin the verified CLI.
-          npm install --global npm@11.20.0
+          npm install --global npm@11.21.3
           corepack enable
           corepack install
           pnpm install --frozen-lockfile

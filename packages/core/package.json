@@ -99,12 +99,12 @@
     "undici": "8.14.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/sanitize-html": "^2.16.2",
     "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@11.27.0"
+  "packageManager": "pnpm@12.29.0"
 }
