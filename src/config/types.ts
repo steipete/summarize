@@ -92,34 +92,12 @@ export type SpeakersConfig = {
   sources?: Record<string, SpeakerSourceConfig>;
 };
 
-export type AnthropicConfig = {
-  /**
-   * Override the Anthropic API base URL (e.g. a proxy).
-   *
-   * Prefer env `ANTHROPIC_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
+type ProviderEndpoint = { baseUrl?: string };
 
-export type GoogleConfig = {
-  /**
-   * Override the Google Generative Language API base URL (e.g. a proxy).
-   *
-   * Prefer env `GOOGLE_BASE_URL` / `GEMINI_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
-
-export type NvidiaConfig = {
-  /**
-   * Override the NVIDIA OpenAI-compatible API base URL.
-   *
-   * Default: https://integrate.api.nvidia.com/v1
-   *
-   * Prefer env `NVIDIA_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
+/** The corresponding environment variable overrides each provider URL. */
+export type AnthropicConfig = ProviderEndpoint;
+export type GoogleConfig = ProviderEndpoint;
+export type NvidiaConfig = ProviderEndpoint;
 
 export type ApiKeysConfig = Partial<Record<keyof typeof LEGACY_API_KEY_ENV_MAP, string>>;
 
@@ -136,49 +114,10 @@ export type LoggingConfig = {
   maxFiles?: number;
 };
 
-export type XaiConfig = {
-  /**
-   * Override the xAI API base URL (e.g. a proxy).
-   *
-   * Prefer env `XAI_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
-
-export type ZaiConfig = {
-  /**
-   * Override the Z.AI API base URL (e.g. use China endpoint).
-   *
-   * Default: https://api.z.ai/api/paas/v4
-   * China: https://api.zhipuai.cn/paas/v4
-   *
-   * Prefer env `Z_AI_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
-
-export type OllamaConfig = {
-  /**
-   * Override the Ollama OpenAI-compatible API base URL (e.g. point at a remote
-   * Ollama instance or a reverse proxy).
-   *
-   * Default: http://localhost:11434/v1
-   *
-   * Prefer env `OLLAMA_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
-
-export type MinimaxConfig = {
-  /**
-   * Override the MiniMax OpenAI-compatible API base URL.
-   *
-   * Default: https://api.minimax.io/v1
-   *
-   * Prefer env `MINIMAX_BASE_URL` when you need per-run overrides.
-   */
-  baseUrl?: string;
-};
+export type XaiConfig = ProviderEndpoint;
+export type ZaiConfig = ProviderEndpoint;
+export type OllamaConfig = ProviderEndpoint;
+export type MinimaxConfig = ProviderEndpoint;
 
 export type AutoRule = {
   /**

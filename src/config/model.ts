@@ -1,4 +1,4 @@
-import { isRecord, parseModelRequestOptions } from "./parse-helpers.js";
+import { isRecord, parseModelRequestOptions, parseStringArray } from "./parse-helpers.js";
 import type { AutoRule, AutoRuleKind, ModelConfig } from "./types.js";
 
 function parseAutoRuleKind(value: unknown): AutoRuleKind | null {
@@ -8,7 +8,7 @@ function parseAutoRuleKind(value: unknown): AutoRuleKind | null {
     value === "image" ||
     value === "video" ||
     value === "file"
-    ? (value as AutoRuleKind)
+    ? value
     : null;
 }
 
@@ -34,22 +34,7 @@ function parseWhenKinds(raw: unknown, path: string): AutoRuleKind[] {
 }
 
 function parseModelCandidates(raw: unknown, path: string): string[] {
-  if (!Array.isArray(raw)) {
-    throw new Error(
-      `Invalid config file ${path}: "model.rules[].candidates" must be an array of strings.`,
-    );
-  }
-  const candidates: string[] = [];
-  for (const entry of raw) {
-    if (typeof entry !== "string") {
-      throw new Error(
-        `Invalid config file ${path}: "model.rules[].candidates" must be an array of strings.`,
-      );
-    }
-    const trimmed = entry.trim();
-    if (trimmed.length === 0) continue;
-    candidates.push(trimmed);
-  }
+  const candidates = parseStringArray(raw, path, "model.rules[].candidates");
   if (candidates.length === 0) {
     throw new Error(`Invalid config file ${path}: "model.rules[].candidates" must not be empty.`);
   }
@@ -111,12 +96,12 @@ export function parseModelConfig(
       throw new Error(`Invalid config file ${path}: "${label}" must not be empty.`);
     }
     if (value.toLowerCase() === "auto") {
-      return { mode: "auto" } satisfies ModelConfig;
+      return { mode: "auto" };
     }
     if (value.includes("/")) {
-      return { id: value } satisfies ModelConfig;
+      return { id: value };
     }
-    return { name: value } satisfies ModelConfig;
+    return { name: value };
   }
 
   if (!isRecord(raw)) {
@@ -131,7 +116,7 @@ export function parseModelConfig(
     if (name.toLowerCase() === "auto") {
       throw new Error(`Invalid config file ${path}: "${label}.name" must not be "auto".`);
     }
-    return { name } satisfies ModelConfig;
+    return { name };
   }
 
   if (typeof raw.id === "string") {
@@ -144,7 +129,7 @@ export function parseModelConfig(
         `Invalid config file ${path}: "${label}.id" must be provider-prefixed (e.g. "openai/gpt-6-luna").`,
       );
     }
-    return { id, ...parseModelRequestOptions(raw, path, label) } satisfies ModelConfig;
+    return { id, ...parseModelRequestOptions(raw, path, label) };
   }
 
   const hasRules = typeof raw.rules !== "undefined";
@@ -191,7 +176,7 @@ export function parseModelConfig(
       }
       return rulesParsed;
     })();
-    return { mode: "auto", ...(rules ? { rules } : {}) } satisfies ModelConfig;
+    return { mode: "auto", ...(rules ? { rules } : {}) };
   }
 
   throw new Error(

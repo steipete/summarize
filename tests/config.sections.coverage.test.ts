@@ -19,7 +19,47 @@ function expectInvalid(run: () => unknown, fragment: string) {
   expect(run).toThrow(fragment);
 }
 
-describe("config section parser coverage", () => {
+describe("config sections", () => {
+  it("omits absent fields without dropping explicit false, zero or empty provider objects", () => {
+    expect(parseCacheConfig({ cache: { media: { verify: "  " } } }, path)).toBeUndefined();
+    expect(
+      parseCacheConfig(
+        { cache: { enabled: false, media: { path: " media ", enabled: false } } },
+        path,
+      ),
+    ).toStrictEqual({ enabled: false, media: { enabled: false, path: "media" } });
+    expect(parseSlidesConfig({ slides: { enabled: false, minDuration: 0 } }, path)).toStrictEqual({
+      enabled: false,
+      minDuration: 0,
+    });
+    expect(
+      parseCliConfig(
+        {
+          cli: {
+            codex: {},
+            magicAuto: { enabled: false, order: [] },
+            allowTools: false,
+            extraArgs: [" "],
+          },
+        },
+        path,
+      ),
+    ).toStrictEqual({ codex: {}, autoFallback: { enabled: false }, allowTools: false });
+    expect(parseCliConfig({ cli: { autoFallback: { order: [] } } }, path)).toStrictEqual({
+      autoFallback: {},
+    });
+    expect(() => parseCliConfig({ cli: { autoFallback: { order: [" "] } } }, path)).toThrow(
+      "unknown CLI provider",
+    );
+    expect(parseLoggingConfig({ logging: { maxFiles: 0.5 } }, path)).toStrictEqual({ maxFiles: 0 });
+  });
+
+  it("reports the first invalid cache field with its full path", () => {
+    expect(() =>
+      parseCacheConfig({ cache: { media: { ttlDays: 0, verify: "bad" } } }, path),
+    ).toThrow(`Invalid config file ${path}: "cache.media.ttlDays" must be a number.`);
+  });
+
   it("parses provider, cache, media, and slide sections", () => {
     expect(parseProviderBaseUrlConfig(undefined, path, "openai")).toBeUndefined();
     expect(parseProviderBaseUrlConfig({}, path, "openai")).toBeUndefined();
