@@ -1,4 +1,4 @@
-import type { CliProvider } from "../config.js";
+import { parseCliProviderName, type CliProvider } from "../llm/provider-registry.js";
 import { CliError } from "../locale.js";
 
 export const parseOptionalSetting = <T>(
@@ -36,22 +36,6 @@ export const parseOptionalBoolean = (
   return null;
 };
 
-export const parseCliProvider = (raw: string): CliProvider | null => {
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === "claude") return "claude";
-  if (normalized === "gemini") return "gemini";
-  if (normalized === "codex") return "codex";
-  if (normalized === "agent") return "agent";
-  if (normalized === "openclaw") return "openclaw";
-  if (normalized === "opencode") return "opencode";
-  if (normalized === "copilot") return "copilot";
-  if (normalized === "agy") return "agy";
-  if (normalized === "pi") return "pi";
-  if (normalized === "devin") return "devin";
-  if (normalized === "grok") return "grok";
-  return null;
-};
-
 export const parseOptionalCliProviderOrder = (
   raw: unknown,
   strict: boolean,
@@ -66,17 +50,17 @@ export const parseOptionalCliProviderOrder = (
           .filter(Boolean)
       : [];
   if (items.length === 0) {
-    if (strict) throw new CliError("error.cliOrder", { value: String(String(raw)) });
+    if (strict) throw new CliError("error.cliOrder", { value: String(raw) });
     return null;
   }
   const out: CliProvider[] = [];
   for (const item of items) {
-    const provider = parseCliProvider(item);
+    const provider = parseCliProviderName(item);
     if (!provider) {
-      if (strict) throw new CliError("error.cliOrderProvider", { item: String(item) });
+      if (strict) throw new CliError("error.cliOrderProvider", { item });
       return null;
     }
     if (!out.includes(provider)) out.push(provider);
   }
-  return out.length > 0 ? out : null;
+  return out;
 };

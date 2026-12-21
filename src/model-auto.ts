@@ -5,7 +5,7 @@ import type { ModelRequestOptions } from "./llm/model-options.js";
 import {
   envHasRequiredKey,
   isVideoUnderstandingCapableModelId,
-  parseCliProviderName,
+  cliProviderForRequiredEnv,
   resolveRequiredEnvForModelId,
   type RequiredModelEnv,
 } from "./llm/provider-capabilities.js";
@@ -58,8 +58,7 @@ type OpenRouterModelIndex = {
   bySlugNormalized: Map<string, Set<string>>;
 };
 
-let cachedOpenRouterIndex: OpenRouterModelIndex | null = null;
-let cachedOpenRouterIndexReady = false;
+let cachedOpenRouterIndex: OpenRouterModelIndex | null | undefined;
 
 function buildOpenRouterModelIndex(modelIds: string[]): OpenRouterModelIndex {
   const byId = new Map<string, string>();
@@ -97,11 +96,8 @@ function buildOpenRouterModelIndex(modelIds: string[]): OpenRouterModelIndex {
 function getOpenRouterModelIndex(
   override: string[] | null | undefined,
 ): OpenRouterModelIndex | null {
-  // Tests can inject a deterministic OpenRouter model list to avoid SDK coupling.
-  if (Array.isArray(override)) return buildOpenRouterModelIndex(override);
-  // Lazy, process-wide cache to avoid recomputing the SDK catalog.
-  if (cachedOpenRouterIndexReady) return cachedOpenRouterIndex;
-  cachedOpenRouterIndexReady = true;
+  if (override) return buildOpenRouterModelIndex(override);
+  if (cachedOpenRouterIndex !== undefined) return cachedOpenRouterIndex;
   const ids =
     typeof piAi.getModels === "function"
       ? piAi.getModels("openrouter").map((model) => model.id)
@@ -115,9 +111,8 @@ function resolveOpenRouterModelIdForNative({
   index,
 }: {
   nativeModelId: string;
-  index: OpenRouterModelIndex | null;
+  index: OpenRouterModelIndex;
 }): string | null {
-  if (!index) return null;
   const canonical = normalizeGatewayStyleModelId(nativeModelId);
   const canonicalLower = canonical.toLowerCase();
   // Prefer exact match on canonical <provider>/<model> when OpenRouter mirrors the id.
@@ -127,46 +122,19 @@ function resolveOpenRouterModelIdForNative({
   if (slash === -1 || slash === canonicalLower.length - 1) return null;
   // Fall back to a unique slug match (author differs, e.g. xai → x-ai).
   const slug = canonicalLower.slice(slash + 1);
-  const matches = index.bySlug.get(slug);
-  if (matches && matches.size === 1) {
-    const only = matches.values().next().value as string | undefined;
-    const exactMatch = only ? (index.byId.get(only) ?? null) : null;
-    if (exactMatch) return exactMatch;
-  }
-  // Retry with punctuation-insensitive slug (e.g. grok-4-1-fast → grok-4.1-fast).
-  const normalizedSlug = normalizeSlugForMatch(slug);
-  if (!normalizedSlug) return null;
-  const normalizedMatches = index.bySlugNormalized.get(normalizedSlug);
-  if (!normalizedMatches || normalizedMatches.size !== 1) return null;
-  const normalizedOnly = normalizedMatches.values().next().value as string | undefined;
-  return normalizedOnly ? (index.byId.get(normalizedOnly) ?? null) : null;
+  const uniqueModel = (matches?: Set<string>) => {
+    if (matches?.size !== 1) return null;
+    const [id] = matches;
+    return index.byId.get(id) ?? null;
+  };
+  return (
+    uniqueModel(index.bySlug.get(slug)) ??
+    uniqueModel(index.bySlugNormalized.get(normalizeSlugForMatch(slug)))
+  );
 }
 
 function normalizeSlugForMatch(slug: string): string {
   return slug.toLowerCase().replace(/[^a-z0-9]+/g, "");
-}
-
-function isCandidateOpenRouter(modelId: string): boolean {
-  return modelId.trim().toLowerCase().startsWith("openrouter/");
-}
-
-function isCandidateCli(modelId: string): boolean {
-  return modelId.trim().toLowerCase().startsWith("cli/");
-}
-
-function parseCliCandidate(
-  modelId: string,
-): { provider: CliProvider; model: string | null } | null {
-  if (!isCandidateCli(modelId)) return null;
-  const parts = modelId
-    .trim()
-    .split("/")
-    .map((entry) => entry.trim());
-  if (parts.length < 2) return null;
-  const provider = parseCliProviderName(parts[1] ?? "");
-  if (!provider) return null;
-  const model = parts.slice(2).join("/").trim();
-  return { provider, model: model.length > 0 ? model : null };
 }
 
 function normalizeOpenRouterModelId(raw: string): string | null {
@@ -174,17 +142,6 @@ function normalizeOpenRouterModelId(raw: string): string | null {
   if (trimmed.length === 0) return null;
   if (!trimmed.includes("/")) return null;
   return trimmed.toLowerCase();
-}
-
-function requiredEnvForCandidate(modelId: string): AutoModelAttempt["requiredEnv"] {
-  return resolveRequiredEnvForModelId(modelId);
-}
-
-export function envHasKey(
-  env: Record<string, string | undefined>,
-  requiredEnv: AutoModelAttempt["requiredEnv"],
-): boolean {
-  return envHasRequiredKey(env, requiredEnv);
 }
 
 function estimateCostUsd({
@@ -226,168 +183,99 @@ export function buildAutoModelAttempts(input: AutoSelectionInput): AutoModelAtte
     lastSuccessfulCliProvider: input.lastSuccessfulCliProvider ?? null,
   });
   const shouldResolveOpenRouterIndex =
-    !input.requiresVideoUnderstanding && envHasKey(input.env, "OPENROUTER_API_KEY");
-  // Resolve OpenRouter ids once per run (or use injected test list).
+    !input.requiresVideoUnderstanding && envHasRequiredKey(input.env, "OPENROUTER_API_KEY");
   const openrouterIndex = shouldResolveOpenRouterIndex
     ? getOpenRouterModelIndex(input.openrouterModelIds)
     : null;
 
   const attempts: AutoModelAttempt[] = [];
-  for (const modelRawEntry of candidates) {
-    const modelRaw = modelRawEntry.trim();
-    if (modelRaw.length === 0) continue;
-
-    const explicitCli = isCandidateCli(modelRaw);
-    const explicitOpenRouter = isCandidateOpenRouter(modelRaw);
-
-    const shouldSkipForVideo =
-      input.requiresVideoUnderstanding &&
-      (explicitOpenRouter || explicitCli || !isVideoUnderstandingCapableModelId(modelRaw));
-    if (shouldSkipForVideo) {
-      continue;
+  const addAttempt = (modelId: string, transport: AutoModelAttempt["transport"]) => {
+    const openrouter = transport === "openrouter";
+    const required = resolveRequiredEnvForModelId(modelId);
+    const hasKey =
+      transport === "cli"
+        ? Boolean(input.cliAvailability?.[cliProviderForRequiredEnv(required) ?? "claude"])
+        : envHasRequiredKey(input.env, required);
+    if (transport === "cli" && !hasKey) return;
+    const catalog = transport === "cli" ? null : input.catalog;
+    const catalogModelId = openrouter ? modelId.slice("openrouter/".length) : modelId;
+    const maxIn = catalog ? resolveLiteLlmMaxInputTokensForModelId(catalog, catalogModelId) : null;
+    const promptTokens = input.promptTokens;
+    if (
+      typeof promptTokens === "number" &&
+      Number.isFinite(promptTokens) &&
+      typeof maxIn === "number" &&
+      Number.isFinite(maxIn) &&
+      maxIn > 0 &&
+      promptTokens > maxIn
+    ) {
+      return;
     }
 
-    const addAttempt = (
-      modelId: string,
-      options: {
-        openrouter: boolean;
-        openrouterProviders: string[] | null;
-        transport: AutoModelAttempt["transport"];
-      },
-    ) => {
-      const required = requiredEnvForCandidate(modelId);
-      const hasKey =
-        options.transport === "cli"
-          ? Boolean(
-              input.cliAvailability?.[parseCliCandidate(modelId)?.provider ?? "claude"] ?? false,
-            )
-          : envHasKey(input.env, required);
-      if (options.transport === "cli" && !hasKey) {
-        return;
-      }
-
-      const catalog = options.transport === "cli" ? null : input.catalog;
-      const catalogModelId = options.openrouter ? modelId.slice("openrouter/".length) : modelId;
-      const maxIn = catalog
-        ? resolveLiteLlmMaxInputTokensForModelId(catalog, catalogModelId)
-        : null;
-      const promptTokens = input.promptTokens;
-      if (
-        options.transport !== "cli" &&
-        typeof promptTokens === "number" &&
-        Number.isFinite(promptTokens) &&
-        typeof maxIn === "number" &&
-        Number.isFinite(maxIn) &&
-        maxIn > 0 &&
-        promptTokens > maxIn
-      ) {
-        return;
-      }
-
-      const pricing = resolveLiteLlmPricingForModelId(
-        catalog ?? {},
-        catalogModelId,
-        input.promptTokens,
-      );
-      const estimated = estimateCostUsd({
-        pricing,
-        promptTokens: input.promptTokens,
-        outputTokens: input.desiredOutputTokens,
-      });
-
-      const userModelId =
-        options.transport === "cli"
-          ? modelId
-          : options.openrouter
-            ? modelId
-            : normalizeGatewayStyleModelId(modelId);
-      const openrouterModelId = options.openrouter
-        ? normalizeOpenRouterModelId(modelId.slice("openrouter/".length))
-        : null;
-      if (options.openrouter && !openrouterModelId) {
-        return;
-      }
-      const llmModelId =
-        options.transport === "cli"
-          ? null
-          : options.openrouter
-            ? `openai/${openrouterModelId}`
-            : normalizeGatewayStyleModelId(modelId);
-      const parsedLlmModelId =
-        options.transport === "native" && llmModelId ? parseGatewayStyleModelId(llmModelId) : null;
-      const fastOpenAi =
-        parsedLlmModelId?.provider === "openai"
-          ? resolveOpenAiFastModelId(parsedLlmModelId.model)
-          : null;
-      const effectiveLlmModelId = fastOpenAi ? `openai/${fastOpenAi.modelId}` : llmModelId;
-      const debugParts = [
-        `model=${
-          options.transport === "cli"
-            ? userModelId
-            : options.openrouter
-              ? `openrouter/${openrouterModelId}`
-              : userModelId
-        }`,
-        `transport=${options.transport}`,
-        `order=${attempts.length + 1}`,
-        `key=${hasKey ? "yes" : "no"}(${required})`,
-        `promptTok=${typeof input.promptTokens === "number" ? input.promptTokens : "unknown"}`,
-        `maxIn=${typeof maxIn === "number" ? maxIn : "unknown"}`,
-        `estUsd=${typeof estimated === "number" ? estimated.toExponential(2) : "unknown"}`,
-      ];
-
-      attempts.push({
-        transport: options.transport,
-        userModelId: options.openrouter ? `openrouter/${openrouterModelId}` : userModelId,
-        llmModelId: effectiveLlmModelId,
-        openrouterProviders: options.openrouterProviders,
-        forceOpenRouter: options.openrouter,
-        requiredEnv: required,
-        ...(fastOpenAi ? { requestOptions: fastOpenAi.options } : {}),
-        debug: debugParts.join(" "),
-      });
-    };
-
-    if (explicitCli) {
-      addAttempt(modelRaw, {
-        openrouter: false,
-        openrouterProviders: null,
-        transport: "cli",
-      });
-      continue;
-    }
-
-    if (explicitOpenRouter) {
-      addAttempt(modelRaw, {
-        openrouter: true,
-        openrouterProviders: input.openrouterProvidersFromEnv,
-        transport: "openrouter",
-      });
-      continue;
-    }
-
-    addAttempt(modelRaw, {
-      openrouter: false,
-      openrouterProviders: input.openrouterProvidersFromEnv,
-      transport: "native",
+    const pricing = resolveLiteLlmPricingForModelId(
+      catalog ?? {},
+      catalogModelId,
+      input.promptTokens,
+    );
+    const estimated = estimateCostUsd({
+      pricing,
+      promptTokens: input.promptTokens,
+      outputTokens: input.desiredOutputTokens,
     });
 
-    const canAddOpenRouterFallback =
-      !input.requiresVideoUnderstanding && envHasKey(input.env, "OPENROUTER_API_KEY");
-    if (canAddOpenRouterFallback) {
-      // Map native provider/model to OpenRouter author/slug; skip when ambiguous.
-      const openrouterModelId = resolveOpenRouterModelIdForNative({
-        nativeModelId: modelRaw,
-        index: openrouterIndex,
-      });
-      if (openrouterModelId) {
-        addAttempt(`openrouter/${openrouterModelId}`, {
-          openrouter: true,
-          openrouterProviders: input.openrouterProvidersFromEnv,
-          transport: "openrouter",
-        });
-      }
+    const openrouterModelId = openrouter ? normalizeOpenRouterModelId(catalogModelId) : null;
+    if (openrouter && !openrouterModelId) return;
+    const parsedLlmModelId = transport === "native" ? parseGatewayStyleModelId(modelId) : null;
+    const userModelId = openrouter
+      ? `openrouter/${openrouterModelId}`
+      : (parsedLlmModelId?.canonical ?? modelId);
+    const llmModelId = openrouter
+      ? `openai/${openrouterModelId}`
+      : (parsedLlmModelId?.canonical ?? null);
+    const fastOpenAi =
+      parsedLlmModelId?.provider === "openai"
+        ? resolveOpenAiFastModelId(parsedLlmModelId.model)
+        : null;
+    const effectiveLlmModelId = fastOpenAi ? `openai/${fastOpenAi.modelId}` : llmModelId;
+    const debugParts = [
+      `model=${userModelId}`,
+      `transport=${transport}`,
+      `order=${attempts.length + 1}`,
+      `key=${hasKey ? "yes" : "no"}(${required})`,
+      `promptTok=${typeof input.promptTokens === "number" ? input.promptTokens : "unknown"}`,
+      `maxIn=${typeof maxIn === "number" ? maxIn : "unknown"}`,
+      `estUsd=${typeof estimated === "number" ? estimated.toExponential(2) : "unknown"}`,
+    ];
+
+    attempts.push({
+      transport,
+      userModelId,
+      llmModelId: effectiveLlmModelId,
+      openrouterProviders: transport === "cli" ? null : input.openrouterProvidersFromEnv,
+      forceOpenRouter: openrouter,
+      requiredEnv: required,
+      ...(fastOpenAi ? { requestOptions: fastOpenAi.options } : {}),
+      debug: debugParts.join(" "),
+    });
+  };
+
+  for (const raw of candidates) {
+    const modelId = raw.trim();
+    if (!modelId) continue;
+    const lower = modelId.toLowerCase();
+    if (lower.startsWith("cli/") || lower.startsWith("openrouter/")) {
+      if (!input.requiresVideoUnderstanding)
+        addAttempt(modelId, lower.startsWith("cli/") ? "cli" : "openrouter");
+      continue;
     }
+    if (input.requiresVideoUnderstanding && !isVideoUnderstandingCapableModelId(modelId)) continue;
+    addAttempt(modelId, "native");
+    if (!openrouterIndex) continue;
+    const fallback = resolveOpenRouterModelIdForNative({
+      nativeModelId: modelId,
+      index: openrouterIndex,
+    });
+    if (fallback) addAttempt(`openrouter/${fallback}`, "openrouter");
   }
 
   const seen = new Set<string>();
