@@ -193,6 +193,17 @@ describe("tty transcript progress renderer", () => {
     expect(setPercent).toHaveBeenCalledWith("Downloading audio", 0);
 
     onProgress({
+      kind: "transcript-media-download-done",
+      url: "https://example.com",
+      service: "podcast",
+      downloadedBytes: 100,
+      totalBytes: 100,
+    });
+    expect(setPercent).toHaveBeenLastCalledWith("Downloading audio", 100);
+    vi.advanceTimersByTime(1000);
+    expect(setPercent).toHaveBeenCalledTimes(2);
+
+    onProgress({
       kind: "transcript-whisper-start",
       url: "https://example.com",
       service: "podcast",
