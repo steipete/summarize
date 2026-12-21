@@ -42,8 +42,8 @@ export async function transcribeBrowserMediaUrl({
     input: "url-range",
     maxChars,
     onStatus,
-    process: async (onChunk) =>
-      await processBrowserAudioUrlWithMediaBunny({
+    process: (onChunk) =>
+      processBrowserAudioUrlWithMediaBunny({
         credentials,
         mediaUrl,
         onChunk,
@@ -66,8 +66,8 @@ export async function transcribeBrowserMediaBytes({
     input: "buffer",
     maxChars,
     onStatus,
-    process: async (onChunk) =>
-      await processBrowserAudioBytesWithMediaBunny({
+    process: (onChunk) =>
+      processBrowserAudioBytesWithMediaBunny({
         inputBytes,
         mimeType,
         onChunk,
@@ -90,6 +90,7 @@ async function transcribeBrowserMedia({
 }): Promise<BrowserMediaTranscription> {
   const textParts: string[] = [];
   const timedLines: string[] = [];
+  let textLength = 0;
   let chunksProcessed = 0;
   let whisper: WhisperRuntimeDiagnostics | null = null;
   const normalizedMaxChars =
@@ -106,9 +107,12 @@ async function transcribeBrowserMedia({
     });
     chunksProcessed += 1;
     whisper ??= transcript.diagnostics;
-    if (transcript.text) textParts.push(transcript.text);
+    if (transcript.text) {
+      textLength += transcript.text.length + (textParts.length ? 1 : 0);
+      textParts.push(transcript.text);
+    }
     timedLines.push(...transcript.timedLines);
-    return textParts.join(" ").length < normalizedMaxChars;
+    return textLength < normalizedMaxChars;
   });
 
   const clamped = clampWhisperTranscript(

@@ -54,7 +54,6 @@ function probe(
     session: {},
     tabId: 7,
     url: targetUrl,
-    title: "Article",
     panelSessionStore: store,
     extractFromTab,
     emitState: () => {},

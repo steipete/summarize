@@ -7,15 +7,7 @@ type UrlDaemonExtractResponse = {
     content?: string;
     title?: string | null;
     url?: string;
-    wordCount?: number;
-    totalCharacters?: number;
     truncated?: boolean;
-    transcriptSource?: string | null;
-    transcriptCharacters?: number | null;
-    transcriptWordCount?: number | null;
-    transcriptLines?: number | null;
-    transcriptionProvider?: string | null;
-    transcriptTimedText?: string | null;
     mediaDurationSeconds?: number | null;
     diagnostics?: ExtractorResult["diagnostics"];
   };

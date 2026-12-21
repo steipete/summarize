@@ -122,41 +122,22 @@ export async function downloadYoutubeBytesWithRanges({
     throw new Error("YouTube audio is too large for local browser transcription.");
   }
 
-  return await downloadYoutubeRange({
-    url,
-    start: 0,
-    end: contentLength - 1,
-    fetchImpl,
-  });
-}
-
-async function downloadYoutubeRange({
-  url,
-  start,
-  end,
-  fetchImpl,
-}: {
-  url: string;
-  start: number;
-  end: number;
-  fetchImpl: typeof fetch;
-}): Promise<Uint8Array> {
+  const end = contentLength - 1;
   let lastError: unknown;
   for (let attempt = 0; attempt < RANGE_ATTEMPTS; attempt += 1) {
     try {
       const response = await fetchImpl(url, {
         credentials: "omit",
-        headers: { Range: `bytes=${start}-${end}` },
+        headers: { Range: `bytes=0-${end}` },
         signal: AbortSignal.timeout(YOUTUBE_AUDIO_FETCH_TIMEOUT_MS),
       });
-      if (response.status !== 206 && !(response.status === 200 && start === 0)) {
+      if (response.status !== 206 && response.status !== 200) {
         await response.body?.cancel();
         throw new Error(`HTTP ${response.status}`);
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const expectedLength = end - start + 1;
-      if (bytes.byteLength !== expectedLength) {
-        throw new Error(`expected ${expectedLength} bytes, received ${bytes.byteLength}`);
+      if (bytes.byteLength !== contentLength) {
+        throw new Error(`expected ${contentLength} bytes, received ${bytes.byteLength}`);
       }
       return bytes;
     } catch (error) {
@@ -167,7 +148,7 @@ async function downloadYoutubeRange({
     }
   }
   throw new Error(
-    `YouTube ranged audio download failed for bytes ${start}-${end}: ${errorMessage(lastError)}`,
+    `YouTube ranged audio download failed for bytes 0-${end}: ${errorMessage(lastError)}`,
   );
 }
 

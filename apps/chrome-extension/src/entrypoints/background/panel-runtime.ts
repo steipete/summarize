@@ -57,7 +57,7 @@ export function createBackgroundPanelRuntime<
     try {
       session.port.postMessage(msg);
     } catch {
-      // ignore
+      // The panel may disconnect before the asynchronous response arrives.
     }
   };
 
@@ -127,7 +127,7 @@ export function createBackgroundPanelRuntime<
       reason,
       opts,
       loadSettings,
-      emitState: (currentSession, nextStatus) => emitState(currentSession, nextStatus),
+      emitState,
       getActiveTab,
       canSummarizeUrl,
       panelSessionStore,

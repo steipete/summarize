@@ -1,3 +1,4 @@
+import type { CachedExtract } from "../cached-extract";
 import type { ExtractResponse } from "../content-script-bridge";
 
 export type ExtractLog = (event: string, detail?: Record<string, unknown>) => void;
@@ -30,16 +31,7 @@ export type ExtractorContext = {
 export type ExtractorResult = {
   extracted: ExtractResponse & { ok: true };
   source: "page" | "url";
-  diagnostics?: {
-    strategy: string;
-    markdown?: { used?: boolean; provider?: string | null } | null;
-    firecrawl?: { used?: boolean } | null;
-    transcript?: {
-      provider?: string | null;
-      cacheStatus?: string | null;
-      attemptedProviders?: string[] | null;
-    } | null;
-  } | null;
+  diagnostics?: CachedExtract["diagnostics"];
 };
 
 export type Extractor = {

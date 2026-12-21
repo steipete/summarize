@@ -44,9 +44,7 @@ export type BrowserAudioProcessResult = {
   durationSeconds: number;
 };
 
-export function isBrowserMediaUrl(value: string): boolean {
-  return isPublicBrowserUrl(value);
-}
+export { isPublicBrowserUrl as isBrowserMediaUrl };
 
 export async function fetchBrowserMediaWithLimit(
   fetchImpl: typeof fetch,
@@ -136,7 +134,7 @@ export async function extractBrowserMediaFramesInDocument({
   timestamps: number[];
   fetchImpl?: typeof fetch;
 }): Promise<BrowserMediaFrame[]> {
-  if (!isBrowserMediaUrl(mediaUrl)) {
+  if (!isPublicBrowserUrl(mediaUrl)) {
     throw new Error("Browser media decoding requires a fetchable HTTP media URL.");
   }
   if (timestamps.length === 0) return [];
@@ -183,7 +181,7 @@ export async function processBrowserAudioUrlWithMediaBunny({
   fetchImpl?: typeof fetch;
   onChunk: (chunk: BrowserAudioChunk) => Promise<boolean | void>;
 }): Promise<BrowserAudioProcessResult> {
-  if (!isBrowserMediaUrl(mediaUrl)) {
+  if (!isPublicBrowserUrl(mediaUrl)) {
     throw new Error("Browser audio decoding requires a fetchable HTTP media URL.");
   }
   const input = createMediaUrlInput(mediaUrl, fetchImpl, credentials);
@@ -335,18 +333,15 @@ export async function browserMediaCanvasToDataUrl({ canvas }: WrappedCanvas): Pr
     type: FRAME_IMAGE_TYPE,
     quality: FRAME_IMAGE_QUALITY,
   });
-  return await bytesToDataUrl(new Uint8Array(await blob.arrayBuffer()), blob.type);
+  return await blobToDataUrl(blob);
 }
 
 function exactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const buffer = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(buffer).set(bytes);
-  return buffer;
+  return new Uint8Array(bytes).buffer;
 }
 
-async function bytesToDataUrl(bytes: Uint8Array, type: string): Promise<string> {
-  const blob = new Blob([exactArrayBuffer(bytes)], { type });
-  return await new Promise((resolve, reject) => {
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener("error", () => reject(reader.error ?? new Error("File read failed.")));
     reader.addEventListener("load", () => resolve(String(reader.result)));
