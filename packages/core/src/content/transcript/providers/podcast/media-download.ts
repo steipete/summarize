@@ -102,7 +102,6 @@ export async function downloadCappedBytes(
         }
       }
       totalRead = nextTotalRead;
-      if (retained >= retainBytes && !verifyOverflowByReading) break;
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -192,11 +191,7 @@ export function parseContentLength(value: string | null): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
 }
 
-export function parseContentRangeTotal(value: string | null): number | null {
-  return parseContentRange(value)?.total ?? null;
-}
-
-function parseContentRange(
+export function parseContentRange(
   value: string | null,
 ): { start: number; end: number; total: number } | null {
   if (!value) return null;

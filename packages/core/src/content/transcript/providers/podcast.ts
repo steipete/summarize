@@ -8,16 +8,7 @@ import {
 } from "./podcast/apple-flow.js";
 import { FEED_HINT_URL_PATTERN, PODCAST_PLATFORM_HOST_PATTERN } from "./podcast/constants.js";
 import type { PodcastFlowContext } from "./podcast/flow-context.js";
-import { resolvePodcastFeedUrlFromItunesSearch } from "./podcast/itunes.js";
 import {
-  downloadCappedBytes,
-  downloadToFile,
-  filenameFromUrl,
-  formatBytes,
-  normalizeHeaderType,
-  parseContentRangeTotal,
-  parseContentLength,
-  probeRemoteMedia,
   type TranscribeRequest,
   type TranscriptionResult,
   transcribeMediaUrl,
@@ -29,13 +20,8 @@ import {
   tryPodcastTranscriptFromFeed,
   tryPodcastYtDlpTranscript,
 } from "./podcast/provider-flow.js";
-import {
-  extractEnclosureForEpisode,
-  extractItemDurationSeconds,
-  looksLikeRssOrAtomFeed,
-} from "./podcast/rss.js";
+import { looksLikeRssOrAtomFeed } from "./podcast/rss-feed.js";
 import { fetchSpotifyTranscript } from "./podcast/spotify-flow.js";
-import { looksLikeBlockedHtml } from "./podcast/spotify.js";
 import { fetchXiaoyuzhouTranscript } from "./podcast/xiaoyuzhou.js";
 import {
   buildMissingTranscriptionProviderResult,
@@ -43,13 +29,14 @@ import {
 } from "./transcription-capability.js";
 
 export const canHandle = ({ url, html }: ProviderContext): boolean => {
-  // Direct media URLs (e.g., .mp3, .wav) should be handled by the generic provider
-  // even if the URL contains "podcast" in the path (like "rt_podcast996.mp3")
+  // Direct media belongs to the generic provider even when the filename contains “podcast”.
   if (isDirectMediaUrl(url)) return false;
-  if (typeof html === "string" && looksLikeRssOrAtomFeed(html)) return true;
-  if (extractXiaoyuzhouEpisodeId(url)) return true;
-  if (PODCAST_PLATFORM_HOST_PATTERN.test(url)) return true;
-  return FEED_HINT_URL_PATTERN.test(url);
+  return (
+    (typeof html === "string" && looksLikeRssOrAtomFeed(html)) ||
+    Boolean(extractXiaoyuzhouEpisodeId(url)) ||
+    PODCAST_PLATFORM_HOST_PATTERN.test(url) ||
+    FEED_HINT_URL_PATTERN.test(url)
+  );
 };
 
 export const fetchTranscript = async (
@@ -123,20 +110,4 @@ export const fetchTranscript = async (
   }
 
   return buildNoTranscriptResult(flow);
-};
-
-// Test-only exports (not part of the public API; may change without notice).
-export const __test__ = {
-  probeRemoteMedia,
-  downloadCappedBytes,
-  downloadToFile,
-  normalizeHeaderType,
-  parseContentRangeTotal,
-  parseContentLength,
-  filenameFromUrl,
-  looksLikeBlockedHtml,
-  extractItemDurationSeconds,
-  extractEnclosureForEpisode,
-  resolvePodcastFeedUrlFromItunesSearch,
-  formatBytes,
 };

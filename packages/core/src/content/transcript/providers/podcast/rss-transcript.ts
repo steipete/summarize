@@ -59,9 +59,7 @@ export async function tryFetchTranscriptFromFeedXml({
       });
       if (!res.ok) throw new Error(`transcript fetch failed (${res.status})`);
 
-      const contentType =
-        res.headers.get("content-type")?.toLowerCase().split(";")[0]?.trim() ?? null;
-      const effectiveType = preferred.type?.toLowerCase().split(";")[0]?.trim() ?? contentType;
+      const effectiveType = preferred.type ?? mediaType(res.headers.get("content-type"));
       const body = await readTranscriptTextWithLimit(res);
       const parsed = parseTranscriptBody({
         body,
@@ -113,6 +111,10 @@ async function fetchTranscriptUrl(
   });
 }
 
+function mediaType(raw: string | null): string | null {
+  return raw?.toLowerCase().split(";")[0]?.trim() ?? null;
+}
+
 function extractPodcastTranscriptCandidatesFromItem(itemXml: string): TranscriptCandidate[] {
   const matches = itemXml.matchAll(
     /<podcast:transcript\b[^>]*\burl\s*=\s*(['"])([^'"]+)\1[^>]*>/gi,
@@ -123,7 +125,7 @@ function extractPodcastTranscriptCandidatesFromItem(itemXml: string): Transcript
     const url = match[2]?.trim();
     if (!url) continue;
     const type = tag.match(/\btype\s*=\s*(['"])([^'"]+)\1/i)?.[2]?.trim() ?? null;
-    results.push({ url, type });
+    results.push({ url, type: mediaType(type) });
   }
   return results;
 }
@@ -131,24 +133,18 @@ function extractPodcastTranscriptCandidatesFromItem(itemXml: string): Transcript
 function selectPreferredTranscriptCandidate(
   candidates: TranscriptCandidate[],
 ): TranscriptCandidate | null {
-  if (candidates.length === 0) return null;
-  const normalized = candidates.map((candidate) => ({
-    ...candidate,
-    type: candidate.type?.toLowerCase().split(";")[0]?.trim() ?? null,
-  }));
-
-  const json = normalized.find(
+  const json = candidates.find(
     (candidate) =>
       candidate.type === "application/json" || candidate.url.toLowerCase().endsWith(".json"),
   );
   if (json) return json;
 
-  const vtt = normalized.find(
+  const vtt = candidates.find(
     (candidate) => candidate.type === "text/vtt" || candidate.url.toLowerCase().endsWith(".vtt"),
   );
   if (vtt) return vtt;
 
-  return normalized[0] ?? null;
+  return candidates[0] ?? null;
 }
 
 function parseTranscriptBody(args: {

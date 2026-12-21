@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   downloadCappedBytes,
   downloadToFile,
-} from "../packages/core/src/content/transcript/providers/podcast/media.js";
+} from "../packages/core/src/content/transcript/providers/podcast/media-download.js";
 import {
   REMOTE_MEDIA_MAX_BYTES_ENV,
   normalizeRemoteMediaMaxBytes,
