@@ -8,65 +8,34 @@ export function resolveSummarizeConfigPath(env: Record<string, string | undefine
   return home ? join(home, ".summarize", "config.json") : null;
 }
 
-function assertNoComments(raw: string, path: string): void {
-  let inString: '"' | "'" | null = null;
-  let escaped = false;
+export function findConfigComment(raw: string) {
+  let quote: string | null = null;
   let line = 1;
   let col = 1;
 
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i] ?? "";
-    const next = raw[i + 1] ?? "";
-
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-        col += 1;
-        continue;
-      }
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quote) {
       if (ch === "\\") {
-        escaped = true;
-        col += 1;
+        i++;
+        col += 2;
         continue;
       }
-      if (ch === inString) {
-        inString = null;
-      }
-      if (ch === "\n") {
-        line += 1;
-        col = 1;
-      } else {
-        col += 1;
-      }
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      inString = ch as '"' | "'";
-      escaped = false;
-      col += 1;
-      continue;
-    }
-
-    if (ch === "/" && next === "/") {
-      throw new Error(
-        `Invalid config file ${path}: comments are not allowed (found // at ${line}:${col}).`,
-      );
-    }
-
-    if (ch === "/" && next === "*") {
-      throw new Error(
-        `Invalid config file ${path}: comments are not allowed (found /* at ${line}:${col}).`,
-      );
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === "/" && (raw[i + 1] === "/" || raw[i + 1] === "*")) {
+      return { marker: raw.slice(i, i + 2), line, col };
     }
 
     if (ch === "\n") {
-      line += 1;
+      line++;
       col = 1;
     } else {
-      col += 1;
+      col++;
     }
   }
+  return null;
 }
 
 export function readParsedConfigFile(path: string): Record<string, unknown> | null {
@@ -77,8 +46,15 @@ export function readParsedConfigFile(path: string): Record<string, unknown> | nu
     return null;
   }
 
+  const comment = findConfigComment(raw);
+  if (comment) {
+    const { marker, line, col } = comment;
+    throw new Error(
+      `Invalid config file ${path}: comments are not allowed (found ${marker} at ${line}:${col}).`,
+    );
+  }
+
   let parsed: unknown;
-  assertNoComments(raw, path);
   try {
     parsed = JSON5.parse(raw);
   } catch (error) {

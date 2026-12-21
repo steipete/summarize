@@ -1,10 +1,5 @@
 import { statSync } from "node:fs";
-/**
- * Media file transcription handler for local audio/video files.
- * Phase 2: Transcript provider integration
- * Phase 2.2: Local file path handling for transcript caching
- */
-import { isAbsolute, resolve as resolvePath } from "node:path";
+import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createLinkPreviewClient,
@@ -12,8 +7,7 @@ import {
   type ExtractedLinkContent,
 } from "../../../content/index.js";
 import { createFirecrawlScraper } from "../../../firecrawl.js";
-import { CliError } from "../../../locale.js";
-import { createCliTranslator, resolveCliLocaleFromEnv } from "../../../locale.js";
+import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../../../locale.js";
 import { buildRunJsonEnv } from "../../../shared/run-api-status.js";
 import {
   identifySpeakersInExtractedContent,
@@ -47,43 +41,10 @@ export type MediaFileExecutionResult =
       summary: AssetSummaryResult;
     };
 
-/**
- * Get file modification time for cache invalidation support.
- * Returns null if the path is not a local file or file doesn't exist.
- */
-function getFileModificationTime(filePath: string): number | null {
-  // Only support absolute local file paths
-  if (!isAbsolute(filePath)) {
-    return null;
-  }
-  try {
-    const stats = statSync(filePath);
-    return stats.mtimeMs ?? null;
-  } catch {
-    // File doesn't exist or can't be accessed
-    return null;
-  }
-}
-
-/**
- * Handler for local audio/video files.
- *
- * Phase 2 Implementation:
- * 1. Validates transcription provider availability
- * 2. Creates LinkPreviewClient with necessary dependencies
- * 3. Calls client.fetchLinkContent to trigger transcription
- * 4. Converts transcript text to AssetAttachment
- * 5. Calls summarizeAsset with the transcript
- *
- * Phase 2.2 Enhancement:
- * - Captures file modification time for cache invalidation
- * - Passes fileMtime to transcript cache for local file support
- */
 export async function executeMediaFile(
   ctx: AssetSummaryContext,
   args: SummarizeAssetArgs,
 ): Promise<MediaFileExecutionResult> {
-  // Check if basic transcription setup is available
   const groqKey = ctx.env.GROQ_API_KEY ?? ctx.apiStatus.groqApiKey;
   const geminiKey =
     ctx.env.GEMINI_API_KEY ??
@@ -96,7 +57,6 @@ export async function executeMediaFile(
   const deepgramKey = ctx.env.DEEPGRAM_API_KEY ?? ctx.apiStatus.deepgramApiKey;
   const elevenlabsKey = ctx.env.ELEVENLABS_API_KEY ?? ctx.apiStatus.elevenlabsApiKey;
 
-  // Helper to check if a binary is available on PATH
   const isBinaryAvailable = async (binary: string): Promise<boolean> => {
     const { spawn } = await import("node:child_process");
     return new Promise<boolean>((resolve) => {
@@ -109,7 +69,6 @@ export async function executeMediaFile(
     });
   };
 
-  // Check for yt-dlp: either via env var or on PATH
   const ytDlpPath = ctx.env.YT_DLP_PATH || ((await isBinaryAvailable("yt-dlp")) ? "yt-dlp" : null);
 
   if (ctx.transcriptDiarization === "elevenlabs" && !elevenlabsKey) {
@@ -126,17 +85,14 @@ export async function executeMediaFile(
     env: ctx.envForRun,
     falApiKey: falKey,
     groqApiKey: groqKey,
-    assemblyaiApiKey: assemblyaiKey ?? ctx.apiStatus.assemblyaiApiKey,
+    assemblyaiApiKey: assemblyaiKey,
     deepgramApiKey: deepgramKey,
     elevenlabsApiKey: elevenlabsKey,
     geminiApiKey: geminiKey,
     openaiApiKey: openaiKey,
   };
   const availability = await resolveTranscriptionAvailability({ transcription });
-  const hasAnyTranscriptionProvider =
-    ctx.transcriptDiarization !== null || availability.hasAnyProvider;
-
-  if (!hasAnyTranscriptionProvider) {
+  if (ctx.transcriptDiarization === null && !availability.hasAnyProvider) {
     throw new CliError("error.transcriptionSetup");
   }
 
@@ -149,32 +105,16 @@ export async function executeMediaFile(
     }
   };
 
-  // For URLs, skip local file validation - yt-dlp will handle the download
   const isUrl = args.sourceKind === "asset-url" || isHttpUrl(args.sourceLabel);
 
-  let absolutePath: string;
+  const absolutePath = isUrl ? args.sourceLabel : resolvePath(args.sourceLabel);
   let fileMtime: number | null = null;
-
-  if (isUrl) {
-    // For URLs, use the URL directly - no local path resolution needed
-    absolutePath = args.sourceLabel;
-  } else {
-    absolutePath = resolvePath(args.sourceLabel);
-
-    // Get file modification time for cache invalidation (after path resolution)
-    fileMtime = getFileModificationTime(absolutePath);
-
-    // Validate file size before attempting transcription
+  if (!isUrl) {
     try {
-      const stats = statSync(absolutePath);
-      const fileSizeBytes = stats.size;
-      const maxSizeBytes = MAX_LOCAL_MEDIA_BYTES;
-
-      if (fileSizeBytes === 0) {
-        throw new CliError("error.emptyMedia");
-      }
-
-      if (fileSizeBytes > maxSizeBytes) {
+      const { size: fileSizeBytes, mtimeMs } = statSync(absolutePath);
+      fileMtime = mtimeMs;
+      if (fileSizeBytes === 0) throw new CliError("error.emptyMedia");
+      if (fileSizeBytes > MAX_LOCAL_MEDIA_BYTES) {
         const fileSizeMB = Math.round(fileSizeBytes / (1024 * 1024));
         throw new CliError("error.mediaTooLarge", {
           fileSizeMB,
@@ -186,9 +126,8 @@ export async function executeMediaFile(
         error instanceof Error &&
         (error.message.includes("empty") || error.message.includes("large"))
       ) {
-        throw error; // Re-throw our validation errors
+        throw error;
       }
-      // For other statSync errors (e.g., file not found), let them bubble up
       throw new CliError("error.mediaAccess", {
         value: String(error instanceof Error ? error.message : "Unknown error"),
       });
@@ -197,7 +136,6 @@ export async function executeMediaFile(
 
   const cacheMode = ctx.cache.mode;
 
-  // Create Firecrawl scraper if configured
   const firecrawlScraper =
     ctx.apiStatus.firecrawlConfigured && ctx.env.FIRECRAWL_API_KEY
       ? createFirecrawlScraper({
@@ -206,26 +144,23 @@ export async function executeMediaFile(
         })
       : null;
 
-  // Create reader for X tweets (for completeness, not used for media)
   const readTweetWithBirdClient =
     hasXurlCli(ctx.env) || hasBirdCli(ctx.env)
       ? ({ url, timeoutMs }: { url: string; timeoutMs: number }) =>
           readTweetWithPreferredClient({ url, timeoutMs, env: ctx.env })
       : null;
 
-  // Create link preview client for transcript resolution
   const transcriptCache =
     cacheMode === "default" ? (ctx.cache.store?.transcriptCache ?? null) : null;
 
   const client = createLinkPreviewClient({
     env: ctx.envForRun,
     apifyApiToken: ctx.apiStatus.apifyToken,
-    ytDlpPath: ytDlpPath,
+    ytDlpPath,
     transcription,
     scrapeWithFirecrawl: firecrawlScraper,
-    convertHtmlToMarkdown: null, // Not needed for media
     readTweetWithBird: readTweetWithBirdClient,
-    resolveTwitterCookies: async (_args) => {
+    resolveTwitterCookies: async () => {
       const res = await resolveTwitterCookies({ env: ctx.env });
       return {
         cookiesFromBrowser: res.cookies.cookiesFromBrowser,
@@ -236,29 +171,21 @@ export async function executeMediaFile(
     fetch: ctx.trackedFetch,
     transcriptCache,
     mediaCache: ctx.mediaCache ?? null,
-    onProgress: (_event) => {
-      // Could update progress here if needed
-      // For now, silent transcription
-    },
   });
 
   try {
-    // For URLs, use directly. For local files, convert to file:// URL.
-    // yt-dlp can handle both http(s) URLs and file:// URLs.
     const fileUrl = isUrl ? absolutePath : pathToFileURL(absolutePath).href;
     // Cap only printed extraction output; summaries still receive the full transcript.
     const maxCharacters = ctx.extractMode ? (ctx.maxExtractCharacters ?? null) : null;
 
-    // Fetch the link content (will trigger transcription for media)
-    // Using file:// URL ensures the provider chain can handle local files properly
     let extracted: ExtractedLinkContent = await client.fetchLinkContent(fileUrl, {
       timeoutMs: ctx.timeoutMs,
       cacheMode,
-      youtubeTranscript: "auto", // Not used for local files, but set for completeness
-      mediaTranscript: "prefer", // Prefer transcription for media files
+      youtubeTranscript: "auto",
+      mediaTranscript: "prefer",
       transcriptTimestamps: ctx.transcriptTimestamps,
       transcriptDiarization: ctx.transcriptDiarization,
-      fileMtime, // Include file modification time for cache invalidation
+      fileMtime,
       ...(typeof maxCharacters === "number" ? { maxCharacters } : {}),
     });
 
@@ -310,12 +237,10 @@ export async function executeMediaFile(
       }
     }
 
-    // Check if we got a transcript
     if (!extracted.content || extracted.content.trim().length === 0) {
       throw new CliError("error.transcriptionChecks");
     }
 
-    // Create a text-based attachment from the transcript
     const filename = args.sourceLabel.split("/").pop() ?? "media";
     const transcriptAttachment: AssetAttachment = {
       mediaType: "text/plain",
@@ -366,7 +291,6 @@ export async function executeMediaFile(
     if (error instanceof SpeakerIdentificationError) {
       throw error;
     }
-    // Re-throw with better context for transcription errors
     if (error instanceof Error && error.message.includes("transcribe")) {
       throw error;
     }

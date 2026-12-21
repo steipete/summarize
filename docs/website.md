@@ -13,7 +13,7 @@ Use this for non-YouTube URLs.
 ## What it does
 
 - Fetches the page HTML.
-- Extracts “article-ish” content and normalizes it into clean text.
+- Extracts the article and normalizes it into clean text.
 - If extraction looks blocked or too thin, it can retry via Firecrawl (Markdown).
   - Firecrawl applies to non-YouTube URLs only; YouTube URLs use the `--youtube` transcript path instead.
 - If a page is effectively “video-only”, it may treat it as a video input (see `--video-mode`).
@@ -29,6 +29,12 @@ Use this for non-YouTube URLs.
 Daemon note:
 
 - `/v1/summarize` accepts `format: "markdown"` plus `markdownMode`/`preprocess` to return extracted Markdown (especially when `extractOnly: true`).
+
+## Pages that load content with JavaScript
+
+The CLI reads the HTML returned by the server. A page can contain enough text to look complete even when a script adds the details you need later.
+
+To render locally, wait for those details in a browser, save the rendered article as text or Markdown, then run `summarize - < article.md`. This treats the article as stdin. To keep URL metadata and article extraction in a library integration, use `createLinkPreviewClient({ fetch })` from `@steipete/summarize-core/content` and have your fetch function return the rendered HTML for the requested page.
 
 ## Short content
 

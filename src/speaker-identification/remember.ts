@@ -1,68 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { formatTimestampMs } from "@steipete/summarize-core/content";
 import { isRecord } from "../config/parse-helpers.js";
 import { readParsedConfigFile } from "../config/read.js";
+import { acquireFileLock, lstatIfPresent } from "../shared/file-lock.js";
 import type { SpeakerIdentificationSettings, SpeakerIdentityMapping } from "./types.js";
 
 const CONFIG_LOCK_RETRY_MS = 50;
 const CONFIG_LOCK_TIMEOUT_MS = 10_000;
-const CONFIG_LOCK_STALE_MS = 5 * 60_000;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
-}
-
-function isNodeErrorWithCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
-
-async function readLockInfo(lockPath: string) {
-  return fs.lstat(lockPath).catch((error: unknown) => {
-    if (isNodeErrorWithCode(error, "ENOENT")) return null;
-    throw error;
-  });
-}
-
-async function acquireConfigWriteLock(configPath: string): Promise<() => Promise<void>> {
-  const lockPath = `${configPath}.lock`;
-  const deadline = Date.now() + CONFIG_LOCK_TIMEOUT_MS;
-
-  while (true) {
-    try {
-      const handle = await fs.open(lockPath, "wx", 0o600);
-      const identity = await handle.stat();
-      try {
-        await handle.writeFile(`${process.pid}\n`, "utf8");
-      } catch (error) {
-        await handle.close().catch(() => {});
-        await fs.unlink(lockPath).catch(() => {});
-        throw error;
-      }
-      return async () => {
-        await handle.close();
-        const current = await readLockInfo(lockPath);
-        if (current && current.dev === identity.dev && current.ino === identity.ino) {
-          await fs.unlink(lockPath);
-        }
-      };
-    } catch (error) {
-      if (!isNodeErrorWithCode(error, "EEXIST")) throw error;
-      const info = await readLockInfo(lockPath);
-      if (info?.isFile() && Date.now() - info.mtimeMs > CONFIG_LOCK_STALE_MS) {
-        await fs.unlink(lockPath).catch((unlinkError: unknown) => {
-          if (!isNodeErrorWithCode(unlinkError, "ENOENT")) throw unlinkError;
-        });
-        continue;
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting for speaker config lock ${lockPath}.`);
-      }
-      await delay(CONFIG_LOCK_RETRY_MS);
-    }
-  }
 }
 
 function formatAnchorTimestampMs(value: number): string {
@@ -135,10 +84,15 @@ export async function rememberSpeakerMappings({
 
   const directory = dirname(configPath);
   await fs.mkdir(directory, { recursive: true });
-  const releaseLock = await acquireConfigWriteLock(configPath);
+  const releaseLock = await acquireFileLock(configPath, {
+    retryMs: CONFIG_LOCK_RETRY_MS,
+    timeout: {
+      ms: CONFIG_LOCK_TIMEOUT_MS,
+      message: `Timed out waiting for speaker config lock ${configPath}.lock.`,
+    },
+  });
   try {
-    const existingInfo = await fs.lstat(configPath).catch((error: unknown) => {
-      if (isNodeErrorWithCode(error, "ENOENT")) return null;
+    const existingInfo = await lstatIfPresent(configPath).catch((error: unknown) => {
       throw new Error(
         `Unable to inspect existing config file ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },

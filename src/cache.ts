@@ -37,13 +37,6 @@ export {
 } from "@steipete/summarize-core/runtime";
 export { createCacheStore, type CacheStore } from "./cache-store.js";
 
-export type CacheConfig = {
-  enabled?: boolean;
-  maxMb?: number;
-  ttlDays?: number;
-  path?: string;
-};
-
 export type CacheState = {
   mode: "default" | "bypass";
   store: CacheStore | null;
