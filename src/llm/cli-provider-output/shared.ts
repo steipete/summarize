@@ -1,4 +1,4 @@
-import type { LlmTokenUsage } from "../types.js";
+import { tokenUsage, toNumber } from "../usage.js";
 
 export function* jsonLineEvents(output: string, plainLines?: string[]) {
   for (const raw of output.split(/\r?\n/)) {
@@ -23,24 +23,9 @@ export function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
 }
 
-export function toNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 export function sumNullable(current: number | null, next: number | null): number | null {
   if (current === null) return next;
   return next === null ? current : current + next;
-}
-
-export function tokenUsage(
-  promptTokens: number | null,
-  completionTokens: number | null,
-  totalTokens = promptTokens !== null && completionTokens !== null
-    ? promptTokens + completionTokens
-    : null,
-): LlmTokenUsage | null {
-  if (promptTokens === null && completionTokens === null && totalTokens === null) return null;
-  return { promptTokens, completionTokens, totalTokens };
 }
 
 export function usageWithReportedTotal(

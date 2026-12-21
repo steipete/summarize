@@ -13,7 +13,6 @@ import {
   estimateWhisperTranscriptionCostUsd,
   formatOptionalNumber,
   formatOptionalString,
-  formatUSD,
 } from "../../format.js";
 import { writeVerbose } from "../../logging.js";
 import { createRunScopedMediaCache } from "../../run-media-cache.js";
@@ -306,9 +305,7 @@ export async function executeUrlFlow({
       mediaDurationSeconds: extracted.mediaDurationSeconds,
       openaiWhisperUsdPerMinute: model.openaiWhisperUsdPerMinute,
     });
-    const transcriptionCostLabel =
-      typeof transcriptionCostUsd === "number" ? `txcost=${formatUSD(transcriptionCostUsd)}` : null;
-    activeHooks.setTranscriptionCost(transcriptionCostUsd, transcriptionCostLabel);
+    activeHooks.setTranscriptionCost(transcriptionCostUsd);
 
     if (flags.extractMode) {
       // Apply transcript→markdown conversion if requested

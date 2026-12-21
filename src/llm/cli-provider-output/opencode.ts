@@ -1,5 +1,6 @@
 import type { LlmTokenUsage } from "../generate-text.js";
-import { jsonLineEvents, record, sumNullable, tokenUsage, toNumber } from "./shared.js";
+import { tokenUsage, toNumber } from "../usage.js";
+import { jsonLineEvents, record, sumNullable } from "./shared.js";
 
 function parseOpenCodeTokens(payload: Record<string, unknown>): LlmTokenUsage | null {
   const tokens = record(payload.tokens);

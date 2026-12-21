@@ -12,6 +12,15 @@ export type ExtractDiagnosticsForFinishLine = {
   transcript: { textProvided: boolean; provider: string | null };
 };
 
+function tweetSource(strategy: string) {
+  return strategy === "xurl" ||
+    strategy === "bird" ||
+    strategy === "twitter-syndication" ||
+    strategy === "nitter"
+    ? strategy
+    : null;
+}
+
 export function buildExtractFinishLabel(args: {
   extracted: { diagnostics: ExtractDiagnosticsForFinishLine };
   format: "text" | "markdown";
@@ -30,59 +39,35 @@ export function buildExtractFinishLabel(args: {
     return finish(provider ? `transcript/${provider}` : "transcript");
   }
 
+  const { strategy, firecrawl, markdown } = args.extracted.diagnostics;
+  if (strategy === "firecrawl" || firecrawl?.used) return finish("firecrawl");
   if (args.format === "markdown") {
-    const strategy = String(args.extracted.diagnostics.strategy ?? "");
-    const firecrawlUsed =
-      strategy === "firecrawl" || Boolean(args.extracted.diagnostics.firecrawl?.used);
-    if (firecrawlUsed) return finish("firecrawl");
     if (strategy === "html" && args.markdownMode === "readability") {
       return finish("readability");
     }
 
-    const mdUsed = Boolean(args.extracted.diagnostics.markdown?.used);
-    const mdProvider = args.extracted.diagnostics.markdown.provider;
-    const mdNotes = args.extracted.diagnostics.markdown.notes ?? null;
-
-    if (mdUsed && mdProvider === "firecrawl") {
-      return finish("firecrawl");
-    }
-    if (
-      mdUsed &&
-      mdNotes &&
-      mdNotes
-        .toLowerCase()
-        .includes(/* i18n-ignore: Core extraction diagnostic marker. */ "readability html used")
-    ) {
-      return finish("readability");
-    }
-    if (mdUsed) {
-      if (args.markdownMode === "readability") return finish("readability");
+    if (markdown?.used) {
+      if (markdown.provider === "firecrawl") return finish("firecrawl");
+      if (
+        args.markdownMode === "readability" ||
+        markdown.notes
+          ?.toLowerCase()
+          .includes(/* i18n-ignore: Core extraction diagnostic marker. */ "readability html used")
+      )
+        return finish("readability");
       if (args.hasMarkdownLlmCall) return finish("llm");
-      if (mdNotes === "markitdown+ocr") return finish("markitdown+ocr");
-      return finish("markitdown");
+      return finish(markdown.notes === "markitdown+ocr" ? "markitdown+ocr" : "markitdown");
     }
   }
-
-  const strategy = String(args.extracted.diagnostics.strategy ?? "");
-  if (strategy === "firecrawl" || args.extracted.diagnostics.firecrawl?.used) {
-    return finish("firecrawl");
-  }
-  if (strategy === "xurl") return finish("xurl");
-  if (strategy === "bird") return finish("bird");
-  if (strategy === "twitter-syndication") return finish("twitter-syndication");
-  if (strategy === "nitter") return finish("nitter");
-  return finish();
+  return finish(tweetSource(strategy));
 }
 
 export function buildSummaryFinishLabel(args: {
   extracted: { diagnostics: ExtractDiagnosticsForFinishLine; wordCount: number };
 }): FinishLabel | null {
-  const strategy = String(args.extracted.diagnostics.strategy ?? "");
-  const sources: string[] = [];
-  if (strategy === "xurl") sources.push("xurl");
-  if (strategy === "bird") sources.push("bird");
-  if (strategy === "twitter-syndication") sources.push("twitter-syndication");
-  if (strategy === "nitter") sources.push("nitter");
+  const { strategy } = args.extracted.diagnostics;
+  const source = tweetSource(strategy);
+  const sources: string[] = source ? [source] : [];
   if (strategy === "firecrawl" || args.extracted.diagnostics.firecrawl?.used) {
     sources.push("firecrawl");
   }
@@ -91,7 +76,6 @@ export function buildSummaryFinishLabel(args: {
     typeof args.extracted.wordCount === "number" && Number.isFinite(args.extracted.wordCount)
       ? args.extracted.wordCount
       : 0;
-  if (transcriptProvided && sources.length === 0) return null;
-  if (!transcriptProvided && sources.length === 0 && words <= 0) return null;
+  if (sources.length === 0 && (transcriptProvided || words <= 0)) return null;
   return { kind: "summary", words: transcriptProvided ? 0 : words, sources };
 }

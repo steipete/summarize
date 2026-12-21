@@ -7,6 +7,19 @@ import {
 } from "../src/llm/usage.js";
 
 describe("llm usage normalization", () => {
+  it("only infers totals when the provider permits it", () => {
+    expect(normalizeTokenUsage({ input: 1, output: 2 })?.totalTokens).toBeNull();
+    expect(
+      normalizeGoogleUsage({ promptTokenCount: 1, candidatesTokenCount: 2, totalTokenCount: 0 })
+        ?.totalTokens,
+    ).toBe(0);
+    expect(
+      normalizeOpenAiUsage({ input_tokens: 1, output_tokens: 2, total_tokens: Infinity })
+        ?.totalTokens,
+    ).toBe(3);
+    expect(normalizeOpenAiUsage({ input_tokens: NaN, prompt_tokens: 2 })).toBeNull();
+  });
+
   it("normalizes generic usage payloads", () => {
     expect(normalizeTokenUsage(null)).toBeNull();
     expect(normalizeTokenUsage({})).toBeNull();

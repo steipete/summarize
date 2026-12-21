@@ -4,9 +4,9 @@ import {
   record,
   sumNullable,
   usageWithReportedTotal,
-  toNumber,
 } from "./cli-provider-output/shared.js";
 import type { LlmTokenUsage } from "./generate-text.js";
+import { toNumber } from "./usage.js";
 
 export {
   extractCodexTurnFailureFromJsonl,

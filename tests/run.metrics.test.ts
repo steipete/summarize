@@ -3,8 +3,62 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createRunMetrics } from "../src/application/metrics.js";
+import { buildRunMetricsReport, sumTokenUsage } from "../src/costs.js";
 
 describe("run metrics cost estimation", () => {
+  it("keeps zero, ignores nonfinite counts, and preserves model order and partial usage", () => {
+    const summary = { provider: "openai", model: "first", purpose: "summary" } as const;
+    const second = { ...summary, model: "second" };
+    const { llm } = buildRunMetricsReport({
+      firecrawlRequests: 0,
+      apifyRequests: 0,
+      llmCalls: [
+        { ...summary, usage: null },
+        {
+          ...second,
+          usage: { promptTokens: 0, completionTokens: Number.NaN, totalTokens: Infinity },
+        },
+        { ...summary, usage: { promptTokens: 1, completionTokens: null, totalTokens: null } },
+        { ...summary, usage: { promptTokens: 2, completionTokens: 4, totalTokens: null } },
+      ],
+    });
+    expect(llm).toEqual([
+      {
+        provider: "openai",
+        model: "first",
+        calls: 3,
+        promptTokens: 3,
+        completionTokens: 4,
+        totalTokens: null,
+      },
+      {
+        provider: "openai",
+        model: "second",
+        calls: 1,
+        promptTokens: 0,
+        completionTokens: null,
+        totalTokens: null,
+      },
+    ]);
+    expect(sumTokenUsage(llm)).toEqual({ promptTokens: 3, completionTokens: 4, totalTokens: null });
+  });
+
+  it("distinguishes no charges, zero transcription, and unpriced partial usage", async () => {
+    const metrics = createRunMetrics({ env: {}, fetchImpl: vi.fn(), maxOutputTokensArg: null });
+    await expect(metrics.estimateCostUsd()).resolves.toBeNull();
+    metrics.setTranscriptionCost(0);
+    await expect(metrics.estimateCostUsd()).resolves.toBe(0);
+    metrics.setTranscriptionCost(Number.NaN);
+    await expect(metrics.estimateCostUsd()).resolves.toBeNull();
+    metrics.setTranscriptionCost(1);
+    metrics.llmCalls.push({
+      provider: "openai",
+      model: "unknown",
+      purpose: "summary",
+      usage: { promptTokens: 3, completionTokens: null, totalTokens: 7 },
+    });
+    await expect(metrics.estimateCostUsd()).resolves.toBeNull();
+  });
   it("estimates GPT-6 costs and limits without a pricing cache or network call", async () => {
     const fetchImpl = vi.fn();
     const metrics = createRunMetrics({ env: {}, fetchImpl, maxOutputTokensArg: 200_000 });
@@ -24,7 +78,7 @@ describe("run metrics cost estimation", () => {
     try {
       const metrics = createRunMetrics({
         env: { HOME: home },
-        fetchImpl: vi.fn() as unknown as typeof fetch,
+        fetchImpl: vi.fn<typeof fetch>(),
         maxOutputTokensArg: null,
       });
       metrics.llmCalls.push(
@@ -56,7 +110,7 @@ describe("run metrics cost estimation", () => {
     try {
       const metrics = createRunMetrics({
         env: { HOME: home },
-        fetchImpl: vi.fn() as unknown as typeof fetch,
+        fetchImpl: vi.fn<typeof fetch>(),
         maxOutputTokensArg: null,
       });
       metrics.llmCalls.push({
@@ -65,7 +119,7 @@ describe("run metrics cost estimation", () => {
         usage: null,
         purpose: "summary",
       });
-      metrics.setTranscriptionCost(0.4, "$0.40 tx");
+      metrics.setTranscriptionCost(0.4);
 
       await expect(metrics.estimateCostUsd()).resolves.toBeNull();
     } finally {
@@ -78,7 +132,7 @@ describe("run metrics cost estimation", () => {
     try {
       const metrics = createRunMetrics({
         env: { HOME: home },
-        fetchImpl: vi.fn() as unknown as typeof fetch,
+        fetchImpl: vi.fn<typeof fetch>(),
         maxOutputTokensArg: null,
       });
       metrics.llmCalls.push({
@@ -88,7 +142,7 @@ describe("run metrics cost estimation", () => {
         costUsd: 0,
         purpose: "summary",
       });
-      metrics.setTranscriptionCost(0.4, "$0.40 tx");
+      metrics.setTranscriptionCost(0.4);
 
       await expect(metrics.estimateCostUsd()).resolves.toBe(0.4);
     } finally {
@@ -114,12 +168,12 @@ describe("run metrics cost estimation", () => {
           purpose: "speaker-identification",
         },
       );
-      metrics.setTranscriptionCost(0.4, "$0.40 tx");
+      metrics.setTranscriptionCost(0.4);
     };
     try {
       const withoutCatalog = createRunMetrics({
         env: { HOME: home },
-        fetchImpl: vi.fn() as unknown as typeof fetch,
+        fetchImpl: vi.fn<typeof fetch>(),
         maxOutputTokensArg: null,
       });
       addCalls(withoutCatalog);
@@ -130,7 +184,7 @@ describe("run metrics cost estimation", () => {
       writeFileSync(join(cacheDir, "litellm-model_prices_and_context_window.json"), "{}");
       const missingFromCatalog = createRunMetrics({
         env: { HOME: home },
-        fetchImpl: vi.fn() as unknown as typeof fetch,
+        fetchImpl: vi.fn<typeof fetch>(),
         maxOutputTokensArg: null,
       });
       addCalls(missingFromCatalog);

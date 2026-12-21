@@ -1,3 +1,4 @@
+import { sumTokenUsage } from "../costs.js";
 import {
   type CliLocale,
   type CliMessage,
@@ -16,7 +17,7 @@ import {
   resolveTrueColor,
 } from "../tty/theme.js";
 import type { FinishLabel, FinishPart } from "./finish-line-types.js";
-import { formatUSD, sumNumbersOrNull } from "./format.js";
+import { formatUSD } from "./format.js";
 export {
   buildExtractFinishLabel,
   buildSummaryFinishLabel,
@@ -164,9 +165,11 @@ export function buildFinishLineModel({
         hasSource: label.sources.length > 0,
       });
   }
-  const prompt = sumNumbersOrNull(report.llm.map((row) => row.promptTokens));
-  const completion = sumNumbersOrNull(report.llm.map((row) => row.completionTokens));
-  const total = sumNumbersOrNull(report.llm.map((row) => row.totalTokens));
+  const {
+    promptTokens: prompt,
+    completionTokens: completion,
+    totalTokens: total,
+  } = sumTokenUsage(report.llm);
   const tokens =
     prompt !== null || completion !== null || total !== null
       ? `↑${count(prompt)} ↓${count(completion)} Δ${count(total)}`
