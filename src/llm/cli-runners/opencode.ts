@@ -13,15 +13,11 @@ export async function runOpenCodeCli(options: ResolvedCliRunOptions): Promise<Cl
   try {
     const args = ["run", ...options.providerExtraArgs, "--format", "json"];
     if (options.requestedModel) args.push("--model", options.requestedModel);
-    const { stdout } = await execCliWithInput({
-      execFileImpl: options.execFileImpl,
-      cmd: options.binary,
+    const stdout = await execCliWithInput({
+      ...options,
       args,
       input: options.prompt,
-      timeoutMs: options.timeoutMs,
-      env: options.env,
       cwd: isolatedCwd ?? options.cwd,
-      signal: options.signal,
     });
     return parseOpenCodeOutputFromJsonl(stdout);
   } finally {
