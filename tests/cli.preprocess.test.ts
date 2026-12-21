@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, onTestFinished, beforeEach, afterEach } from "vitest";
 import type { ExecFileFn } from "../src/markitdown.js";
 import { runCli } from "../src/run.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
@@ -20,22 +20,28 @@ vi.mock("@earendil-works/pi-ai/compat", () => ({
 }));
 
 describe("cli preprocess / markitdown integration", () => {
-  it("requires markitdown for binary files (PDF) in this build", async () => {
+  beforeEach(() => {
+    mocks.streamSimple.mockClear();
     mocks.streamSimple.mockImplementation(() =>
       makeTextDeltaStream(
         ["OK\n"],
         makeAssistantMessage({ text: "OK\n", usage: { input: 1, output: 1, totalTokens: 2 } }),
       ),
     );
-    mocks.streamSimple.mockClear();
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
-    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-off-by-format-"));
+  function pdfFixture() {
+    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
     const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n", "utf8"));
+    writeFileSync(pdfPath, "%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+    return pdfPath;
+  }
+  it("reports a failed PDF conversion for text-only models", async () => {
+    const pdfPath = pdfFixture();
 
-    const execFileMock = vi.fn((file, args, _opts, cb) => {
-      void file;
-      void args;
+    const execFileMock = vi.fn((_file, _args, _opts, cb) => {
       cb(new Error("boom"), "", "");
     });
 
@@ -44,9 +50,7 @@ describe("cli preprocess / markitdown integration", () => {
         ["--model", "xai/grok-4-fast-non-reasoning", "--timeout", "2s", "--stream", "on", pdfPath],
         {
           env: { XAI_API_KEY: "test", UVX_PATH: "uvx" },
-          fetch: vi.fn(async () => {
-            throw new Error("unexpected fetch");
-          }) as unknown as typeof fetch,
+          fetch: vi.fn<typeof fetch>().mockRejectedValue(new Error("unexpected fetch")),
           execFile: execFileMock as unknown as ExecFileFn,
           stdout: noopStream(),
           stderr: noopStream(),
@@ -59,17 +63,7 @@ describe("cli preprocess / markitdown integration", () => {
   });
 
   it("preprocesses PDF to Markdown and inlines it into the prompt", async () => {
-    mocks.streamSimple.mockImplementation(() =>
-      makeTextDeltaStream(
-        ["OK\n"],
-        makeAssistantMessage({ text: "OK\n", usage: { input: 1, output: 1, totalTokens: 2 } }),
-      ),
-    );
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-auto-retry-"));
-    const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n", "utf8"));
+    const pdfPath = pdfFixture();
 
     const execFileMock = vi.fn((file, args, _opts, cb) => {
       expect(file).toBe("uvx");
@@ -93,9 +87,7 @@ describe("cli preprocess / markitdown integration", () => {
       ],
       {
         env: { XAI_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: vi.fn(async () => {
-          throw new Error("unexpected fetch");
-        }) as unknown as typeof fetch,
+        fetch: vi.fn<typeof fetch>().mockRejectedValue(new Error("unexpected fetch")),
         execFile: execFileMock as unknown as ExecFileFn,
         stdout: stdout.stream,
         stderr: noopStream(),
@@ -112,25 +104,13 @@ describe("cli preprocess / markitdown integration", () => {
   });
 
   it("sends PDFs directly to Anthropic without markitdown when supported", async () => {
-    mocks.streamSimple.mockImplementation(() =>
-      makeTextDeltaStream(
-        ["OK\n"],
-        makeAssistantMessage({ text: "OK\n", usage: { input: 1, output: 1, totalTokens: 2 } }),
-      ),
-    );
-    mocks.streamSimple.mockClear();
+    const pdfPath = pdfFixture();
 
-    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-anthropic-pdf-"));
-    const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%PDF minimal\n%%EOF\n", "utf8"));
-
-    const execFileMock = vi.fn((file, args, _opts, cb) => {
-      void file;
-      void args;
+    const execFileMock = vi.fn((_file, _args, _opts, cb) => {
       cb(null, "# Converted\n\nShould not run\n", "");
     });
 
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(
         JSON.stringify({
           content: [{ type: "text", text: "OK" }],
@@ -155,7 +135,7 @@ describe("cli preprocess / markitdown integration", () => {
       ],
       {
         env: { ANTHROPIC_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: fetchMock,
         execFile: execFileMock as unknown as ExecFileFn,
         stdout: stdout.stream,
         stderr: noopStream(),
@@ -172,26 +152,15 @@ describe("cli preprocess / markitdown integration", () => {
   });
 
   it("sends PDFs directly to OpenAI without markitdown when supported", async () => {
-    mocks.streamSimple.mockImplementation(() =>
-      makeTextDeltaStream(
-        ["OK\n"],
-        makeAssistantMessage({ text: "OK\n", usage: { input: 1, output: 1, totalTokens: 2 } }),
-      ),
-    );
-    mocks.streamSimple.mockClear();
-    process.env.OPENAI_BASE_URL = "";
+    vi.stubEnv("OPENAI_BASE_URL", "");
 
-    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-openai-pdf-"));
-    const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%PDF minimal\n%%EOF\n", "utf8"));
+    const pdfPath = pdfFixture();
 
-    const execFileMock = vi.fn((file, args, _opts, cb) => {
-      void file;
-      void args;
+    const execFileMock = vi.fn((_file, _args, _opts, cb) => {
       cb(null, "# Converted\n\nShould not run\n", "");
     });
 
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(
         JSON.stringify({
           output_text: "OK",
@@ -207,7 +176,7 @@ describe("cli preprocess / markitdown integration", () => {
       ["--model", "openai/gpt-5.2", "--timeout", "2s", "--stream", "on", "--plain", pdfPath],
       {
         env: { OPENAI_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: fetchMock,
         execFile: execFileMock as unknown as ExecFileFn,
         stdout: stdout.stream,
         stderr: noopStream(),
@@ -220,22 +189,16 @@ describe("cli preprocess / markitdown integration", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const body = JSON.parse(String(options.body));
+    const target = fetchMock.mock.calls[0][0];
+    expect(target instanceof Request ? target.url : String(target)).toMatch(
+      /^https:\/\/api\.openai\.com\/v1\/responses/,
+    );
     expect(body.input?.[0]?.content?.[0]?.type).toBe("input_file");
     expect(body.input?.[0]?.content?.[0]?.file_data).toMatch(/^data:application\/pdf;base64,/);
   });
 
   it("preprocesses PDFs for OpenAI models when OPENAI_BASE_URL is custom", async () => {
-    mocks.streamSimple.mockImplementation(() =>
-      makeTextDeltaStream(
-        ["OK\n"],
-        makeAssistantMessage({ text: "OK\n", usage: { input: 1, output: 1, totalTokens: 2 } }),
-      ),
-    );
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-openai-custom-base-"));
-    const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%PDF minimal\n%%EOF\n", "utf8"));
+    const pdfPath = pdfFixture();
 
     const execFileMock = vi.fn((file, args, _opts, cb) => {
       expect(file).toBe("uvx");
@@ -243,7 +206,7 @@ describe("cli preprocess / markitdown integration", () => {
       cb(null, "# Converted\n\nHello\n", "");
     });
 
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
       throw new Error("unexpected fetch");
     });
 
@@ -257,7 +220,7 @@ describe("cli preprocess / markitdown integration", () => {
           OPENAI_BASE_URL: "https://your-api-endpoint.com/v1",
           UVX_PATH: "uvx",
         },
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: fetchMock,
         execFile: execFileMock as unknown as ExecFileFn,
         stdout: stdout.stream,
         stderr: noopStream(),
@@ -275,21 +238,9 @@ describe("cli preprocess / markitdown integration", () => {
   });
 
   it("errors when --preprocess off is used for PDFs (no binary attachments)", async () => {
-    mocks.streamSimple.mockImplementation(() =>
-      makeTextDeltaStream(
-        ["OK\n"],
-        makeAssistantMessage({ text: "OK\n", usage: { input: 1, output: 1, totalTokens: 2 } }),
-      ),
-    );
-    mocks.streamSimple.mockClear();
+    const pdfPath = pdfFixture();
 
-    const root = mkdtempSync(join(tmpdir(), "summarize-preprocess-always-"));
-    const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n", "utf8"));
-
-    const execFileMock = vi.fn((file, args, _opts, cb) => {
-      void file;
-      void args;
+    const execFileMock = vi.fn((_file, _args, _opts, cb) => {
       cb(null, "# Converted\n\nAlways\n", "");
     });
 
@@ -308,9 +259,7 @@ describe("cli preprocess / markitdown integration", () => {
         ],
         {
           env: { XAI_API_KEY: "test", UVX_PATH: "uvx" },
-          fetch: vi.fn(async () => {
-            throw new Error("unexpected fetch");
-          }) as unknown as typeof fetch,
+          fetch: vi.fn<typeof fetch>().mockRejectedValue(new Error("unexpected fetch")),
           execFile: execFileMock as unknown as ExecFileFn,
           stdout: noopStream(),
           stderr: noopStream(),
