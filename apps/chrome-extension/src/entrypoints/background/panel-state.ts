@@ -63,7 +63,6 @@ export async function resolvePanelState<Session extends SessionLike>({
   shouldPrimeMedia: {
     tabId: number;
     url: string;
-    title: string | null;
   } | null;
 }> {
   const settings = await loadSettings();
@@ -85,14 +84,13 @@ export async function resolvePanelState<Session extends SessionLike>({
         isIdle,
       })
     : (session.daemonRecovery.updateStatus(daemonReady), false);
+  const localized = health.error ? health.localized : authed.localized;
   const daemon = session.daemonStatus.resolve(
     {
       ok: health.ok,
       authed: authed.ok,
       error: health.error ?? authed.error,
-      ...((health.error ? health.localized : authed.localized)
-        ? { localized: health.error ? health.localized : authed.localized }
-        : {}),
+      ...(localized ? { localized } : {}),
     },
     {
       keepReady: Boolean(session.runController || session.agentController || session.inflightUrl),
@@ -132,7 +130,7 @@ export async function resolvePanelState<Session extends SessionLike>({
         lineHeight: settings.lineHeight,
         model: settings.model,
         length: settings.length,
-        tokenPresent: Boolean(settings.token.trim()),
+        tokenPresent: Boolean(token),
       },
       status,
     },
@@ -143,7 +141,6 @@ export async function resolvePanelState<Session extends SessionLike>({
         ? {
             tabId: tab.id,
             url: tab.url,
-            title: tab.title ?? null,
           }
         : null,
   };

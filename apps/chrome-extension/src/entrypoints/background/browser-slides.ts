@@ -4,8 +4,11 @@ import {
   isBrowserMediaUrl,
   type BrowserMediaFrame,
 } from "./browser-media";
-import type { SlideFrameRestoreSnapshot, SlideFrameResponse } from "./content-script-bridge";
-import type { PrimaryMediaInfo } from "./content-script-bridge";
+import type {
+  SlideFrameRestoreSnapshot,
+  SlideFrameResponse,
+  PrimaryMediaInfo,
+} from "./content-script-bridge";
 
 type PreparedFrame = SlideFrameResponse & { ok: true };
 
@@ -91,7 +94,7 @@ export function takeBrowserSlidesPayload(runId: string): SseSlidesData | null {
   return stored.slides;
 }
 
-function pruneBrowserSlidesPayloads(now = Date.now()) {
+function pruneBrowserSlidesPayloads(now: number) {
   for (const [runId, stored] of browserSlidesByRunId) {
     if (stored.expiresAt <= now) browserSlidesByRunId.delete(runId);
   }
@@ -199,10 +202,7 @@ export async function runBrowserSlidesForTab(args: {
 
     for (const [index, timestamp] of timestamps.entries()) {
       const prepared = index === 0 ? first : await args.prepareFrame(tabId, timestamp);
-      if (!prepared.ok) {
-        if (slides.length === 0) return prepared;
-        continue;
-      }
+      if (!prepared.ok) continue;
       const elapsed = Date.now() - lastCaptureAt;
       if (elapsed < VISIBLE_TAB_CAPTURE_INTERVAL_MS) {
         await delay(VISIBLE_TAB_CAPTURE_INTERVAL_MS - elapsed);
@@ -272,12 +272,12 @@ function storeBrowserSlides({
     slides,
   };
   const now = Date.now();
-  pruneBrowserSlidesPayloads(now);
   browserSlidesByRunId.set(runId, {
     slides: slidesPayload,
     createdAt: now,
     expiresAt: now + BROWSER_SLIDE_PAYLOAD_TTL_MS,
   });
+  // Enforce expiry and capacity together, including the newly inserted run.
   pruneBrowserSlidesPayloads(now);
   return { ok: true, runId, slides: slidesPayload };
 }

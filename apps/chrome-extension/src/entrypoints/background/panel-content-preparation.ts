@@ -111,65 +111,55 @@ export async function preparePanelContent({
     }
     transcriptTimedText = browserTranscript.ok ? browserTranscript.transcriptTimedText : null;
     if (isSuperseded()) return { kind: "superseded" };
-    const extractedAttempt =
-      browserTranscript.ok && browserTranscript.text.trim().length > 0
-        ? null
-        : await extractFromTab(tab.id, settings.maxChars, {
-            timeoutMs: 8_000,
-            inputMode: "video",
-            log: (event, detail) => {
-              logPanel(event, detail);
-            },
-          });
+    const hasTranscript = browserTranscript.ok && browserTranscript.text.trim().length > 0;
+    const media = { hasVideo: true, hasAudio: true, hasCaptions: true };
+    const extractedAttempt = hasTranscript
+      ? null
+      : await extractFromTab(tab.id, settings.maxChars, {
+          timeoutMs: 8_000,
+          inputMode: "video",
+          log: logPanel,
+        });
     if (isSuperseded()) return { kind: "superseded" };
-    extracted =
-      browserTranscript.ok && browserTranscript.text.trim().length > 0
+    extracted = hasTranscript
+      ? {
+          ok: true,
+          url: browserTranscript.url,
+          title: tab.title ?? null,
+          text: browserTranscript.text,
+          truncated: browserTranscript.truncated,
+          mediaDurationSeconds: browserTranscript.durationSeconds,
+          media,
+        }
+      : extractedAttempt?.ok && extractedAttempt.data.text.trim().length > 0
         ? {
-            ok: true,
-            url: browserTranscript.url,
-            title: tab.title ?? null,
-            text: browserTranscript.text,
-            truncated: browserTranscript.truncated,
-            mediaDurationSeconds: browserTranscript.durationSeconds,
-            media: { hasVideo: true, hasAudio: true, hasCaptions: true },
+            ...extractedAttempt.data,
+            media: extractedAttempt.data.media ?? media,
           }
-        : extractedAttempt?.ok && extractedAttempt.data.text.trim().length > 0
-          ? {
-              ...extractedAttempt.data,
-              media: extractedAttempt.data.media ?? {
-                hasVideo: true,
-                hasAudio: true,
-                hasCaptions: true,
-              },
-            }
-          : emptyExtract(tab, { hasVideo: true, hasAudio: true, hasCaptions: true });
+        : emptyExtract(tab, media);
     logPanel("extract:url-direct:browser-transcript", {
       ok: browserTranscript.ok,
       textLength: extracted.text.length,
-      source:
-        browserTranscript.ok && browserTranscript.text.trim().length > 0
-          ? "browser"
-          : extracted.text.length > 0
-            ? "content-script"
-            : "empty-fallback",
+      source: hasTranscript
+        ? "browser"
+        : extracted.text.length > 0
+          ? "content-script"
+          : "empty-fallback",
       error: browserTranscript.ok ? undefined : browserTranscript.error,
     });
   } else {
     sendStatus(uiMessage("progress.panelExtract", { stage: "other" }));
     logPanel("extract:start", { reason, tabId: tab.id, maxChars: settings.maxChars });
-    const statusFromExtractEvent = (event: string) => {
-      if (!panelOpen()) return;
-      if (event === "extract:attempt") {
-        sendStatus(uiMessage("progress.panelExtract", { stage: "page" }));
-        return;
+    const logExtract: ExtractorContext["log"] = (event, detail) => {
+      if (panelOpen()) {
+        if (event === "extract:attempt")
+          sendStatus(uiMessage("progress.panelExtract", { stage: "page" }));
+        else if (event === "extract:inject:ok")
+          sendStatus(uiMessage("progress.panelExtract", { stage: "inject" }));
+        else if (event === "extract:message:ok")
+          sendStatus(uiMessage("progress.panelExtract", { stage: "read" }));
       }
-      if (event === "extract:inject:ok") {
-        sendStatus(uiMessage("progress.panelExtract", { stage: "inject" }));
-        return;
-      }
-      if (event === "extract:message:ok") {
-        sendStatus(uiMessage("progress.panelExtract", { stage: "read" }));
-      }
+      logPanel(event, detail);
     };
     if (prefersUrlMode) {
       logPanel("extractor.route.start", { tabId: tab.id, preferUrl: true });
@@ -177,10 +167,7 @@ export async function preparePanelContent({
       const extractedAttempt = await extractFromTab(tab.id, settings.maxChars, {
         timeoutMs: 8_000,
         inputMode: extractionPlan.contentScriptInputMode,
-        log: (event, detail) => {
-          statusFromExtractEvent(event);
-          logPanel(event, detail);
-        },
+        log: logExtract,
       });
       if (isSuperseded()) return { kind: "superseded" };
       logPanel(extractedAttempt.ok ? "extract:done" : "extract:failed", {
@@ -205,10 +192,7 @@ export async function preparePanelContent({
         fetchImpl,
         daemonFetchImpl,
         extractFromTab,
-        log: (event, detail) => {
-          statusFromExtractEvent(event);
-          logPanel(event, detail);
-        },
+        log: logExtract,
       });
       if (isSuperseded()) return { kind: "superseded" };
       logPanel(routed ? "extract:done" : "extract:failed", {
@@ -233,7 +217,7 @@ export async function preparePanelContent({
     const retry = await extractFromTab(tab.id, settings.maxChars, {
       timeoutMs: 8_000,
       inputMode: requestedInputMode ?? undefined,
-      log: (event, detail) => logPanel(event, detail),
+      log: logPanel,
     });
     if (isSuperseded()) return { kind: "superseded" };
     if (retry.ok) {
@@ -292,19 +276,11 @@ export async function ensurePreparedPanelTranscript({
   });
   const localTranscriptKind = extractionPlan.localTranscriptKind;
   if (!localTranscriptKind) return content;
+  const request = { tabId: tab.id, maxChars: settings.maxChars, onStatus: sendStatus };
   const localTranscript =
     localTranscriptKind === "youtube"
-      ? await transcribeYouTubeLocally({
-          tabId: tab.id,
-          maxChars: settings.maxChars,
-          onStatus: sendStatus,
-        })
-      : await transcribeMediaLocally({
-          tabId: tab.id,
-          tabUrl,
-          maxChars: settings.maxChars,
-          onStatus: sendStatus,
-        });
+      ? await transcribeYouTubeLocally(request)
+      : await transcribeMediaLocally({ ...request, tabUrl });
   if (!localTranscript.ok) {
     logPanel(
       localTranscriptKind === "youtube"
