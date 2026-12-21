@@ -1,4 +1,5 @@
 import { parseModelConfig, parseModelsConfig } from "./config/model.js";
+import { definedFields } from "./config/parse-helpers.js";
 import { readParsedConfigFile, resolveSummarizeConfigPath } from "./config/read.js";
 import {
   parseApiKeysConfig,
@@ -62,50 +63,16 @@ export function loadSummarizeConfig({ env }: { env: Record<string, string | unde
 
   const model = parseModelConfig(parsed.model, path, "model");
 
-  const language = (() => {
-    const value = parsed.language;
-    if (typeof value === "undefined") return undefined;
-    if (typeof value !== "string") {
-      throw new CliError("error.configField", { path, field: "language", constraint: "string" });
-    }
-    const trimmed = value.trim();
-    if (!trimmed) {
-      throw new CliError("error.configField", { path, field: "language", constraint: "empty" });
-    }
-    return trimmed;
-  })();
-
-  const prompt = (() => {
-    const value = (parsed as Record<string, unknown>).prompt;
-    if (typeof value === "undefined") return undefined;
-    if (typeof value !== "string") {
-      throw new CliError("error.configField", { path, field: "prompt", constraint: "string" });
-    }
-    const trimmed = value.trim();
-    if (!trimmed) {
-      throw new CliError("error.configField", { path, field: "prompt", constraint: "empty" });
-    }
-    return trimmed;
-  })();
-
-  const timeout = (() => {
-    const value = (parsed as Record<string, unknown>).timeout;
-    if (typeof value === "undefined") return undefined;
-    if (typeof value !== "string") {
-      throw new CliError("error.configField", { path, field: "timeout", constraint: "string" });
-    }
-    const trimmed = value.trim();
-    if (!trimmed) {
-      throw new CliError("error.configField", { path, field: "timeout", constraint: "empty" });
-    }
+  const language = readText(parsed.language, path, "language");
+  const prompt = readText(parsed.prompt, path, "prompt");
+  const timeout = readText(parsed.timeout, path, "timeout");
+  if (timeout) {
     try {
-      parseDurationMs(trimmed);
+      parseDurationMs(timeout);
     } catch (error) {
-      throw new CliError("error.configTimeout", { path, value: trimmed }, { cause: error });
+      throw new CliError("error.configTimeout", { path, value: timeout }, { cause: error });
     }
-    return trimmed;
-  })();
-
+  }
   const models = parseModelsConfig(parsed, path);
   const cache = parseCacheConfig(parsed, path);
   const media = parseMediaConfig(parsed);
@@ -135,25 +102,37 @@ export function loadSummarizeConfig({ env }: { env: Record<string, string | unde
   const apiKeys = parseApiKeysConfig(parsed, path);
 
   return {
-    config: {
-      ...(model ? { model } : {}),
-      ...(language ? { language } : {}),
-      ...(prompt ? { prompt } : {}),
-      ...(timeout ? { timeout } : {}),
-      ...(cache ? { cache } : {}),
-      ...(models ? { models } : {}),
-      ...(media ? { media } : {}),
-      ...(slides ? { slides } : {}),
-      ...(speakers ? { speakers } : {}),
-      ...(output ? { output } : {}),
-      ...(ui ? { ui } : {}),
-      ...(cli ? { cli } : {}),
-      ...(openai ? { openai } : {}),
+    config: definedFields({
+      model,
+      language,
+      prompt,
+      timeout,
+      cache,
+      models,
+      media,
+      slides,
+      speakers,
+      output,
+      ui,
+      cli,
+      openai,
       ...providerConfigs,
-      ...(logging ? { logging } : {}),
-      ...(configEnv ? { env: configEnv } : {}),
-      ...(apiKeys ? { apiKeys } : {}),
-    },
+      logging,
+      env: configEnv,
+      apiKeys,
+    }),
     path,
   };
+}
+
+function readText(value: unknown, path: string, field: "language" | "prompt" | "timeout") {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") {
+    throw new CliError("error.configField", { path, field, constraint: "string" });
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw new CliError("error.configField", { path, field, constraint: "empty" });
+  }
+  return trimmed;
 }
