@@ -1,11 +1,6 @@
 import type { TranscriptSegment } from "../../../link-preview/types.js";
 import { createNetworkGuardedFetch, type NetworkLookup } from "../../../network-guard.js";
-import {
-  jsonTranscriptToPlainText,
-  jsonTranscriptToSegments,
-  vttToPlainText,
-  vttToSegments,
-} from "../../parse.js";
+import { parseJsonTranscript, vttToPlainText, vttToSegments } from "../../parse.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import {
@@ -164,11 +159,7 @@ function parseTranscriptBody(args: {
   const { body, transcriptUrl, effectiveType } = args;
   if (effectiveType === "application/json" || transcriptUrl.toLowerCase().endsWith(".json")) {
     try {
-      const payload = JSON.parse(body);
-      return {
-        text: jsonTranscriptToPlainText(payload),
-        segments: jsonTranscriptToSegments(payload),
-      };
+      return parseJsonTranscript(JSON.parse(body));
     } catch {
       return { text: null, segments: null };
     }

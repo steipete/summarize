@@ -2,6 +2,7 @@
 
 ## 0.29.2 - Unreleased
 
+- Podcasts: use published Podcasting 2.0 JSON transcripts with speaker names and timestamps instead of falling back to audio transcription (#611, thanks @kvnloo).
 - Maintenance: update provider, media, browser, and build dependencies after the seven-day hold, including the grouped updates from #610.
 
 ## 0.29.1 - 2026-12-12

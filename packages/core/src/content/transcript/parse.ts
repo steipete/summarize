@@ -1,7 +1,8 @@
 import type { TranscriptSegment } from "../link-preview/types.js";
 import { parseTimestampStringToMs, parseTimestampToMs } from "./timestamps.js";
+import { isRecord } from "./utils.js";
 
-export type TranscriptParseResult = {
+type TranscriptParseResult = {
   text: string | null;
   segments: TranscriptSegment[] | null;
 };
@@ -74,97 +75,46 @@ export function vttToPlainText(raw: string): string {
   return lines.join("\n").trim();
 }
 
-function parseSegmentsFromJsonArray(items: unknown[]): TranscriptSegment[] {
+function nonEmptyText(value: unknown): string | null {
+  return typeof value === "string" ? value.trim() || null : null;
+}
+
+export function parseJsonTranscript(payload: unknown): TranscriptParseResult {
+  const record = isRecord(payload) ? payload : null;
+  const text = nonEmptyText(record?.transcript) ?? nonEmptyText(record?.text);
+  const items = Array.isArray(payload) ? payload : record?.segments;
+  if (!Array.isArray(items)) return { text, segments: null };
+
   const segments: TranscriptSegment[] = [];
+  const untimed: string[] = [];
   for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-    const record = item as Record<string, unknown>;
-    const text =
-      typeof record.text === "string"
-        ? record.text
-        : typeof record.utf8 === "string"
-          ? record.utf8
-          : null;
-    if (!text) continue;
-    const startMs = parseTimestampToMs(record.startMs, false);
-    const endMs = parseTimestampToMs(record.endMs, false);
-    const startSeconds = parseTimestampToMs(record.start, true);
-    const endSeconds = parseTimestampToMs(record.end, true);
-    const start = startMs ?? startSeconds;
-    const end = endMs ?? endSeconds;
-    if (start == null) continue;
+    if (!isRecord(item)) continue;
+    const startMs =
+      parseTimestampToMs(item.startMs) ??
+      parseTimestampToMs(item.start, true) ??
+      parseTimestampToMs(item.startTime, true);
+    if (startMs == null) {
+      const line = nonEmptyText(item.text) ?? nonEmptyText(item.body);
+      if (line) untimed.push(line);
+      continue;
+    }
+
+    const line = nonEmptyText(item.text) ?? nonEmptyText(item.utf8) ?? nonEmptyText(item.body);
+    if (!line) continue;
+    const endMs =
+      parseTimestampToMs(item.endMs) ??
+      parseTimestampToMs(item.end, true) ??
+      parseTimestampToMs(item.endTime, true);
+    const speaker = nonEmptyText(item.speaker);
     segments.push({
-      startMs: start,
-      endMs: end ?? null,
-      text: text.replace(/\s+/g, " ").trim(),
+      startMs,
+      endMs,
+      text: line.replace(/\s+/g, " "),
+      ...(speaker ? { speaker } : {}),
     });
   }
-  return segments;
-}
 
-export function jsonTranscriptToSegments(payload: unknown): TranscriptSegment[] | null {
-  if (Array.isArray(payload)) {
-    const segments = parseSegmentsFromJsonArray(payload);
-    return segments.length > 0 ? segments : null;
-  }
-
-  if (payload && typeof payload === "object") {
-    const record = payload as Record<string, unknown>;
-    const segmentsPayload = record.segments;
-    if (Array.isArray(segmentsPayload)) {
-      const segments = parseSegmentsFromJsonArray(segmentsPayload);
-      return segments.length > 0 ? segments : null;
-    }
-  }
-
-  return null;
-}
-
-export function jsonTranscriptToPlainText(payload: unknown): string | null {
-  if (Array.isArray(payload)) {
-    const segments = jsonTranscriptToSegments(payload);
-    if (segments) {
-      const text = segments
-        .map((segment) => segment.text)
-        .join("\n")
-        .trim();
-      return text.length > 0 ? text : null;
-    }
-    const parts = payload
-      .map((row) => (row && typeof row === "object" ? (row as Record<string, unknown>).text : null))
-      .filter((t): t is string => typeof t === "string")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const text = parts.join("\n").trim();
-    return text.length > 0 ? text : null;
-  }
-
-  if (payload && typeof payload === "object") {
-    const record = payload as Record<string, unknown>;
-    if (typeof record.transcript === "string" && record.transcript.trim())
-      return record.transcript.trim();
-    if (typeof record.text === "string" && record.text.trim()) return record.text.trim();
-    const segments = record.segments;
-    if (Array.isArray(segments)) {
-      const segmentText = jsonTranscriptToSegments(record);
-      if (segmentText) {
-        const text = segmentText
-          .map((segment) => segment.text)
-          .join("\n")
-          .trim();
-        return text.length > 0 ? text : null;
-      }
-      const parts = segments
-        .map((row) =>
-          row && typeof row === "object" ? (row as Record<string, unknown>).text : null,
-        )
-        .filter((t): t is string => typeof t === "string")
-        .map((t) => t.trim())
-        .filter(Boolean);
-      const text = parts.join("\n").trim();
-      return text.length > 0 ? text : null;
-    }
-  }
-
-  return null;
+  // Keep text aligned with the timed cues when the feed supplies both kinds of rows.
+  const lines = segments.length ? segments.map((segment) => segment.text) : untimed;
+  return { text: text ?? (lines.join("\n") || null), segments: segments.length ? segments : null };
 }

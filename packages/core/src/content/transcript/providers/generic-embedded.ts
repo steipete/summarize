@@ -1,12 +1,7 @@
 import { parseHtmlDocument } from "../../html-document.js";
 import type { TranscriptSegment } from "../../link-preview/types.js";
 import { isDirectMediaUrl } from "../../url.js";
-import {
-  jsonTranscriptToPlainText,
-  jsonTranscriptToSegments,
-  vttToPlainText,
-  vttToSegments,
-} from "../parse.js";
+import { parseJsonTranscript, vttToPlainText, vttToSegments } from "../parse.js";
 import { readTranscriptTextWithLimit } from "./response-size-limit.js";
 
 export type EmbeddedTrack = {
@@ -79,11 +74,9 @@ export async function fetchCaptionTrack(
 
     if (type.includes("application/json") || contentType.includes("application/json")) {
       try {
-        const parsed = JSON.parse(body);
-        const text = jsonTranscriptToPlainText(parsed);
+        const { text, segments } = parseJsonTranscript(JSON.parse(body));
         if (!text) return null;
-        const segments = includeSegments ? jsonTranscriptToSegments(parsed) : null;
-        return { text, segments };
+        return { text, segments: includeSegments ? segments : null };
       } catch {
         notes.push("Embedded captions JSON parse failed");
         return null;
