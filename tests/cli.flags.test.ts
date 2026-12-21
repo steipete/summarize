@@ -13,6 +13,7 @@ import {
   parsePreprocessMode,
   parseRetriesArg,
   parseStreamMode,
+  parseVideoMode,
   parseYoutubeMode,
 } from "../src/flags.js";
 import { buildProgram } from "../src/run/help.js";
@@ -26,13 +27,6 @@ describe("cli flag parsing", () => {
     program.parse(["https://example.com"], { from: "user" });
 
     expect(program.opts().length).toBe("long");
-  });
-
-  it("parses --diarize", () => {
-    expect(parseDiarizationMode("auto")).toBe("auto");
-    expect(parseDiarizationMode("elevenlabs")).toBe("elevenlabs");
-    expect(parseDiarizationMode("openai")).toBe("openai");
-    expect(() => parseDiarizationMode("nope")).toThrow(/Unsupported --diarize/);
   });
 
   it("treats a URL after bare --diarize as the positional input", () => {
@@ -179,21 +173,33 @@ describe("cli flag parsing", () => {
     expect(disabledProgram.opts().identifySpeakers).toBe(false);
   });
 
-  it("parses --youtube", () => {
-    expect(parseYoutubeMode("auto")).toBe("auto");
-    expect(parseYoutubeMode("web")).toBe("web");
-    expect(parseYoutubeMode("apify")).toBe("apify");
-    expect(parseYoutubeMode("yt-dlp")).toBe("yt-dlp");
-    expect(parseYoutubeMode("autp")).toBe("auto");
-    expect(() => parseYoutubeMode("nope")).toThrow(/Unsupported --youtube/);
+  it.each([
+    ["--diarize", parseDiarizationMode, ["auto", "elevenlabs", "openai"]],
+    ["--youtube", parseYoutubeMode, ["auto", "web", "apify", "yt-dlp", "no-auto"]],
+    ["--embedded-video", parseEmbeddedVideoMode, ["auto", "off", "prefer", "both"]],
+    ["--video-mode", parseVideoMode, ["auto", "transcript", "understand"]],
+    ["--firecrawl", parseFirecrawlMode, ["auto", "off", "always"]],
+    ["--markdown-mode", parseMarkdownMode, ["auto", "off", "llm", "readability"]],
+    ["--format", parseExtractFormat, ["markdown", "text"]],
+    ["--preprocess", parsePreprocessMode, ["off", "auto", "always"]],
+    ["--stream", parseStreamMode, ["auto", "on", "off"]],
+    ["--metrics", parseMetricsMode, ["off", "on", "detailed"]],
+  ] as const)("normalizes %s and reports the flag in errors", (flag, parse, values) => {
+    for (const value of values) {
+      expect(parse(value)).toBe(value);
+      expect(parse(` ${value.toUpperCase()} `)).toBe(value);
+    }
+    for (const invalid of ["nope", "constructor", "__proto__"]) {
+      expect(() => parse(invalid)).toThrow(`Unsupported ${flag}`);
+    }
   });
 
-  it("parses --embedded-video", () => {
-    expect(parseEmbeddedVideoMode("auto")).toBe("auto");
-    expect(parseEmbeddedVideoMode("off")).toBe("off");
-    expect(parseEmbeddedVideoMode("prefer")).toBe("prefer");
-    expect(parseEmbeddedVideoMode("both")).toBe("both");
-    expect(() => parseEmbeddedVideoMode("nope")).toThrow(/Unsupported --embedded-video/);
+  it("accepts the CLI aliases for extraction and preprocessing", () => {
+    expect(parseYoutubeMode("autp")).toBe("auto");
+    expect(parseExtractFormat("md")).toBe("markdown");
+    expect(parseExtractFormat("txt")).toBe("text");
+    expect(parseExtractFormat("plain")).toBe("text");
+    expect(parsePreprocessMode("on")).toBe("always");
   });
 
   it("parses --timeout durations", () => {
@@ -204,48 +210,14 @@ describe("cli flag parsing", () => {
     expect(() => parseDurationMs("0")).toThrow(/Unsupported --timeout/);
   });
 
-  it("parses --firecrawl", () => {
-    expect(parseFirecrawlMode("off")).toBe("off");
-    expect(parseFirecrawlMode("auto")).toBe("auto");
-    expect(parseFirecrawlMode("always")).toBe("always");
-    expect(() => parseFirecrawlMode("nope")).toThrow(/Unsupported --firecrawl/);
-  });
-
-  it("parses --markdown-mode", () => {
-    expect(parseMarkdownMode("off")).toBe("off");
-    expect(parseMarkdownMode("auto")).toBe("auto");
-    expect(parseMarkdownMode("llm")).toBe("llm");
-    expect(() => parseMarkdownMode("nope")).toThrow(/Unsupported --markdown-mode/);
-  });
-
-  it("parses --format", () => {
-    expect(parseExtractFormat("md")).toBe("markdown");
-    expect(parseExtractFormat("markdown")).toBe("markdown");
-    expect(parseExtractFormat("text")).toBe("text");
-    expect(parseExtractFormat("plain")).toBe("text");
-    expect(() => parseExtractFormat("nope")).toThrow(/Unsupported --format/);
-  });
-
-  it("parses --preprocess", () => {
-    expect(parsePreprocessMode("off")).toBe("off");
-    expect(parsePreprocessMode("auto")).toBe("auto");
-    expect(parsePreprocessMode("always")).toBe("always");
-    expect(parsePreprocessMode("on")).toBe("always");
-    expect(() => parsePreprocessMode("nope")).toThrow(/Unsupported --preprocess/);
-  });
-
-  it("parses --stream", () => {
-    expect(parseStreamMode("auto")).toBe("auto");
-    expect(parseStreamMode("on")).toBe("on");
-    expect(parseStreamMode("off")).toBe("off");
-    expect(() => parseStreamMode("nope")).toThrow(/Unsupported --stream/);
-  });
-
-  it("parses --metrics", () => {
-    expect(parseMetricsMode("on")).toBe("on");
-    expect(parseMetricsMode("off")).toBe("off");
-    expect(parseMetricsMode("detailed")).toBe("detailed");
-    expect(() => parseMetricsMode("nope")).toThrow(/Unsupported --metrics/);
+  it("disables only the extraction limit with blank or zero counts", () => {
+    for (const value of [" ", "0", "0.0k"]) {
+      expect(parseMaxExtractCharactersArg(value)).toBeNull();
+      expect(() => parseLengthArg(value)).toThrow(/Unsupported --length/);
+      expect(() => parseMaxOutputTokensArg(value)).toThrow(/Unsupported --max-output-tokens/);
+    }
+    expect(parseMaxExtractCharactersArg("0.0109K")).toBe(10);
+    expect(parseMaxOutputTokensArg(" 1.5M ")).toBe(1_500_000);
   });
 
   it("parses --length as preset or character count", () => {
@@ -271,7 +243,6 @@ describe("cli flag parsing", () => {
 
   it("parses --max-extract-characters", () => {
     expect(parseMaxExtractCharactersArg(undefined)).toBeNull();
-    expect(parseMaxExtractCharactersArg("0")).toBeNull();
     expect(parseMaxExtractCharactersArg("8k")).toBe(8000);
     expect(parseMaxExtractCharactersArg("15000")).toBe(15000);
     expect(() => parseMaxExtractCharactersArg("5")).toThrow(/max-extract-characters/);
