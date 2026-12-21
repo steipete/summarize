@@ -25,16 +25,7 @@ import { createSyntheticModel } from "../llm/providers/shared.js";
 import type { AutoModelAttempt } from "../model-auto.js";
 import { resolveRunOverrides } from "../run/run-settings.js";
 
-type AgentApiKeys = {
-  openaiApiKey: string | null;
-  openrouterApiKey: string | null;
-  anthropicApiKey: string | null;
-  googleApiKey: string | null;
-  xaiApiKey: string | null;
-  zaiApiKey: string | null;
-  nvidiaApiKey: string | null;
-  minimaxApiKey: string | null;
-};
+type AgentApiKeys = Partial<Record<GatewayProvider | "openrouter", string | null>>;
 
 function isCustomOpenAiBaseUrl(baseUrl: string | null): boolean {
   if (!baseUrl) return false;
@@ -141,24 +132,14 @@ export function resolveApiKeyForModel({
   apiKeys: AgentApiKeys;
 }): string {
   if (provider === "openrouter") {
-    if (apiKeys.openrouterApiKey) return apiKeys.openrouterApiKey;
+    if (apiKeys.openrouter) return apiKeys.openrouter;
     throw new Error("Missing OPENROUTER_API_KEY for openrouter model");
   }
   if (!isGatewayProvider(provider)) {
     throw new Error(`Missing API key for provider: ${provider}`);
   }
 
-  const gatewayApiKeys: Partial<Record<GatewayProvider, string | null>> = {
-    openai: apiKeys.openaiApiKey,
-    anthropic: apiKeys.anthropicApiKey,
-    google: apiKeys.googleApiKey,
-    xai: apiKeys.xaiApiKey,
-    zai: apiKeys.zaiApiKey,
-    nvidia: apiKeys.nvidiaApiKey,
-    minimax: apiKeys.minimaxApiKey,
-    ollama: apiKeys.openaiApiKey ?? "ollama",
-  };
-  const resolved = gatewayApiKeys[provider];
+  const resolved = provider === "ollama" ? (apiKeys.openai ?? "ollama") : apiKeys[provider];
   if (resolved) return resolved;
   throw new Error(`Missing ${requiredEnvForGatewayProvider(provider)} for ${provider} model`);
 }
@@ -218,37 +199,12 @@ export async function resolveAgentModel({
     envForRun: env,
     configInput: createRunConfigInput(),
   });
-  const {
-    config,
-    configPath,
-    configForCli,
-    apiKey,
-    openrouterApiKey,
-    anthropicApiKey,
-    googleApiKey,
-    xaiApiKey,
-    zaiApiKey,
-    nvidiaApiKey,
-    minimaxApiKey,
-    envForAuto,
-    cliAvailability,
-  } = context;
-
-  const apiKeys: AgentApiKeys = {
-    openaiApiKey: apiKey,
-    openrouterApiKey,
-    anthropicApiKey,
-    googleApiKey,
-    xaiApiKey,
-    zaiApiKey,
-    nvidiaApiKey,
-    minimaxApiKey,
-  };
+  const { config, configPath, configForCli, apiStatus, envForAuto, cliAvailability } = context;
 
   const overrides = resolveRunOverrides({});
   const maxOutputTokens = overrides.maxOutputTokensArg ?? 2048;
 
-  const { requestedModel, configForModelSelection, isFallbackModel } = resolveModelSelection({
+  const { requestedModel, configForModelSelection } = resolveModelSelection({
     config,
     configForCli,
     configPath,
@@ -256,7 +212,15 @@ export async function resolveAgentModel({
     explicitModelArg: modelOverride,
   });
 
-  const providerRuntime = resolveProviderRuntimeBindings({ env, envState: context, configForCli });
+  const providerRuntime = resolveProviderRuntimeBindings({
+    env,
+    envState: apiStatus,
+    configForCli,
+  });
+  const apiKeys: AgentApiKeys = {
+    ...providerRuntime.apiKeys,
+    openrouter: apiStatus.openrouterApiKey,
+  };
 
   const resolveAttemptModel = (attempt: ModelAttempt) => {
     const { provider, modelId } =
@@ -312,37 +276,10 @@ export async function resolveAgentModel({
     providerRuntime,
   });
 
-  if (requestedModel.kind === "fixed") {
-    const attempt = attempts[0];
-    if (!attempt) {
-      throw buildNoAgentModelAvailableError({ attempts, envForAuto, cliAvailability });
-    }
-    if (attempt.transport === "cli") {
-      return {
-        provider: "cli",
-        model: null,
-        maxOutputTokens,
-        apiKeys,
-        transport: "cli" as const,
-        cliProvider: attempt.cliProvider!,
-        cliModel: attempt.cliModel ?? null,
-        userModelId: attempt.userModelId,
-        cliConfig: configForCli?.cli ?? null,
-      };
-    }
-    const resolved = resolveAttemptModel(attempt);
-    return { ...resolved, maxOutputTokens, apiKeys };
-  }
-
-  if (!isFallbackModel) {
-    throw buildNoAgentModelAvailableError({ attempts: [], envForAuto, cliAvailability });
-  }
-
-  const attempt = selectPreferredInteractiveModelAttempt({
-    attempts,
-    envForAuto,
-    cliAvailability,
-  });
+  const attempt =
+    requestedModel.kind === "fixed"
+      ? attempts[0]
+      : selectPreferredInteractiveModelAttempt({ attempts, envForAuto, cliAvailability });
   if (!attempt) {
     throw buildNoAgentModelAvailableError({ attempts, envForAuto, cliAvailability });
   }

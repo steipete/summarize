@@ -8,7 +8,6 @@ describe("daemon /v1/models", () => {
   it("includes each GPT-6 model once when OpenAI is configured", async () => {
     const env = { OPENAI_API_KEY: "test-key" };
     const result = await buildModelPickerOptions({
-      env,
       envForRun: env,
       configForCli: null,
       fetchImpl: vi.fn(),
@@ -36,7 +35,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: { OPENAI_BASE_URL: "http://127.0.0.1:11434/v1" },
       configForCli: null,
       fetchImpl,
@@ -56,7 +54,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: { OPENAI_BASE_URL: "https://openrouter.ai/api/v1", OPENROUTER_API_KEY: "k" },
       configForCli: null,
       fetchImpl,
@@ -90,7 +87,6 @@ describe("daemon /v1/models", () => {
     chmodSync(grokPath, 0o755);
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: { PATH: binDir },
       configForCli: null,
       fetchImpl: vi.fn() as unknown as typeof fetch,
@@ -122,7 +118,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: { OLLAMA_BASE_URL: "http://localhost:11434/v1" },
       configForCli: null,
       fetchImpl,
@@ -145,7 +140,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: {
         OLLAMA_BASE_URL: "http://ollama-proxy.example.com/v1",
         OPENAI_API_KEY: "proxy-secret",
@@ -165,7 +159,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: {},
       configForCli: null,
       fetchImpl,
@@ -187,7 +180,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: { NVIDIA_API_KEY: "nvidia-test" },
       configForCli: null,
       fetchImpl,
@@ -209,7 +201,6 @@ describe("daemon /v1/models", () => {
     }) as unknown as typeof fetch;
 
     const result = await buildModelPickerOptions({
-      env: {},
       envForRun: { MINIMAX_API_KEY: "minimax-test" },
       configForCli: null,
       fetchImpl,

@@ -58,7 +58,7 @@ describe("resolved summarize run", () => {
       outputLanguage: { kind: "fixed", label: "German" },
       lengthArg: { kind: "preset", preset: "short" },
     });
-    expect(run.bindings.context.apiKey).toBe("secret-key");
+    expect(run.bindings.context.apiStatus.apiKey).toBe("secret-key");
     expect(JSON.stringify(run.spec)).not.toContain("secret-key");
     expect(JSON.stringify(run.spec)).not.toContain("config-secret");
   });

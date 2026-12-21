@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { CliProvider } from "../config.js";
+import { CLI_PROVIDERS } from "../llm/provider-registry.js";
 
 const STATE_FILE_NAME = "cli-state.json";
 
@@ -8,25 +9,6 @@ function resolveStatePath(env: Record<string, string | undefined>): string | nul
   const home = env.HOME?.trim() || env.USERPROFILE?.trim();
   if (!home) return null;
   return path.join(home, ".summarize", STATE_FILE_NAME);
-}
-
-function parseCliProvider(value: unknown): CliProvider | null {
-  if (
-    value === "claude" ||
-    value === "codex" ||
-    value === "gemini" ||
-    value === "agent" ||
-    value === "openclaw" ||
-    value === "opencode" ||
-    value === "copilot" ||
-    value === "agy" ||
-    value === "pi" ||
-    value === "devin" ||
-    value === "grok"
-  ) {
-    return value;
-  }
-  return null;
 }
 
 export async function readLastSuccessfulCliProvider(
@@ -37,7 +19,7 @@ export async function readLastSuccessfulCliProvider(
   try {
     const raw = await fs.readFile(statePath, "utf8");
     const parsed = JSON.parse(raw) as { lastSuccessfulProvider?: unknown };
-    return parseCliProvider(parsed.lastSuccessfulProvider);
+    return CLI_PROVIDERS.find((provider) => provider === parsed.lastSuccessfulProvider) ?? null;
   } catch {
     return null;
   }

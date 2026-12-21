@@ -4,8 +4,9 @@ import { parseEmbeddedVideoMode, parseVideoMode } from "../flags.js";
 import { type OutputLanguage, parseOutputLanguage } from "../language.js";
 import { parseOpenAiReasoningEffort, parseOpenAiServiceTier } from "../llm/model-options.js";
 import type { ModelRequestOptions, OpenAiReasoningEffort } from "../llm/model-options.js";
+import { DEFAULT_AUTO_CLI_ORDER } from "../llm/provider-registry.js";
 import { CliError } from "../locale.js";
-import { parseBooleanEnv } from "./environment.js";
+import { resolveOpenAiUseChatCompletions } from "./provider-runtime.js";
 
 export type ConfigState = {
   config: SummarizeConfig | null;
@@ -79,29 +80,18 @@ export function resolveConfigState({
       : (config?.media?.embeddedVideo ?? input.embeddedVideoModeRaw),
   );
 
-  const cliEnabledOverride: CliProvider[] | null = (() => {
-    if (!input.cliFlagPresent || input.cliProvider) return null;
-    if (Array.isArray(config?.cli?.enabled)) return config.cli.enabled;
-    return ["claude", "gemini", "codex", "agent", "openclaw", "opencode", "copilot"];
-  })();
-  const cliConfigForRun = cliEnabledOverride
-    ? { ...(config?.cli ?? {}), enabled: cliEnabledOverride }
-    : config?.cli;
-  const configForCli: SummarizeConfig | null =
-    cliEnabledOverride !== null
-      ? { ...(config ?? {}), ...(cliConfigForRun ? { cli: cliConfigForRun } : {}) }
+  const configForCli =
+    input.cliFlagPresent && !input.cliProvider
+      ? {
+          ...config,
+          cli: { ...config?.cli, enabled: config?.cli?.enabled ?? [...DEFAULT_AUTO_CLI_ORDER] },
+        }
       : config;
-
-  const openaiUseChatCompletions = (() => {
-    const envValue = parseBooleanEnv(
-      typeof envForRun.OPENAI_USE_CHAT_COMPLETIONS === "string"
-        ? envForRun.OPENAI_USE_CHAT_COMPLETIONS
-        : null,
-    );
-    if (envValue !== null) return envValue;
-    const configValue = config?.openai?.useChatCompletions;
-    return typeof configValue === "boolean" ? configValue : undefined;
-  })();
+  const cliConfigForRun = configForCli?.cli;
+  const openaiUseChatCompletions = resolveOpenAiUseChatCompletions({
+    env: envForRun,
+    configForCli,
+  });
 
   const openaiRequestOptions: ModelRequestOptions | undefined = (() => {
     const options: ModelRequestOptions = {};
@@ -132,10 +122,9 @@ export function resolveConfigState({
     return Object.keys(options).length > 0 ? options : undefined;
   })();
 
-  const cliReasoningEffortOverride: OpenAiReasoningEffort | undefined = (() => {
-    if (!input.thinkingRaw) return undefined;
-    return parseOpenAiReasoningEffort(input.thinkingRaw, "--thinking");
-  })();
+  const cliReasoningEffortOverride = input.thinkingRaw
+    ? parseOpenAiReasoningEffort(input.thinkingRaw, "--thinking")
+    : undefined;
 
   const configModelLabel = (() => {
     const model = config?.model;

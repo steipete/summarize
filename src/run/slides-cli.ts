@@ -1,6 +1,6 @@
 import { formatTimestamp } from "@steipete/summarize-core/slides";
 import { CommanderError } from "commander";
-import { resolveEnvState } from "../application/environment-state.js";
+import { resolveRunApiStatus } from "../application/api-status.js";
 import { loadSummarizeConfig } from "../config.js";
 import { parseDurationMs } from "../flags.js";
 import { CliError } from "../locale.js";
@@ -134,7 +134,7 @@ export async function handleSlidesCliRequest({
     config: config?.ui?.theme,
   });
   (envForRun as Record<string, string | undefined>).SUMMARIZE_THEME = themeName;
-  const envState = resolveEnvState({ env: envForRun, envForRun, configForCli: config });
+  const envState = resolveRunApiStatus(envForRun, config);
 
   const source = resolveSlideSourceFromUrl(url);
   if (!source) {

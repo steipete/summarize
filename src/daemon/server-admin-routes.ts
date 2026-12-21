@@ -180,7 +180,6 @@ export async function handleAdminRoutes({
 
   if (req.method === "GET" && pathname === "/v1/models") {
     const result = await buildModelPickerOptions({
-      env,
       envForRun: env,
       configForCli: summarizeConfig,
       fetchImpl,
