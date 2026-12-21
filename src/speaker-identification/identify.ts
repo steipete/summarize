@@ -17,7 +17,7 @@ export class SpeakerIdentificationError extends Error {
   override name = "SpeakerIdentificationError";
 }
 
-export type SpeakerIdentificationResult = {
+type SpeakerIdentificationResult = {
   extracted: ExtractedLinkContent;
   mappings: SpeakerIdentityMapping[];
   transcriptHash: string | null;
