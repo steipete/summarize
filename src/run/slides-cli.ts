@@ -1,6 +1,6 @@
 import { formatTimestamp } from "@steipete/summarize-core/slides";
-import { CommanderError } from "commander";
 import { resolveRunApiStatus } from "../application/api-status.js";
+import { hasFlag } from "../cli-args.js";
 import { loadSummarizeConfig } from "../config.js";
 import { parseDurationMs } from "../flags.js";
 import { CliError } from "../locale.js";
@@ -19,7 +19,7 @@ import {
   resolveTrueColor,
 } from "../tty/theme.js";
 import { formatVersionLine } from "../version.js";
-import { applyHelpStyle, buildSlidesProgram } from "./help.js";
+import { parseCliProgram } from "./cli-preflight.js";
 import { writeVerbose } from "./logging.js";
 import { createMediaCacheFromConfig } from "./media-cache-state.js";
 import { argvBeforeSeparator } from "./runner-setup.js";
@@ -29,7 +29,6 @@ import { isRichTty, supportsColor } from "./terminal.js";
 type SlidesCliContext = {
   normalizedArgv: string[];
   envForRun: Record<string, string | undefined>;
-  fetchImpl: typeof fetch;
   stdout: NodeJS.WritableStream;
   stderr: NodeJS.WritableStream;
 };
@@ -38,40 +37,17 @@ function parseRenderMode(raw: unknown): SlidesRenderMode {
   const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (!value || value === "none") return "none";
   if (value === "auto" || value === "kitty" || value === "iterm") return value;
-  throw new CliError("error.renderMode", { value: String(String(raw)) });
+  throw new CliError("error.renderMode", { value: String(raw) });
 }
 
-export async function handleSlidesCliRequest({
-  normalizedArgv,
-  envForRun,
-  stdout,
-  stderr,
-}: SlidesCliContext): Promise<boolean> {
+export async function handleSlidesCliRequest(ctx: SlidesCliContext): Promise<boolean> {
+  const { normalizedArgv, envForRun, stdout, stderr } = ctx;
   if (normalizedArgv[0]?.toLowerCase() !== "slides") return false;
 
   const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
   const t = createCliTranslator(locale);
-  const program = buildSlidesProgram(locale);
-  program.configureOutput({
-    writeOut(str) {
-      stdout.write(str);
-    },
-    writeErr(str) {
-      stderr.write(str);
-    },
-  });
-  applyHelpStyle(program, envForRun, stdout);
-  program.exitOverride();
-
-  try {
-    program.parse(normalizedArgv.slice(1), { from: "user" });
-  } catch (error) {
-    if (error instanceof CommanderError && error.code === "commander.helpDisplayed") {
-      return true;
-    }
-    throw error;
-  }
-
+  const program = parseCliProgram(ctx, true);
+  if (!program) return true;
   if (program.opts().version) {
     stdout.write(`${formatVersionLine(import.meta.url)}\n`);
     return true;
@@ -109,9 +85,7 @@ export async function handleSlidesCliRequest({
     slidesOcr: opts.slidesOcr ?? false,
     slidesDir: opts.output ?? opts.slidesDir,
     slidesSceneThreshold: opts.slidesSceneThreshold,
-    slidesSceneThresholdExplicit: preSeparatorArgv.some(
-      (arg) => arg === "--slides-scene-threshold" || arg.startsWith("--slides-scene-threshold="),
-    ),
+    slidesSceneThresholdExplicit: hasFlag(preSeparatorArgv, "--slides-scene-threshold"),
     slidesMax: opts.slidesMax,
     slidesMinDuration: opts.slidesMinDuration,
     cwd: process.cwd(),
@@ -133,7 +107,7 @@ export async function handleSlidesCliRequest({
     env: envForRun.SUMMARIZE_THEME,
     config: config?.ui?.theme,
   });
-  (envForRun as Record<string, string | undefined>).SUMMARIZE_THEME = themeName;
+  envForRun.SUMMARIZE_THEME = themeName;
   const envState = resolveRunApiStatus(envForRun, config);
 
   const source = resolveSlideSourceFromUrl(url);
@@ -150,7 +124,6 @@ export async function handleSlidesCliRequest({
     enabled: progressEnabled,
     trueColor: resolveTrueColor(envForRun),
   });
-  const renderStatusFromText = (text: string) => theme.label(text);
   const oscProgress = progressEnabled
     ? createOscProgressController({
         label: t("slides"),
@@ -192,7 +165,7 @@ export async function handleSlidesCliRequest({
   const onSlidesProgress = (text: string, message?: CliMessage) => {
     const rendered = message ? t(message.key, message.values) : text;
     if (progressEnabled) {
-      spinner.setText(renderStatusFromText(rendered));
+      spinner.setText(theme.label(rendered));
       const percent =
         typeof message?.values.percent === "number" ? message.values.percent * 100 : null;
       if (Number.isFinite(percent) && percent !== null) {

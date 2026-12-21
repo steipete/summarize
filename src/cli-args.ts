@@ -1,3 +1,7 @@
+export function hasFlag(argv: readonly string[], ...names: string[]): boolean {
+  return argv.some((arg) => names.some((name) => arg === name || arg.startsWith(`${name}=`)));
+}
+
 export function readCliOptionValue(argv: readonly string[], name: string): string | null {
   const eq = argv.find((a) => a.startsWith(`${name}=`));
   if (eq) return eq.slice(`${name}=`.length).trim() || null;

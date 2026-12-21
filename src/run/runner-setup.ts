@@ -2,8 +2,12 @@ import fs from "node:fs/promises";
 import { isDirectMediaUrl } from "@steipete/summarize-core/content/url";
 import { clearCacheFiles, DEFAULT_CACHE_MAX_MB, resolveCachePath } from "../cache.js";
 import { loadSummarizeConfig, mergeConfigEnv } from "../config.js";
-import { CliError } from "../locale.js";
-import { type CliLocale, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
+import {
+  CliError,
+  type CliLocale,
+  createCliTranslator,
+  resolveCliLocaleFromEnv,
+} from "../locale.js";
 import { formatVersionLine } from "../version.js";
 
 export function prepareRunEnvironment(
@@ -113,13 +117,13 @@ export async function resolvePromptOverride({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new CliError("error.promptRead", {
-        promptFileArg: String(promptFileArg),
-        message: String(message),
+        promptFileArg,
+        message,
       });
     }
     const trimmed = text.trim();
     if (!trimmed) {
-      throw new CliError("error.promptEmpty", { promptFileArg: String(promptFileArg) });
+      throw new CliError("error.promptEmpty", { promptFileArg });
     }
     return trimmed;
   }
@@ -141,30 +145,11 @@ export async function handleCacheUtilityFlags({
   envForRun: Record<string, string | undefined>;
   stdout: NodeJS.WritableStream;
 }) {
-  const clearCacheFlag = normalizedArgv.includes("--clear-cache");
-  if (clearCacheFlag) {
-    const extraArgs = normalizedArgv.filter((arg) => arg !== "--clear-cache");
-    if (extraArgs.length > 0) {
-      throw new CliError("clear.cache.must.be.used.alone");
-    }
-    const { config } = loadSummarizeConfig({ env: envForRun });
-    const cachePath = resolveCachePath({
-      env: envForRun,
-      cachePath: config?.cache?.path ?? null,
-    });
-    if (!cachePath) {
-      throw new CliError("unable.to.resolve.cache.path.missing.home");
-    }
-    clearCacheFiles(cachePath);
-    stdout.write(`${createCliTranslator(resolveCliLocaleFromEnv(envForRun))("cache.cleared")}\n`);
-    return true;
-  }
-
-  const cacheStatsFlag = normalizedArgv.includes("--cache-stats");
-  if (!cacheStatsFlag) return false;
-
-  const extraArgs = normalizedArgv.filter((arg) => arg !== "--cache-stats");
-  if (extraArgs.length > 0) {
+  const clear = normalizedArgv.includes("--clear-cache");
+  const flag = clear ? "--clear-cache" : "--cache-stats";
+  if (!normalizedArgv.includes(flag)) return false;
+  if (normalizedArgv.some((arg) => arg !== flag)) {
+    if (clear) throw new CliError("clear.cache.must.be.used.alone");
     throw new CliError("cache.stats.must.be.used.alone");
   }
   const { config } = loadSummarizeConfig({ env: envForRun });
@@ -175,14 +160,19 @@ export async function handleCacheUtilityFlags({
   if (!cachePath) {
     throw new CliError("unable.to.resolve.cache.path.missing.home");
   }
+  const locale = resolveCliLocaleFromEnv(envForRun);
+  const t = createCliTranslator(locale);
+  if (clear) {
+    clearCacheFiles(cachePath);
+    stdout.write(`${t("cache.cleared")}\n`);
+    return true;
+  }
   const cacheMaxMb =
     typeof config?.cache?.maxMb === "number" ? config.cache.maxMb : DEFAULT_CACHE_MAX_MB;
   const cacheMaxBytes = Math.max(0, cacheMaxMb) * 1024 * 1024;
   const { readCacheStats } = await import("../cache.js");
   const { formatBytes } = await import("../tty/format.js");
   const stats = await readCacheStats(cachePath);
-  const locale = resolveCliLocaleFromEnv(envForRun);
-  const t = createCliTranslator(locale);
   stdout.write(`${t("cache.path", { path: cachePath })}\n`);
   if (!stats) {
     stdout.write(`${t("cache.is.empty")}\n`);

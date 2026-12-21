@@ -1,5 +1,5 @@
 import { executeSummarize } from "../application/execute-summarize.js";
-import type { PreparedSummarizeExecution } from "../application/execution-resources.js";
+import type { SummarizeExecutionResources } from "../application/execution-resources.js";
 import type {
   AssetExecutionInput,
   SummarizeRequest,
@@ -11,7 +11,7 @@ import { presentCliSummarizeResult } from "./cli-summarize-output.js";
 import { presentMediaFileResult, type MediaFileExecutionResult } from "./flows/asset/media.js";
 import { outputExtractedAsset } from "./flows/asset/output.js";
 import { presentAssetSummary } from "./flows/asset/summary.js";
-import type { AssetSummaryContext, PresentAssetSummaryArgs } from "./flows/asset/types.js";
+import type { PresentAssetSummaryArgs } from "./flows/asset/types.js";
 
 function toPresentAssetSummaryArgs(input: AssetExecutionInput): PresentAssetSummaryArgs {
   return {
@@ -25,24 +25,6 @@ function toPresentAssetSummaryArgs(input: AssetExecutionInput): PresentAssetSumm
   };
 }
 
-function toDelegatedAssetSummaryArgs(
-  result: Extract<SummarizeResult, { kind: "summary" }>,
-): PresentAssetSummaryArgs {
-  if (result.details.kind !== "delegated-asset") {
-    throw new Error("CLI delegated asset presentation requires delegated asset details");
-  }
-  const { extracted } = result.details.summary;
-  return {
-    sourceKind: "asset-url",
-    sourceLabel: extracted.source,
-    attachment: {
-      kind: extracted.mediaType.startsWith("image/") ? "image" : "file",
-      mediaType: extracted.mediaType,
-      filename: extracted.filename,
-    },
-  };
-}
-
 function toStdinMediaExtraction(details: MediaFileExecutionResult): MediaFileExecutionResult {
   if (details.kind !== "extraction") return details;
   return {
@@ -51,23 +33,22 @@ function toStdinMediaExtraction(details: MediaFileExecutionResult): MediaFileExe
   };
 }
 
-export function createCliSummarizeExecutor(options: {
+export async function executeCliSummary(options: {
   request: SummarizeRequest;
   runtime: SummarizeRuntime;
-  prepared: PreparedSummarizeExecution;
-  presentationContext: AssetSummaryContext;
+  prepared: Pick<SummarizeExecutionResources, "assetSummaryContext" | "urlFlowContext">;
   progress: CliInputProgress;
   extractionOutputContext: Omit<
     Parameters<typeof outputExtractedAsset>[0],
     "sourceKind" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
   >;
-}): () => Promise<SummarizeResult> {
+}): Promise<SummarizeResult> {
   // Stdin is read through a temp file removed before output; extraction reports stdin itself.
   const fromStdin = options.request.input.kind === "stdin";
   const present = async (result: SummarizeResult) => {
     if (result.kind === "asset-summary") {
       await presentAssetSummary(
-        options.presentationContext,
+        options.prepared.assetSummaryContext,
         toPresentAssetSummaryArgs(result.input),
         result.details,
       );
@@ -88,15 +69,15 @@ export function createCliSummarizeExecutor(options: {
     }
     if (result.kind === "asset-media") {
       await presentMediaFileResult(
-        options.presentationContext,
+        options.prepared.assetSummaryContext,
         fromStdin ? toStdinMediaExtraction(result.details) : result.details,
       );
       return;
     }
     if (result.kind === "summary" && result.details.kind === "delegated-asset") {
       await presentAssetSummary(
-        options.presentationContext,
-        toDelegatedAssetSummaryArgs(result),
+        options.prepared.assetSummaryContext,
+        toPresentAssetSummaryArgs({ ...result.details.summary.extracted, sourceKind: "asset-url" }),
         result.details.summary,
       );
       return;
@@ -107,18 +88,16 @@ export function createCliSummarizeExecutor(options: {
     });
   };
 
-  return async () => {
-    try {
-      const result = await executeSummarize(
-        options.request,
-        options.runtime,
-        options.progress.handleEvent,
-        options.prepared,
-      );
-      await present(result);
-      return result;
-    } finally {
-      options.progress.stop();
-    }
-  };
+  try {
+    const result = await executeSummarize(
+      options.request,
+      options.runtime,
+      options.progress.handleEvent,
+      options.prepared,
+    );
+    await present(result);
+    return result;
+  } finally {
+    options.progress.stop();
+  }
 }

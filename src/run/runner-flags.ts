@@ -1,4 +1,5 @@
 import { isYouTubeUrl } from "@steipete/summarize-core/content/url";
+import { hasFlag } from "../cli-args.js";
 import { loadSummarizeConfig } from "../config.js";
 import {
   type FirecrawlMode,
@@ -55,9 +56,6 @@ export type RunnerFlagResolution = {
   shouldComputeReport: boolean;
   markdownModeExplicitlySet: boolean;
 };
-
-const hasFlag = (normalizedArgv: readonly string[], ...names: readonly string[]) =>
-  normalizedArgv.some((arg) => names.some((name) => arg === name || arg.startsWith(`${name}=`)));
 
 const normalizeTranscriber = (value: unknown): Transcriber | null => {
   if (typeof value !== "string") return null;
@@ -134,11 +132,7 @@ export function resolveRunnerFlags({
   const rememberSpeakers = Boolean(programOpts.rememberSpeakers);
 
   const maxExtractCharacters = parseMaxExtractCharactersArg(
-    typeof programOpts.maxExtractCharacters === "string"
-      ? programOpts.maxExtractCharacters
-      : programOpts.maxExtractCharacters != null
-        ? String(programOpts.maxExtractCharacters)
-        : undefined,
+    programOpts.maxExtractCharacters == null ? undefined : String(programOpts.maxExtractCharacters),
   );
 
   const isYoutubeUrl = typeof url === "string" ? isYouTubeUrl(url) : false;
@@ -157,16 +151,10 @@ export function resolveRunnerFlags({
     format,
     preprocess: String(programOpts.preprocess),
     youtube: String(programOpts.youtube),
-    timeout: timeoutExplicitlySet
-      ? String(programOpts.timeout)
-      : (configTimeout ?? String(programOpts.timeout)),
+    timeout: configTimeout ?? String(programOpts.timeout),
     retries: String(programOpts.retries),
     maxOutputTokens:
-      typeof programOpts.maxOutputTokens === "string"
-        ? programOpts.maxOutputTokens
-        : programOpts.maxOutputTokens != null
-          ? String(programOpts.maxOutputTokens)
-          : undefined,
+      programOpts.maxOutputTokens == null ? undefined : String(programOpts.maxOutputTokens),
   });
 
   const metricsExplicitlySet = hasFlag(normalizedArgv, "--metrics");
