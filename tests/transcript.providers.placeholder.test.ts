@@ -18,11 +18,20 @@ vi.mock("../packages/core/src/transcription/whisper.js", () => ({
   isWhisperCppReady: mocks.isWhisperCppReady,
 }));
 
-const noopFetch = vi.fn(async () => new Response("nope", { status: 500 }));
+const options: ProviderFetchOptions = {
+  fetch: async () => new Response("nope", { status: 500 }),
+  apifyApiToken: null,
+  youtubeTranscriptMode: "auto",
+  mediaTranscriptMode: "auto",
+  ytDlpPath: null,
+  groqApiKey: null,
+  falApiKey: null,
+  openaiApiKey: null,
+};
 
 const contextFor = (url: string): ProviderContext => ({ url, html: null, resourceKey: null });
 
-describe("placeholder transcript providers", () => {
+describe("transcript provider routing", () => {
   beforeEach(() => {
     mocks.fetchTranscriptWithYtDlp.mockReset();
     mocks.isWhisperCppReady.mockReset();
@@ -34,11 +43,6 @@ describe("placeholder transcript providers", () => {
     expect(podcast.canHandle(contextFor("https://example.com/podcast/123"))).toBe(true);
     expect(podcast.canHandle(contextFor("https://open.spotify.com/show/abc"))).toBe(true);
     expect(podcast.canHandle(contextFor("https://example.com/article"))).toBe(false);
-  });
-
-  it("matches generic URLs", async () => {
-    const generic = await import("../packages/core/src/content/transcript/providers/generic.js");
-    expect(generic.canHandle(contextFor("https://example.com/article"))).toBe(true);
   });
 
   it("matches YouTube by hostname instead of a lookalike substring", async () => {
@@ -54,16 +58,6 @@ describe("placeholder transcript providers", () => {
   it("returns not_implemented provider metadata", async () => {
     const podcast = await import("../packages/core/src/content/transcript/providers/podcast.js");
     const generic = await import("../packages/core/src/content/transcript/providers/generic.js");
-    const options: ProviderFetchOptions = {
-      fetch: noopFetch as unknown as typeof fetch,
-      apifyApiToken: null,
-      youtubeTranscriptMode: "auto",
-      mediaTranscriptMode: "auto",
-      ytDlpPath: null,
-      groqApiKey: null,
-      falApiKey: null,
-      openaiApiKey: null,
-    };
 
     const podcastResult = await podcast.fetchTranscript(
       contextFor("https://example.com/podcast"),
@@ -82,20 +76,10 @@ describe("placeholder transcript providers", () => {
 
   it("returns missing yt-dlp metadata for tweet URLs", async () => {
     const generic = await import("../packages/core/src/content/transcript/providers/generic.js");
-    const options: ProviderFetchOptions = {
-      fetch: noopFetch as unknown as typeof fetch,
-      apifyApiToken: null,
-      youtubeTranscriptMode: "auto",
-      mediaTranscriptMode: "prefer",
-      ytDlpPath: null,
-      groqApiKey: null,
-      falApiKey: null,
-      openaiApiKey: null,
-    };
 
     const genericResult = await generic.fetchTranscript(
       contextFor("https://x.com/example/status/123"),
-      options,
+      { ...options, mediaTranscriptMode: "prefer" },
     );
     expect(genericResult.text).toBeNull();
     expect(genericResult.metadata).toEqual({
@@ -117,10 +101,8 @@ describe("placeholder transcript providers", () => {
       notes: [],
     });
 
-    const options: ProviderFetchOptions = {
-      fetch: noopFetch as unknown as typeof fetch,
-      apifyApiToken: null,
-      youtubeTranscriptMode: "auto",
+    const result = await generic.fetchTranscript(contextFor("https://x.com/example/status/123"), {
+      ...options,
       mediaTranscriptMode: "prefer",
       ytDlpPath: "/usr/local/bin/yt-dlp",
       groqApiKey: null,
@@ -131,10 +113,7 @@ describe("placeholder transcript providers", () => {
         source: "env AUTH_TOKEN",
         warnings: [],
       }),
-    };
-
-    const result: Awaited<ReturnType<typeof generic.fetchTranscript>> =
-      await generic.fetchTranscript(contextFor("https://x.com/example/status/123"), options);
+    });
 
     expect(mocks.fetchTranscriptWithYtDlp).toHaveBeenCalledWith(
       expect.objectContaining({

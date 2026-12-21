@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parseJsonTranscript,
-  vttToPlainText,
-  vttToSegments,
+  parseVttTranscript,
 } from "../packages/core/src/content/transcript/parse.js";
 
 describe("transcript parsing branches", () => {
@@ -26,7 +25,10 @@ describe("transcript parsing branches", () => {
       "",
     ].join("\n");
 
-    expect(vttToSegments(vtt)).toEqual([{ startMs: 2000, endMs: null, text: "Hello world" }]);
+    expect(parseVttTranscript(vtt)).toEqual({
+      text: "Hello world",
+      segments: [{ startMs: 2000, endMs: null, text: "Hello world" }],
+    });
   });
 
   it("falls back to plain VTT text when there are no valid segments", () => {
@@ -42,8 +44,11 @@ describe("transcript parsing branches", () => {
       "Second line",
     ].join("\n");
 
-    expect(vttToSegments(vtt)).toBeNull();
-    expect(vttToPlainText(vtt)).toBe("No timing here\nignored\nSecond line");
+    expect(parseVttTranscript(vtt)).toEqual({
+      text: "No timing here\nignored\nSecond line",
+      segments: null,
+    });
+    expect(parseVttTranscript("WEBVTT\r\n\r\n")).toEqual({ text: null, segments: null });
   });
 
   it("parses json segments from startMs/endMs and trims text", () => {
