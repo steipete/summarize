@@ -5,7 +5,7 @@ import { basename, extname, join } from "node:path";
 import { buildSharedVideoMediaCacheKey, type MediaCache } from "../../../cache/types.js";
 import type { LinkPreviewProgressEvent } from "../../../link-preview/deps.js";
 import { ProgressKind } from "../../../link-preview/deps.js";
-import { resolveLocalDirectMediaSource, type LocalDirectMediaSource } from "../../../local-file.js";
+import type { LocalDirectMediaSource } from "../../../local-file.js";
 import { runYtDlpDownload } from "./yt-dlp-process.js";
 
 // The final fallback accepts unknown codec metadata, while still excluding known video-only media.
@@ -20,13 +20,6 @@ export type AcquiredYtDlpMedia = {
   filename: string;
   cleanup: () => Promise<void>;
 };
-
-export function resolveYtDlpLocalMediaSource(
-  url: string,
-  mediaKind: "video" | "audio" | null,
-): LocalDirectMediaSource | null {
-  return resolveLocalDirectMediaSource(url, mediaKind);
-}
 
 export async function acquireYtDlpMedia({
   ytDlpPath,

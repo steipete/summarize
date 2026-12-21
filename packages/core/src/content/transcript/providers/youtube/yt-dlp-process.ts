@@ -30,7 +30,6 @@ export async function fetchMediaMetadataWithYtDlp({
       kind: "yt-dlp",
     });
     let stdout = "";
-    let stderr = "";
 
     const timeout = setTimeout(
       () => {
@@ -44,12 +43,7 @@ export async function fetchMediaMetadataWithYtDlp({
       stdout += chunk.toString();
     });
 
-    proc.stderr?.on("data", (chunk) => {
-      stderr += chunk.toString();
-      if (stderr.length > MAX_STDERR_BYTES) {
-        stderr = stderr.slice(-MAX_STDERR_BYTES);
-      }
-    });
+    proc.stderr?.resume();
 
     proc.on("close", (code) => {
       clearTimeout(timeout);
@@ -61,12 +55,6 @@ export async function fetchMediaMetadataWithYtDlp({
       resolve(null);
     });
   });
-}
-
-export async function fetchDurationSecondsWithYtDlp(
-  request: YtDlpDurationRequest,
-): Promise<number | null> {
-  return (await fetchMediaMetadataWithYtDlp(request))?.durationSeconds ?? null;
 }
 
 export function runYtDlpDownload({
@@ -107,18 +95,9 @@ export function runYtDlpDownload({
 
     const reportProgress = (downloadedBytes: number, totalBytes: number | null): void => {
       if (!onProgress) return;
-      let normalizedTotal = totalBytes;
-      if (typeof normalizedTotal === "number" && Number.isFinite(normalizedTotal)) {
-        if (normalizedTotal > 0) {
-          if (lastTotalBytes === null || normalizedTotal > lastTotalBytes) {
-            lastTotalBytes = normalizedTotal;
-          } else if (normalizedTotal < lastTotalBytes) {
-            normalizedTotal = lastTotalBytes;
-          }
-        }
-      } else if (lastTotalBytes !== null) {
-        normalizedTotal = lastTotalBytes;
-      }
+      // Estimates can shrink or disappear as fragments arrive.
+      if (totalBytes !== null) lastTotalBytes = Math.max(totalBytes, lastTotalBytes ?? 0);
+      const normalizedTotal = lastTotalBytes;
       onProgress(downloadedBytes, normalizedTotal);
       if (normalizedTotal && normalizedTotal > 0) {
         const percent = Math.max(

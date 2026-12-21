@@ -3,7 +3,7 @@ import { fetchWithTimeout } from "../../../link-preview/fetch-with-timeout.js";
 import type { TranscriptSegment } from "../../../link-preview/types.js";
 import { parseTimestampToMs } from "../../timestamps.js";
 import { extractYoutubeBootstrapConfig, isRecord } from "../../utils.js";
-import { REQUEST_HEADERS } from "./captions-shared.js";
+import { REQUEST_HEADERS, type TranscriptPayload } from "./captions-shared.js";
 
 export interface YoutubeTranscriptConfig {
   apiKey: string;
@@ -23,12 +23,9 @@ export function buildYoutubeiHeaders(
     "clientName" | "clientVersion" | "visitorData" | "pageCl" | "pageLabel"
   >,
 ): Record<string, string> {
-  const userAgent =
-    REQUEST_HEADERS["User-Agent"] ??
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36";
   const headers: Record<string, string> = withBunCompressionHeaders({
     "Content-Type": "application/json",
-    "User-Agent": userAgent,
+    "User-Agent": REQUEST_HEADERS["User-Agent"],
     Accept: "application/json",
     Origin: "https://www.youtube.com",
     Referer: originalUrl,
@@ -55,89 +52,62 @@ export function buildYoutubeiHeaders(
   return headers;
 }
 
-type YoutubeBootstrapConfig = Record<string, unknown> & {
-  INNERTUBE_API_KEY?: unknown;
-  INNERTUBE_CONTEXT?: unknown;
-  INNERTUBE_CLIENT_VERSION?: unknown;
-  INNERTUBE_CONTEXT_CLIENT_NAME?: unknown;
-  INNERTUBE_CONTEXT_CLIENT_VERSION?: unknown;
-  VISITOR_DATA?: unknown;
-  PAGE_CL?: unknown;
-  PAGE_BUILD_LABEL?: unknown;
-};
-
-type TranscriptRunRecord = Record<string, unknown> & { text?: unknown };
 const GET_TRANSCRIPT_ENDPOINT_REGEX = /"getTranscriptEndpoint":\{"params":"([^"]+)"\}/;
 
-export type YoutubeTranscriptPayload = {
-  text: string;
-  segments: TranscriptSegment[] | null;
-};
+function stringField(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
 
-export const extractYoutubeiTranscriptConfig = (html: string): YoutubeTranscriptConfig | null => {
+function readBootstrap(html: string) {
   try {
-    const bootstrapConfig = extractYoutubeBootstrapConfig(html);
-    if (!bootstrapConfig) {
-      return null;
-    }
-
-    const parametersMatch = html.match(GET_TRANSCRIPT_ENDPOINT_REGEX);
-    if (!parametersMatch) {
-      return null;
-    }
-
-    const [, parameters] = parametersMatch;
-    if (!parameters) {
-      return null;
-    }
-
-    const typedBootstrap = bootstrapConfig as YoutubeBootstrapConfig;
-    const apiKeyCandidate = typedBootstrap.INNERTUBE_API_KEY;
-    const apiKey = typeof apiKeyCandidate === "string" ? apiKeyCandidate : null;
-    const contextCandidate = typedBootstrap.INNERTUBE_CONTEXT;
-    const context = isRecord(contextCandidate) ? contextCandidate : null;
-
-    if (!(apiKey && context)) {
-      return null;
-    }
-
-    const visitorDataCandidate = typedBootstrap.VISITOR_DATA;
-    const visitorDataFromBootstrap =
-      typeof visitorDataCandidate === "string" ? visitorDataCandidate : null;
-    const contextClientCandidate = (context as Record<string, unknown>).client;
-    const contextClient = isRecord(contextClientCandidate) ? contextClientCandidate : null;
-    const visitorDataFromContext =
-      typeof contextClient?.visitorData === "string" ? (contextClient.visitorData as string) : null;
-    const visitorData = visitorDataFromBootstrap ?? visitorDataFromContext;
-    const clientNameCandidate = typedBootstrap.INNERTUBE_CONTEXT_CLIENT_NAME;
-    const clientName =
-      typeof clientNameCandidate === "number"
-        ? String(clientNameCandidate)
-        : typeof clientNameCandidate === "string"
-          ? clientNameCandidate
-          : null;
-    const clientVersionCandidate = typedBootstrap.INNERTUBE_CONTEXT_CLIENT_VERSION;
-    const clientVersion =
-      typeof clientVersionCandidate === "string" ? clientVersionCandidate : null;
-    const pageClCandidate = typedBootstrap.PAGE_CL;
-    const pageCl = typeof pageClCandidate === "number" ? pageClCandidate : null;
-    const pageLabelCandidate = typedBootstrap.PAGE_BUILD_LABEL;
-    const pageLabel = typeof pageLabelCandidate === "string" ? pageLabelCandidate : null;
-
+    const config = extractYoutubeBootstrapConfig(html);
+    if (!config || !isRecord(config.INNERTUBE_CONTEXT)) return null;
+    const context = config.INNERTUBE_CONTEXT;
+    const client = isRecord(context.client) ? context.client : null;
+    const name = config.INNERTUBE_CONTEXT_CLIENT_NAME;
     return {
-      apiKey,
-      context,
-      params: parameters,
-      visitorData,
-      clientName,
-      clientVersion,
-      pageCl,
-      pageLabel,
+      config,
+      common: {
+        apiKey: stringField(config.INNERTUBE_API_KEY),
+        context,
+        clientName: typeof name === "number" ? String(name) : stringField(name),
+        visitorData: stringField(client?.visitorData),
+        pageCl: typeof config.PAGE_CL === "number" ? config.PAGE_CL : null,
+        pageLabel: stringField(config.PAGE_BUILD_LABEL),
+      },
     };
   } catch {
+    // An incomplete watch page can still supply caption tracks.
     return null;
   }
-};
+}
+
+// The player and transcript endpoints use different versions and visitor-data precedence.
+export function extractYoutubeiBootstrap(html: string) {
+  const bootstrap = readBootstrap(html);
+  if (!bootstrap) return null;
+  const { common, config } = bootstrap;
+  return {
+    ...common,
+    clientVersion: stringField(config.INNERTUBE_CLIENT_VERSION),
+    xsrfToken: stringField(config.XSRF_TOKEN),
+  };
+}
+
+export function extractYoutubeiTranscriptConfig(html: string): YoutubeTranscriptConfig | null {
+  const bootstrap = readBootstrap(html);
+  if (!bootstrap) return null;
+  const { common, config } = bootstrap;
+  const params = html.match(GET_TRANSCRIPT_ENDPOINT_REGEX)?.[1];
+  if (!params || !common.apiKey) return null;
+  return {
+    ...common,
+    apiKey: common.apiKey,
+    params,
+    visitorData: stringField(config.VISITOR_DATA) ?? common.visitorData,
+    clientVersion: stringField(config.INNERTUBE_CONTEXT_CLIENT_VERSION),
+  };
+}
 
 export const fetchTranscriptFromTranscriptEndpoint = async (
   fetchImpl: typeof fetch,
@@ -148,16 +118,12 @@ export const fetchTranscriptFromTranscriptEndpoint = async (
     config: YoutubeTranscriptConfig;
     originalUrl: string;
   },
-): Promise<YoutubeTranscriptPayload | null> => {
-  type YoutubeClientContext = Record<string, unknown> & { client?: unknown };
-  const contextRecord = config.context as YoutubeClientContext;
-  const existingClient = isRecord(contextRecord.client)
-    ? (contextRecord.client as Record<string, unknown>)
-    : {};
-
+): Promise<TranscriptPayload | null> => {
+  const { context } = config;
+  const existingClient = isRecord(context.client) ? context.client : {};
   const payload = {
     context: {
-      ...contextRecord,
+      ...context,
       client: {
         ...existingClient,
         originalUrl,
@@ -189,8 +155,7 @@ export const fetchTranscriptFromTranscriptEndpoint = async (
   }
 };
 
-// Type-safe helper functions for YouTube API parsing
-function getNestedProperty(object: unknown, path: string[]): unknown {
+function getArrayProperty(object: unknown, path: string[]): unknown[] | null {
   let current: unknown = object;
   for (const key of path) {
     if (!(isRecord(current) && key in current)) {
@@ -198,99 +163,40 @@ function getNestedProperty(object: unknown, path: string[]): unknown {
     }
     current = current[key];
   }
-  return current;
-}
-
-function getArrayProperty(object: unknown, path: string[]): unknown[] | null {
-  const value = getNestedProperty(object, path);
-  return Array.isArray(value) ? value : null;
+  return Array.isArray(current) ? current : null;
 }
 
 export const extractTranscriptFromTranscriptEndpoint = (
   data: unknown,
-): YoutubeTranscriptPayload | null => {
-  if (!isRecord(data)) {
-    return null;
-  }
-
+): TranscriptPayload | null => {
   const actions = getArrayProperty(data, ["actions"]);
-  if (!actions || actions.length === 0) {
-    return null;
-  }
-
-  const updatePanel = getNestedProperty(actions[0], ["updateEngagementPanelAction"]);
-  if (!updatePanel) {
-    return null;
-  }
-
-  const transcriptContent = getNestedProperty(updatePanel, ["content"]);
-  if (!transcriptContent) {
-    return null;
-  }
-
-  const searchPanel = getNestedProperty(transcriptContent, ["transcriptRenderer"]);
-  if (!searchPanel) {
-    return null;
-  }
-
-  const segmentListNode = getNestedProperty(searchPanel, ["content"]);
-  if (!segmentListNode) {
-    return null;
-  }
-
-  const listRenderer = getNestedProperty(segmentListNode, ["transcriptSearchPanelRenderer"]);
-  if (!listRenderer) {
-    return null;
-  }
-
-  const body = getNestedProperty(listRenderer, ["body"]);
-  if (!body) {
-    return null;
-  }
-
-  const segmentBody = getNestedProperty(body, ["transcriptSegmentListRenderer"]);
-  if (!segmentBody) {
-    return null;
-  }
-
-  const segmentList = getArrayProperty(segmentBody, ["initialSegments"]);
-  if (!segmentList || segmentList.length === 0) {
-    return null;
-  }
+  const segmentList = getArrayProperty(actions?.[0], [
+    "updateEngagementPanelAction",
+    "content",
+    "transcriptRenderer",
+    "content",
+    "transcriptSearchPanelRenderer",
+    "body",
+    "transcriptSegmentListRenderer",
+    "initialSegments",
+  ]);
+  if (!segmentList) return null;
 
   const lines: string[] = [];
   const segments: TranscriptSegment[] = [];
   for (const segment of segmentList) {
-    const renderer = getNestedProperty(segment, ["transcriptSegmentRenderer"]);
-    if (!renderer) {
-      continue;
-    }
-
-    const snippet = getNestedProperty(renderer, ["snippet"]);
-    if (!snippet) {
-      continue;
-    }
-
-    const runs = getArrayProperty(snippet, ["runs"]);
-    if (!runs) {
-      continue;
-    }
+    const renderer = isRecord(segment) ? segment.transcriptSegmentRenderer : null;
+    if (!isRecord(renderer)) continue;
+    const runs = getArrayProperty(renderer, ["snippet", "runs"]);
+    if (!runs) continue;
     const text = runs
-      .map((value) => {
-        if (!isRecord(value)) {
-          return "";
-        }
-        const runRecord = value as TranscriptRunRecord;
-        return typeof runRecord.text === "string" ? runRecord.text : "";
-      })
+      .map((run) => (isRecord(run) ? (stringField(run.text) ?? "") : ""))
       .join("")
       .trim();
     if (text.length > 0) {
       lines.push(text);
-      const startCandidate = (renderer as Record<string, unknown>).startMs;
-      const durationCandidate = (renderer as Record<string, unknown>).durationMs;
-      const startMs = parseTimestampToMs(startCandidate, false);
-      const durationMs = parseTimestampToMs(durationCandidate, false);
+      const startMs = parseTimestampToMs(renderer.startMs);
+      const durationMs = parseTimestampToMs(renderer.durationMs);
       if (startMs != null) {
         const endMs = durationMs != null ? startMs + durationMs : null;
         segments.push({
@@ -310,64 +216,4 @@ export const extractTranscriptFromTranscriptEndpoint = (
     text: lines.join("\n"),
     segments: segments.length > 0 ? segments : null,
   };
-};
-
-export const extractYoutubeiBootstrap = (
-  html: string,
-): {
-  apiKey: string | null;
-  context: Record<string, unknown>;
-  clientVersion: string | null;
-  clientName: string | null;
-  visitorData: string | null;
-  pageCl: number | null;
-  pageLabel: string | null;
-  xsrfToken: string | null;
-} | null => {
-  try {
-    const bootstrapConfig = extractYoutubeBootstrapConfig(html);
-    if (!bootstrapConfig) {
-      return null;
-    }
-    const typedBootstrap = bootstrapConfig as YoutubeBootstrapConfig;
-    const apiKeyCandidate = typedBootstrap.INNERTUBE_API_KEY;
-    const apiKey = typeof apiKeyCandidate === "string" ? apiKeyCandidate : null;
-    const contextCandidate = typedBootstrap.INNERTUBE_CONTEXT;
-    const context = isRecord(contextCandidate) ? contextCandidate : null;
-    const clientVersionCandidate = typedBootstrap.INNERTUBE_CLIENT_VERSION;
-    const clientVersion =
-      typeof clientVersionCandidate === "string" ? clientVersionCandidate : null;
-    const clientNameCandidate = typedBootstrap.INNERTUBE_CONTEXT_CLIENT_NAME;
-    const clientName =
-      typeof clientNameCandidate === "number"
-        ? String(clientNameCandidate)
-        : typeof clientNameCandidate === "string"
-          ? clientNameCandidate
-          : null;
-    const contextClientCandidate = (context as Record<string, unknown>).client;
-    const contextClient = isRecord(contextClientCandidate) ? contextClientCandidate : null;
-    const visitorDataCandidate = contextClient?.visitorData;
-    const visitorData = typeof visitorDataCandidate === "string" ? visitorDataCandidate : null;
-    const pageClCandidate = typedBootstrap.PAGE_CL;
-    const pageCl = typeof pageClCandidate === "number" ? pageClCandidate : null;
-    const pageLabelCandidate = typedBootstrap.PAGE_BUILD_LABEL;
-    const pageLabel = typeof pageLabelCandidate === "string" ? pageLabelCandidate : null;
-    const xsrfCandidate = (bootstrapConfig as Record<string, unknown>).XSRF_TOKEN;
-    const xsrfToken = typeof xsrfCandidate === "string" ? xsrfCandidate : null;
-    if (!context) {
-      return null;
-    }
-    return {
-      apiKey,
-      context,
-      clientVersion,
-      clientName,
-      visitorData,
-      pageCl,
-      pageLabel,
-      xsrfToken,
-    };
-  } catch {
-    return null;
-  }
 };
