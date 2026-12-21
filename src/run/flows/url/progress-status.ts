@@ -1,11 +1,6 @@
 import { type CliLocale, createCliTranslator } from "../../../locale.js";
 import type { OscProgressController } from "../../../tty/osc-progress.js";
-import {
-  applySlidesText,
-  applySummaryText,
-  clearSlidesText,
-  createUrlProgressStatusState,
-} from "./progress-status-state.js";
+const SLIDE_REPAINT_INTERVAL_MS = 100;
 
 export function createUrlProgressStatus({
   enabled,
@@ -20,7 +15,8 @@ export function createUrlProgressStatus({
   oscProgress: OscProgressController;
   now?: () => number;
 }) {
-  const state = createUrlProgressStatusState();
+  let summaryText: string | null = null;
+  let slideRenderedAt: number | null = null;
   const t = createCliTranslator(locale);
 
   const render = (text: string | null) => {
@@ -34,14 +30,19 @@ export function createUrlProgressStatus({
 
   return {
     setSummary(text: string, oscLabel?: string | null) {
-      render(applySummaryText(state, text).renderText);
+      summaryText = text;
+      if (slideRenderedAt === null) render(text);
       if (oscLabel) {
         oscProgress.setIndeterminate(oscLabel);
         refresh();
       }
     },
     setSlides(text: string, percent?: number | null) {
-      render(applySlidesText(state, text, now()).renderText);
+      const time = now();
+      if (slideRenderedAt === null || time - slideRenderedAt >= SLIDE_REPAINT_INTERVAL_MS) {
+        slideRenderedAt = time;
+        render(text);
+      }
       if (typeof percent === "number" && Number.isFinite(percent)) {
         oscProgress.setPercent(t("slides"), Math.max(0, Math.min(100, percent)));
       } else {
@@ -50,21 +51,12 @@ export function createUrlProgressStatus({
       refresh();
     },
     clearSlides() {
-      const next = clearSlidesText(state);
-      if (next.summaryText) {
-        render(next.renderText);
+      slideRenderedAt = null;
+      if (summaryText) {
+        render(summaryText);
         oscProgress.setIndeterminate(t("summarizing"));
         refresh();
       }
-    },
-    isSlidesActive() {
-      return state.slidesActive;
-    },
-    getSummaryText() {
-      return state.summaryText;
-    },
-    getSlidesText() {
-      return state.slidesText;
     },
   };
 }
