@@ -31,7 +31,7 @@ export type SlideSummaryDerivation = {
   titles: Map<number, string>;
 };
 
-export function splitSlidesMarkdown(markdown: string): { summary: string; slides: string | null } {
+function splitSlidesMarkdown(markdown: string): { summary: string; slides: string | null } {
   const { summary, slidesSection } = splitSummaryFromSlides(markdown);
   const slides = slidesSection?.trim() ?? "";
   return { summary, slides: slides.length > 0 ? slides : null };
@@ -92,7 +92,7 @@ export function resolveSlidesLengthArg(
   return { kind: "chars", maxCharacters: Math.round(value * multiplier) };
 }
 
-export function normalizeSlideText(value: string): string {
+function normalizeSlideText(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
@@ -103,23 +103,21 @@ function hasMeaningfulSlideSummaryText(value: string): boolean {
   return true;
 }
 
-export function normalizeOcrText(raw: string | null | undefined): string {
+function normalizeOcrText(raw: string | null | undefined): string {
   const text = normalizeSlideText(raw ?? "");
-  if (!text) return "";
   if (text.length < SLIDE_OCR_GIBBERISH_MIN_CHARS) return text;
 
-  const tokens = text.split(" ").filter(Boolean);
-  if (tokens.length === 0) return "";
-
-  const wordishTokens = tokens
+  const tokens = text.split(" ");
+  const letterTokens = tokens
     .map((token) => token.replace(/[^\p{L}]/gu, ""))
     .filter((token) => token.length > 0);
-  const letterTokens = wordishTokens;
   const shortLetterTokens = letterTokens.filter((token) => token.length <= 3);
   const longWordishTokens = tokens.filter((token) => {
     const stripped = token.replace(/[^\p{L}\p{N}]/gu, "");
     return stripped.length >= 4 && /\p{L}/u.test(stripped);
   });
+
+  if (longWordishTokens.length >= 2) return text;
 
   const mixedCaseTokens = letterTokens.filter(
     (token) => /[A-Z]/.test(token) && /[a-z]/.test(token),
@@ -131,33 +129,22 @@ export function normalizeOcrText(raw: string | null | undefined): string {
   const digits = chars.filter((char) => /\p{N}/u.test(char)).length;
   const spaces = chars.filter((char) => char === " ").length;
   const symbols = Math.max(0, chars.length - letters - digits - spaces);
-  const symbolRatio = chars.length > 0 ? symbols / chars.length : 0;
+  const symbolRatio = symbols / chars.length;
   const weirdSymbols = chars.filter((char) => /[=^~`_|]/.test(char)).length;
-  const weirdSymbolRatio = chars.length > 0 ? weirdSymbols / chars.length : 0;
+  const weirdSymbolRatio = weirdSymbols / chars.length;
 
   if (
     tokens.length >= SLIDE_OCR_GIBBERISH_MIN_TOKENS &&
     letterTokens.length > 0 &&
-    shortLetterTokens.length / letterTokens.length >= SLIDE_OCR_GIBBERISH_MAX_SHORT_TOKEN_RATIO &&
-    longWordishTokens.length < 2
-  ) {
-    return "";
-  }
-
-  if (
-    tokens.length >= SLIDE_OCR_GIBBERISH_MIN_TOKENS &&
-    letterTokens.length > 0 &&
-    !hasLongWord &&
-    mixedCaseTokens.length / letterTokens.length >= 0.45 &&
-    longWordishTokens.length < 2
+    (shortLetterTokens.length / letterTokens.length >= SLIDE_OCR_GIBBERISH_MAX_SHORT_TOKEN_RATIO ||
+      (!hasLongWord && mixedCaseTokens.length / letterTokens.length >= 0.45))
   ) {
     return "";
   }
 
   if (
     symbolRatio >= SLIDE_OCR_GIBBERISH_MAX_SYMBOL_RATIO &&
-    weirdSymbolRatio >= SLIDE_OCR_GIBBERISH_WEIRD_SYMBOL_RATIO &&
-    longWordishTokens.length < 2
+    weirdSymbolRatio >= SLIDE_OCR_GIBBERISH_WEIRD_SYMBOL_RATIO
   ) {
     return "";
   }
@@ -170,7 +157,7 @@ function getOcrTextForSlide(slide: SlideLike, budget: number): string {
   return text ? truncateSlideText(text, budget) : "";
 }
 
-function createTimeline(slides: SlideLike[]): SlideTimelineEntry[] {
+export function createTimeline(slides: SlideLike[]): SlideTimelineEntry[] {
   return slides.map((slide) => ({
     index: slide.index,
     timestamp: Number.isFinite(slide.timestamp) ? slide.timestamp : Number.NaN,
@@ -198,14 +185,14 @@ export function deriveSlideSummaries({
   lengthValue: string;
 }): SlideSummaryDerivation | null {
   const lengthArg = resolveSlidesLengthArg(lengthValue);
-  const directPresentation = buildSlidePresentation({
+  const input = {
     markdown,
     slides: createTimeline(slides),
     transcriptTimedText,
     lengthArg,
-    coerce: false,
     includeTranscriptFallback: false,
-  });
+  };
+  const directPresentation = buildSlidePresentation({ ...input, coerce: false });
   const directHasEverySlideBody =
     slides.length > 0 && slides.every((slide) => directPresentation.summaries.has(slide.index));
   const summaryParagraphCount = countSummaryParagraphs(markdown);
@@ -213,15 +200,7 @@ export function deriveSlideSummaries({
     summaryParagraphCount >= 2 &&
     (directPresentation.cards.length === 0 || !directHasEverySlideBody);
   const presentation = shouldCoerce
-    ? buildSlidePresentation({
-        markdown,
-        slides: createTimeline(slides),
-        transcriptTimedText,
-        lengthArg,
-        coerce: true,
-        coerceReserveIntro: false,
-        includeTranscriptFallback: false,
-      })
+    ? buildSlidePresentation({ ...input, coerce: true, coerceReserveIntro: false })
     : directPresentation;
   const summaries = new Map<number, string>();
   const titles = new Map<number, string>();

@@ -97,31 +97,6 @@ export function slidesPayloadChanged(prev: SlidesPayload | null, next: SlidesPay
   return false;
 }
 
-function shouldReplaceSlidesPayload(
-  prev: SlidesPayload | null,
-  next: SlidesPayload,
-  opts: {
-    seededSourceId?: string | null;
-    activeSlidesRunId?: string | null;
-    appliedSlidesRunId?: string | null;
-  },
-): boolean {
-  if (!prev) return true;
-  if (prev.sourceId !== next.sourceId) return true;
-  if (opts.seededSourceId === next.sourceId) return true;
-  if (opts.activeSlidesRunId && opts.appliedSlidesRunId !== opts.activeSlidesRunId) return true;
-
-  const prevResolved = hasResolvedSlidesPayload(prev, opts.seededSourceId);
-  const nextResolved = hasResolvedSlidesPayload(next, opts.seededSourceId);
-
-  // The daemon emits full slide payload snapshots. Once we have a real image-bearing
-  // payload, treat it as authoritative so stale seeded placeholders cannot linger.
-  if (nextResolved) return true;
-  if (!prevResolved) return true;
-
-  return false;
-}
-
 export function resolveSlidesPayload(
   prev: SlidesPayload | null,
   next: SlidesPayload,
@@ -131,6 +106,10 @@ export function resolveSlidesPayload(
     appliedSlidesRunId?: string | null;
   } = {},
 ): SlidesPayload {
-  if (!prev || shouldReplaceSlidesPayload(prev, next, opts)) return next;
+  if (!prev || prev.sourceId !== next.sourceId || opts.seededSourceId === next.sourceId)
+    return next;
+  if (opts.activeSlidesRunId && opts.appliedSlidesRunId !== opts.activeSlidesRunId) return next;
+  // Full snapshots supersede placeholders. Keep existing images during a partial update.
+  if (hasResolvedSlidesPayload(next) || !hasResolvedSlidesPayload(prev)) return next;
   return mergeSlidesPayload(prev, next);
 }

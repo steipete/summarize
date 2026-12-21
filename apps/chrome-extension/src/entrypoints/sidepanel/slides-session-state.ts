@@ -13,7 +13,6 @@ export type SlidesSessionState = {
   summarizePageWords: number | null;
   summarizeVideoDurationSeconds: number | null;
   slidesBusy: boolean;
-  slidesExpanded: boolean;
   slidesLayout: SlidesLayout;
   slidesContextRequestId: number;
   slidesContextPending: boolean;
@@ -39,7 +38,6 @@ export function createInitialSlidesSessionState(options: {
     summarizePageWords: null,
     summarizeVideoDurationSeconds: null,
     slidesBusy: false,
-    slidesExpanded: true,
     slidesLayout: options.slidesLayout,
     slidesContextRequestId: 0,
     slidesContextPending: false,

@@ -122,7 +122,7 @@ export function createSidepanelRunRuntime({
     renderMarkdown,
     resetSummaryView: summaryViewRuntime.resetSummaryView,
     schedulePanelCacheSync: panelCacheController.scheduleSync,
-    seedPlannedSlidesForPendingRun: plannedSlidesRuntime.seedPendingRunAndConsumeWhenReady,
+    seedPlannedSlidesForPendingRun: plannedSlidesRuntime.maybeSeedPendingRun,
     setSlidesBusy,
     setPhase,
     shouldRebuildSlideDescriptions: () => !slidesTextController.hasSummaryTitles(),

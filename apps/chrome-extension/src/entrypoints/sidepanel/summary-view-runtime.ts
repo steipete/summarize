@@ -79,7 +79,6 @@ export function createSummaryViewRuntime(opts: SummaryViewRuntimeOpts) {
     opts.metricsController.clearForMode("summary");
     resetPanelSummary(opts.panelState, { clearRunId, clearSlides: stopSlides });
     patchPanelState(opts.panelState, "slidesSession", {
-      slidesExpanded: true,
       ...(stopSlides
         ? {
             slidesContextPending: false,

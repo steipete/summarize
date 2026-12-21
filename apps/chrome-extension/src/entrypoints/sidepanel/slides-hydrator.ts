@@ -18,7 +18,7 @@ export type SlidesHydrator = {
     summaryFromCache: boolean | null | undefined;
     hasSlides: boolean;
   }) => void;
-  hydrateSnapshot: (reason?: string) => Promise<void>;
+  hydrateSnapshot: () => Promise<void>;
 };
 
 export type SlidesHydratorOptions = {
@@ -70,7 +70,7 @@ export function createSlidesHydrator(options: SlidesHydratorOptions): SlidesHydr
     onSlides(normalized);
   };
 
-  const hydrateSnapshot = async (_reason?: string) => {
+  const hydrateSnapshot = async () => {
     if (!hydrationRunId) return;
     if (snapshotInFlight) return;
     const runId = hydrationRunId;
@@ -115,7 +115,7 @@ export function createSlidesHydrator(options: SlidesHydratorOptions): SlidesHydr
     },
     onDone: () => {
       if (!hasSlidesPayload) {
-        void hydrateSnapshot("stream-done");
+        void hydrateSnapshot();
       }
       onDone?.();
     },
@@ -123,14 +123,13 @@ export function createSlidesHydrator(options: SlidesHydratorOptions): SlidesHydr
   });
 
   const start = async (runId: string, opts?: { silent?: boolean; local?: boolean }) => {
-    const requestId = activeStartRequestId + 1;
-    activeStartRequestId = requestId;
+    const requestId = ++activeStartRequestId;
     setHydrationRunId(runId);
     suppressStreamErrors = Boolean(opts?.silent);
     try {
       const localSlides = (await resolveLocalSlides?.(runId)) ?? null;
       if (activeStartRequestId !== requestId) return;
-      if (localSlides && activeStartRequestId === requestId) {
+      if (localSlides) {
         handlePayload(localSlides);
         onDone?.();
         return;
@@ -155,9 +154,8 @@ export function createSlidesHydrator(options: SlidesHydratorOptions): SlidesHydr
   };
 
   const handleSummaryFromCache = (value: boolean | null | undefined) => {
-    if (value == null) return;
     if (value) {
-      void hydrateSnapshot("summary-cache");
+      void hydrateSnapshot();
     }
   };
 
@@ -181,9 +179,7 @@ export function createSlidesHydrator(options: SlidesHydratorOptions): SlidesHydr
     if (!stream.isStreaming()) {
       void start(runId, { silent: true });
     }
-    if (summaryFromCache) {
-      void hydrateSnapshot("summary-cache");
-    }
+    handleSummaryFromCache(summaryFromCache);
   };
 
   return {

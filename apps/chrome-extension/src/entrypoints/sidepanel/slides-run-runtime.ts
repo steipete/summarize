@@ -96,7 +96,7 @@ export function createSlidesRunRuntime(options: {
         null,
       local: meta?.local ?? existing?.local ?? false,
     };
-    patchPanelState(options.panelState, "slidesLifecycle", { activeRun: activeRun });
+    patchPanelState(options.panelState, "slidesLifecycle", { activeRun });
     startSlidesStreamCore(runId, { local: activeRun.local });
   };
 
@@ -107,11 +107,7 @@ export function createSlidesRunRuntime(options: {
   const startSlidesSummaryStreamForRunId = (runId: string, targetUrl?: string | null) => {
     const activeRun = options.panelState.slidesLifecycle.activeRun;
     if (activeRun?.runId === runId && activeRun.local) return;
-    if (options.shouldUseBrowserAiSlides()) {
-      stopSlidesSummaryStream();
-      return;
-    }
-    if (!slidesAllowed()) {
+    if (options.shouldUseBrowserAiSlides() || !slidesAllowed()) {
       stopSlidesSummaryStream();
       return;
     }
@@ -165,14 +161,7 @@ export function createSlidesRunRuntime(options: {
     if (resolveSlidesInputMode(options.panelState.slidesSession) !== "video") return;
     if (options.isSlidesHydratorStreaming()) return;
     setPendingSlidesRun(options.panelState, key, null);
-    if (
-      hasResolvedSlidesPayload(
-        options.panelState.slides,
-        options.panelState.slidesSession.slidesSeededSourceId,
-      )
-    ) {
-      return;
-    }
+    if (hasResolvedSlidesPayload(options.panelState.slides)) return;
     startSlidesStreamForRunId(pending.runId, {
       url: pending.url,
       local: Boolean(pending.local),
