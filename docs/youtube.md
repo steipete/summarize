@@ -12,9 +12,9 @@ YouTube URLs use transcript-first extraction.
 
 ## `--youtube auto|web|no-auto|apify|yt-dlp`
 
-- `auto` (default): try `youtubei` → `captionTracks` → `yt-dlp` (if configured) → Apify (if token exists)
+- `auto` (default) tries `youtubei`, then caption tracks. When transcription is available, it tries `yt-dlp` and direct audio in that order. Apify is the final fallback with a configured token.
 - `web`: try `youtubei` → `captionTracks` only
-- `no-auto`: try creator captions only (skip auto-generated/ASR) → `yt-dlp` (if configured)
+- `no-auto` tries creator captions only, then eligible audio transcription through `yt-dlp` or direct audio.
 - `apify`: Apify only
 - `yt-dlp`: download audio + transcribe (Groq first; then local ONNX/`whisper.cpp`; then AssemblyAI/Gemini/OpenAI/FAL/Deepgram fallback)
 
@@ -23,7 +23,6 @@ YouTube URLs use transcript-first extraction.
 - `youtubei`:
   - Calls YouTube’s internal transcript endpoint (`/youtubei/v1/get_transcript`).
   - Needs a bootstrapped `INNERTUBE_API_KEY`, context, and `getTranscriptEndpoint.params` from the watch page HTML.
-  - When it works, you get a nice list of transcript segments.
 - `captionTracks`:
   - Downloads caption tracks listed in `ytInitialPlayerResponse.captions.playerCaptionsTracklistRenderer.captionTracks`.
   - Fetches `fmt=json3` first and falls back to XML-like caption payloads if needed.
@@ -42,7 +41,7 @@ YouTube URLs use transcript-first extraction.
 ## Example
 
 ```bash
-pnpm summarize -- --extract "https://www.youtube.com/watch?v=I845O57ZSy4&t=11s"
+summarize --extract "https://www.youtube.com/watch?v=I845O57ZSy4&t=11s"
 ```
 
 ## Speaker labels
@@ -77,7 +76,7 @@ Resolution order:
 
 1. Repeatable `--speaker-at <timestamp=name>` anchors and source anchors from config.
 2. Remembered provider-label mappings, but only when the full diarized transcript SHA-256 still matches.
-3. OpenAI GPT-5.5 context inference using video metadata, profile context, known names, and representative transcript excerpts.
+3. OpenAI inference with the configured speaker model using video metadata, profile context, known names, and representative transcript excerpts.
 
 Only mappings at or above `minimumConfidence` are applied. Uncertain speakers keep their generic labels.
 Anchors are authoritative. `--remember-speakers` atomically updates `~/.summarize/config.json` with the
@@ -85,7 +84,7 @@ selected profile, anchors, names, transcript hash, and mapping. Raw provider tra
 generic, so names from one run cannot contaminate another source.
 
 Use `--no-identify-speakers` to disable configured identification for one run. ElevenLabs diarization needs
-`ELEVENLABS_API_KEY`; GPT-5.5 identity inference for unresolved labels needs `OPENAI_API_KEY`.
+`ELEVENLABS_API_KEY`. Identifying unresolved speakers through OpenAI requires `OPENAI_API_KEY`.
 
 See [Config](config.md#speaker-identification) for reusable profiles.
 
