@@ -14,27 +14,15 @@ function deriveUvCommand(uvxCmd: string): string {
 
 const OCR_HELPER_SCRIPT = `\
 import base64
-import io
 import os
-import re
 import sys
 
 import fitz
 import openai
 
 
-def is_page_headers_only(markdown: str) -> bool:
-    lines = [line.strip() for line in markdown.splitlines() if line.strip()]
-    return bool(lines) and all(re.match(r"^#{1,6}\\s+Page\\s+\\d+\\s*$", line, re.I) for line in lines)
-
-
-def is_meaningful(markdown: str) -> bool:
-    return bool(markdown.strip()) and not is_page_headers_only(markdown)
-
-
-def ocr_image(client: openai.OpenAI, model: str, image_stream: io.BytesIO) -> str:
-    image_stream.seek(0)
-    data_uri = "data:image/png;base64," + base64.b64encode(image_stream.read()).decode("utf-8")
+def ocr_image(client: openai.OpenAI, model: str, png: bytes) -> str:
+    data_uri = "data:image/png;base64," + base64.b64encode(png).decode("utf-8")
     response = client.chat.completions.create(
         model=model,
         messages=[
@@ -63,9 +51,9 @@ def ocr_pdf_pages(file_path: str, client: openai.OpenAI, model: str) -> str:
             page_num = page_index + 1
             page = doc[page_index]
             pix = page.get_pixmap(matrix=fitz.Matrix(dpi / 72, dpi / 72), alpha=False)
-            image_stream = io.BytesIO(pix.tobytes("png"))
+            png = pix.tobytes("png")
             try:
-                text = ocr_image(client, model, image_stream)
+                text = ocr_image(client, model, png)
                 if text:
                     parts.append(f"\\n## Page {page_num}\\n\\n*[Image OCR]\\n{text}\\n[End OCR]*")
             except Exception as exc:
@@ -136,20 +124,15 @@ async function execFileText(
   cmd: string,
   args: string[],
   options: ExecFileOptions,
-): Promise<{ stdout: string; stderr: string }> {
-  return await new Promise((resolve, reject) => {
+): Promise<string> {
+  return new Promise((resolve, reject) => {
     execFileImpl(cmd, args, options, (error, stdout, stderr) => {
       if (error) {
-        const stderrText = typeof stderr === "string" ? stderr : stderr.toString("utf8");
-        const message = stderrText.trim()
-          ? `${error.message}: ${stderrText.trim()}`
-          : error.message;
-        reject(new Error(message, { cause: error }));
+        const detail = stderr.toString().trim();
+        reject(new Error(detail ? `${error.message}: ${detail}` : error.message, { cause: error }));
         return;
       }
-      const stdoutText = typeof stdout === "string" ? stdout : stdout.toString("utf8");
-      const stderrText = typeof stderr === "string" ? stderr : stderr.toString("utf8");
-      resolve({ stdout: stdoutText, stderr: stderrText });
+      resolve(stdout.toString().trim());
     });
   });
 }
@@ -189,13 +172,12 @@ export async function convertToMarkdownWithMarkitdown({
 
   try {
     await fs.writeFile(filePath, bytes);
-    const { stdout } = await execFileText(
+    const markdown = await execFileText(
       execFileImpl,
       uvx,
       ["--from", from, "markitdown", filePath],
       execOptions,
     );
-    const markdown = stdout.trim();
     if (!ocrFallback) {
       if (!markdown) throw new Error("markitdown returned empty output");
       return { markdown, usedOcr: false };
@@ -208,7 +190,7 @@ export async function convertToMarkdownWithMarkitdown({
       const uv = deriveUvCommand(uvx);
       const scriptPath = path.join(dir, "ocr_helper.py");
       await fs.writeFile(scriptPath, OCR_HELPER_SCRIPT, "utf8");
-      const { stdout: ocrStdout } = await execFileText(
+      const ocrMarkdown = await execFileText(
         execFileImpl,
         uv,
         [
@@ -225,7 +207,6 @@ export async function convertToMarkdownWithMarkitdown({
         ],
         execOptions,
       );
-      const ocrMarkdown = ocrStdout.trim();
       if (isMeaningfulMarkdown(ocrMarkdown)) {
         return { markdown: ocrMarkdown, usedOcr: true };
       }

@@ -15,8 +15,12 @@ import { executeSummaryAttempts } from "../../../engine/summary-execution.js";
 import type { ModelAttempt } from "../../../engine/types.js";
 import { formatOutputLanguageForJson } from "../../../language.js";
 import type { Prompt } from "../../../llm/prompt.js";
-import { cliMessage } from "../../../locale.js";
-import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../../../locale.js";
+import {
+  cliMessage,
+  CliError,
+  createCliTranslator,
+  resolveCliLocaleFromEnv,
+} from "../../../locale.js";
 import { SUMMARY_LENGTH_TARGET_CHARACTERS, SUMMARY_SYSTEM_PROMPT } from "../../../prompts/index.js";
 import { buildRunJsonEnv } from "../../../shared/run-api-status.js";
 import { countTokens } from "../../../tokenizer.js";
@@ -84,9 +88,12 @@ export function buildAssetJsonInput(ctx: AssetSummaryContext, args: PresentAsset
     : { kind: "asset-url" as const, url: args.sourceLabel, ...shared };
 }
 
-async function writeAssetMetrics(ctx: AssetSummaryContext, result: AssetSummaryResult) {
-  const report = ctx.shouldComputeReport ? await ctx.buildReport() : null;
-  if (!ctx.metricsEnabled || !report) return report;
+async function writeAssetMetrics(
+  ctx: AssetSummaryContext,
+  result: AssetSummaryResult,
+  report: Awaited<ReturnType<AssetSummaryContext["buildReport"]>> | null,
+) {
+  if (!ctx.metricsEnabled || !report) return;
   const costUsd = await ctx.estimateCostUsd();
   writeFinishLine({
     stderr: ctx.stderr,
@@ -100,7 +107,6 @@ async function writeAssetMetrics(ctx: AssetSummaryContext, result: AssetSummaryR
     extraParts: null,
     color: ctx.verboseColor,
   });
-  return report;
 }
 
 export async function presentAssetSummary(
@@ -136,40 +142,27 @@ export async function presentAssetSummary(
     };
     ctx.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
     ctx.restoreProgressAfterStdout?.();
-    if (ctx.metricsEnabled && finishReport) {
-      const costUsd = await ctx.estimateCostUsd();
-      writeFinishLine({
-        stderr: ctx.stderr,
-        env: ctx.envForRun,
-        elapsedMs: Date.now() - ctx.runStartedAtMs,
-        elapsedLabel: result.summaryFromCache ? cliMessage("finish.cached") : null,
-        model: result.llm?.model ?? null,
-        report: finishReport,
-        costUsd,
-        detailed: ctx.metricsDetailed,
-        extraParts: null,
-        color: ctx.verboseColor,
-      });
-    }
+    await writeAssetMetrics(ctx, result, finishReport);
     return;
   }
 
   if (!result.summaryEmitted) {
     ctx.clearProgressForStdout();
-    const rendered =
-      !ctx.plain && isRichTty(ctx.stdout)
-        ? renderMarkdownAnsi(prepareMarkdownForTerminal(result.summary), {
-            width: markdownRenderWidth(ctx.stdout, ctx.env),
-            wrap: true,
-            color: supportsColor(ctx.stdout, ctx.envForRun),
-            hyperlinks: true,
-          })
-        : result.summary;
+    const tty = isRichTty(ctx.stdout);
+    const rich = !ctx.plain && tty;
+    const rendered = rich
+      ? renderMarkdownAnsi(prepareMarkdownForTerminal(result.summary), {
+          width: markdownRenderWidth(ctx.stdout, ctx.env),
+          wrap: true,
+          color: supportsColor(ctx.stdout, ctx.envForRun),
+          hyperlinks: true,
+        })
+      : result.summary;
 
-    if (!ctx.plain && isRichTty(ctx.stdout)) {
+    if (rich) {
       ctx.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
     } else {
-      if (isRichTty(ctx.stdout)) ctx.stdout.write("\n");
+      if (tty) ctx.stdout.write("\n");
       ctx.stdout.write(rendered.replace(/^\n+/, ""));
     }
     if (!rendered.endsWith("\n")) {
@@ -188,7 +181,8 @@ export async function presentAssetSummary(
   }
 
   if (result.outcome !== "token-fit") {
-    await writeAssetMetrics(ctx, result);
+    const report = ctx.shouldComputeReport ? await ctx.buildReport() : null;
+    await writeAssetMetrics(ctx, result, report);
   }
 }
 
@@ -201,21 +195,22 @@ export async function executeAssetSummary(
     : null;
 
   const { promptText, attachments, assetFooterParts, textContent } = await prepareAssetPrompt({
-    ctx: {
-      env: ctx.env,
-      envForRun: ctx.envForRun,
-      execFileImpl: ctx.execFileImpl,
-      timeoutMs: ctx.timeoutMs,
-      preprocessMode: ctx.preprocessMode,
-      format: ctx.format,
-      lengthArg: ctx.lengthArg,
-      outputLanguage: ctx.outputLanguage,
-      fixedModelSpec: ctx.fixedModelSpec,
-      promptOverride: ctx.promptOverride ?? null,
-      lengthInstruction: ctx.lengthInstruction ?? null,
-      languageInstruction: ctx.languageInstruction ?? null,
-    },
+    ctx,
     attachment: args.attachment,
+  });
+  const textResult = (
+    outcome: "short-content" | "token-fit" | "attempts-exhausted",
+    summary: string,
+  ): AssetSummaryResult => ({
+    kind: "summary",
+    outcome,
+    summary,
+    summaryEmitted: false,
+    summaryFromCache: false,
+    prompt: promptText,
+    extracted: buildAssetExtracted(args),
+    footerParts: assetFooterParts,
+    llm: null,
   });
   const prompt: Prompt = {
     system: SUMMARY_SYSTEM_PROMPT,
@@ -244,17 +239,7 @@ export async function executeAssetSummary(
     !ctx.isNamedModelSelection &&
     shouldBypassShortContentSummary({ ctx, textContent })
   ) {
-    return {
-      kind: "summary",
-      outcome: "short-content",
-      summary: (textContent?.content ?? "").trimEnd(),
-      summaryEmitted: false,
-      summaryFromCache: false,
-      prompt: promptText,
-      extracted: buildAssetExtracted(args),
-      footerParts: assetFooterParts,
-      llm: null,
-    };
+    return textResult("short-content", (textContent?.content ?? "").trimEnd());
   }
 
   if (
@@ -266,17 +251,7 @@ export async function executeAssetSummary(
     textContent &&
     countTokens(textContent.content) <= ctx.maxOutputTokensArg
   ) {
-    return {
-      kind: "summary",
-      outcome: "token-fit",
-      summary: textContent.content.trim(),
-      summaryEmitted: false,
-      summaryFromCache: false,
-      prompt: promptText,
-      extracted: buildAssetExtracted(args),
-      footerParts: assetFooterParts,
-      llm: null,
-    };
+    return textResult("token-fit", textContent.content.trim());
   }
 
   const attempts: ModelAttempt[] = await buildAssetModelAttempts({
@@ -369,17 +344,7 @@ export async function executeAssetSummary(
 
   if (!execution.result || !execution.usedAttempt) {
     if (textContent) {
-      return {
-        kind: "summary",
-        outcome: "attempts-exhausted",
-        summary: textContent.content.trim(),
-        summaryEmitted: false,
-        summaryFromCache: false,
-        prompt: promptText,
-        extracted: buildAssetExtracted(args),
-        footerParts: assetFooterParts,
-        llm: null,
-      };
+      return textResult("attempts-exhausted", textContent.content.trim());
     }
     if (execution.failure.lastError instanceof Error) throw execution.failure.lastError;
     throw new CliError("error.noModel");

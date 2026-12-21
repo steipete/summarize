@@ -2,12 +2,12 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import mime from "mime";
-import type { loadLocalAsset } from "../content/asset.js";
+import type { AssetAttachment } from "../content/asset.js";
 import type { LlmProvider } from "../llm/model-id.js";
 import { CliError } from "../locale.js";
 import { formatBytes } from "../tty/format.js";
 
-export type AssetAttachment = Awaited<ReturnType<typeof loadLocalAsset>>["attachment"];
+export type { AssetAttachment };
 
 export const MAX_DOCUMENT_BYTES_DEFAULT = 50 * 1024 * 1024;
 
@@ -16,22 +16,19 @@ export function isUnsupportedAttachmentError(error: unknown): boolean {
   const err = error as { name?: unknown; message?: unknown };
   const name = typeof err.name === "string" ? err.name : "";
   const message = typeof err.message === "string" ? err.message : "";
-  if (name.toLowerCase().includes("unsupportedfunctionality")) return true;
-  if (
+  return (
+    name.toLowerCase().includes("unsupportedfunctionality") ||
     message
       .toLowerCase()
       .includes(
         /* i18n-ignore: Provider diagnostic before UI formatting. */ "functionality not supported",
       )
-  )
-    return true;
-  return false;
+  );
 }
 
 export function isTextLikeMediaType(mediaType: string): boolean {
   const mt = mediaType.toLowerCase();
   if (mt.startsWith("text/")) return true;
-  // Common “text but not text/*” types we want to inline instead of attaching as a file part.
   return (
     mt === "application/json" ||
     mt === "application/xml" ||
@@ -55,10 +52,6 @@ function isArchiveMediaType(mediaType: string): boolean {
   );
 }
 
-function attachmentByteLength(attachment: AssetAttachment) {
-  return attachment.bytes.byteLength;
-}
-
 export function assertAssetMediaTypeSupported({
   attachment,
   sizeLabel,
@@ -69,11 +62,10 @@ export function assertAssetMediaTypeSupported({
   if (!isArchiveMediaType(attachment.mediaType)) return;
 
   const name = attachment.filename ?? "file";
-  const bytes = attachmentByteLength(attachment);
-  const size = sizeLabel ?? (typeof bytes === "number" ? formatBytes(bytes) : null);
+  const size = sizeLabel ?? formatBytes(attachment.bytes.byteLength);
   const details = size ? `${attachment.mediaType}, ${size}` : attachment.mediaType;
 
-  throw new CliError("error.archiveUnsupported", { name: String(name), details: String(details) });
+  throw new CliError("error.archiveUnsupported", { name, details });
 }
 
 export function getTextContentFromAttachment(
@@ -88,15 +80,6 @@ export function getTextContentFromAttachment(
   };
 }
 
-export function getFileBytesFromAttachment(attachment: AssetAttachment): Uint8Array | null {
-  if (attachment.kind !== "file") return null;
-  return attachment.bytes;
-}
-
-function getAttachmentBytes(attachment: AssetAttachment): Uint8Array | null {
-  return attachment.bytes;
-}
-
 export async function ensureCliAttachmentPath({
   sourceKind,
   sourceLabel,
@@ -107,7 +90,7 @@ export async function ensureCliAttachmentPath({
   attachment: AssetAttachment;
 }): Promise<string> {
   if (sourceKind === "file") return sourceLabel;
-  const bytes = getAttachmentBytes(attachment);
+  const { bytes } = attachment;
   if (!bytes) {
     throw new CliError("error.attachmentMissingBytes");
   }
