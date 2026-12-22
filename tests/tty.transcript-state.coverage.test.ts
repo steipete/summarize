@@ -140,7 +140,7 @@ describe("transcript progress state coverage", () => {
       ["groq", "Whisper/Groq"],
       ["assemblyai", "AssemblyAI"],
       ["gemini", "Gemini"],
-      ["openai", "Whisper/OpenAI"],
+      ["openai", "OpenAI"],
       ["fal", "Whisper/FAL"],
       ["unknown", "Whisper"],
     ] as const) {

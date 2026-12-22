@@ -49,7 +49,7 @@ Goal: keep provider entrypoints thin; keep provider policy explicit.
 - `transcription-start.ts`
   Runtime availability only.
   Local whisper, ONNX, cloud presence, display hints.
-- Local Whisper readiness checks for a usable model before starting the executable probe. FFmpeg segmentation and transcoding share process completion/error handling; MP3/WAV and lenient recovery retain their own arguments. OpenAI plain and diarized transcripts share HTTP submission but keep separate payload validation.
+- Local Whisper readiness checks for a usable model before starting the executable probe. FFmpeg segmentation and transcoding share process completion/error handling; MP3/WAV and lenient recovery retain their own arguments. OpenAI file uploads select `gpt-transcribe` or the compatible endpoint’s `whisper-1` model and return plain text.
 
 ## Remote fallback
 
@@ -63,8 +63,7 @@ Goal: keep provider entrypoints thin; keep provider policy explicit.
   OpenAI chunk/delegate policy.
 - `packages/core/src/transcription/whisper/diarization.ts`
   Explicit speaker-label requests only.
-  Extracts local video audio once before provider attempts.
-  ElevenLabs Scribe v2 first in auto mode, then OpenAI `gpt-4o-transcribe-diarize`.
+  Extracts local video audio before sending it to ElevenLabs Scribe v2.
 - YouTube yt-dlp media:
   Diarization-only downloads audio.
   Combined slides + diarization downloads separate audio/video streams once and shares the video cache entry with slide extraction.
@@ -84,8 +83,7 @@ Goal: keep provider entrypoints thin; keep provider policy explicit.
   - FAL
   - Deepgram
 - speaker diarization (`--diarize`):
-  - ElevenLabs
-  - OpenAI
+  - ElevenLabs Scribe v2 for both `auto` and `elevenlabs`
 
 ## Rules
 

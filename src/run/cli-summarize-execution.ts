@@ -25,12 +25,13 @@ function toPresentAssetSummaryArgs(input: AssetExecutionInput): PresentAssetSumm
   };
 }
 
-function toStdinMediaExtraction(details: MediaFileExecutionResult): MediaFileExecutionResult {
-  if (details.kind !== "extraction") return details;
-  return {
-    ...details,
-    extractionArgs: { ...details.extractionArgs, sourceKind: "stdin", sourceLabel: "-" },
-  };
+// Stdin is acquired through a temp file that has already been removed by presentation time.
+const stdinSource = { sourceKind: "stdin", sourceLabel: "-" } as const;
+
+function toStdinMediaResult(details: MediaFileExecutionResult): MediaFileExecutionResult {
+  return details.kind === "extraction"
+    ? { ...details, extractionArgs: { ...details.extractionArgs, ...stdinSource } }
+    : { ...details, summaryArgs: { ...details.summaryArgs, ...stdinSource } };
 }
 
 export async function executeCliSummary(options: {
@@ -43,13 +44,13 @@ export async function executeCliSummary(options: {
     "sourceKind" | "sourceLabel" | "attachment" | "extracted" | "elapsedMs" | "report" | "costUsd"
   >;
 }): Promise<SummarizeResult> {
-  // Stdin is read through a temp file removed before output; extraction reports stdin itself.
   const fromStdin = options.request.input.kind === "stdin";
   const present = async (result: SummarizeResult) => {
     if (result.kind === "asset-summary") {
+      const args = toPresentAssetSummaryArgs(result.input);
       await presentAssetSummary(
         options.prepared.assetSummaryContext,
-        toPresentAssetSummaryArgs(result.input),
+        fromStdin ? { ...args, ...stdinSource } : args,
         result.details,
       );
       return;
@@ -70,7 +71,7 @@ export async function executeCliSummary(options: {
     if (result.kind === "asset-media") {
       await presentMediaFileResult(
         options.prepared.assetSummaryContext,
-        fromStdin ? toStdinMediaExtraction(result.details) : result.details,
+        fromStdin ? toStdinMediaResult(result.details) : result.details,
       );
       return;
     }

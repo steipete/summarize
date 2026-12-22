@@ -1,8 +1,21 @@
 # Changelog
 
-## 0.29.3 - Unreleased
+## 0.30.1 - Unreleased
 
-- Browser: read timestamped Bilibili JSON captions from the selected part for summaries and chat, preferring human captions and the spoken language (#542, fixes #533, thanks @vincent-peng).
+- Browser: read timestamped Bilibili captions for the selected part, preferring human captions, then the spoken language, then English. Try the next track if a caption request fails or stalls (#542, #533, thanks @vincent-peng).
+- CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.
+- CLI: identify piped summaries as stdin in JSON instead of reporting a deleted temporary file.
+- Docs: wrap long paths and URLs in tables so the localization and Ollama guides fit on narrow screens.
+- Security: update the extension linter to parse5 8.1.1 to address GHSA-wp8c-jm64-5g84.
+- Maintenance: update Markdown rendering in the extension and refresh Vite and Oxc tooling.
+- Release: wait for npm tarballs to become available after publication and distinguish HTTP failures from mismatched bytes.
+
+## 0.30.0 - 2026-12-22
+
+**Highlights:** OpenAI speaker labels are gone. Switch to ElevenLabs with `--diarize elevenlabs`. OpenAI retires `whisper-1` and `gpt-4o-transcribe-diarize` on 2027-02-26. Custom Whisper-compatible servers keep `whisper-1`. The CLI now transcribes Bilibili videos and selected parts. A security fix keeps Apify tokens out of request URLs.
+
+- **Breaking change:** Removed OpenAI speaker diarization. Use `--diarize auto` or `--diarize elevenlabs` with `ELEVENLABS_API_KEY`. OpenAI text models can still identify speakers (#584).
+- Transcription: use `gpt-transcribe` for OpenAI audio files, keep `whisper-1` for compatible endpoints, and avoid partial transcripts from oversized uploads (#584).
 - CLI: transcribe Bilibili BV videos with `--video-mode transcript`, including language-prefixed links and the selected `?p=` part (#541, thanks @vincent-peng).
 - YouTube: keep Apify tokens out of request URLs by sending them in the Authorization header (#579, thanks @ofri-peretz).
 

@@ -19,7 +19,13 @@ Homebrew/core autobumps independently. Do not block a completed release on that 
 
 ## Fast path (recommended)
 
-To validate the current version on merged `main` without creating tags or publishing, run `gh workflow run release.yml --repo steipete/summarize --ref main -f version=0.26.0 -F dry_run=true`. Manual runs require dry-run mode; they build, sign, notarize, and independently verify both macOS archives, but skip npm and GitHub publication. Package manifests are verified in every run; comparison with already-published npm bytes applies only to tag releases, since a dry run may test changed source at the current version.
+From an up-to-date checkout of `main`, validate the current version without creating tags or publishing.
+
+```bash
+gh workflow run release.yml --repo steipete/summarize --ref main -f version="$(node -p 'require("./package.json").version')" -F dry_run=true
+```
+
+Manual runs require dry-run mode. They build, sign, notarize, and independently verify both macOS archives, but skip npm and GitHub publication. Package manifests are verified in every run. Comparison with already-published npm bytes applies only to tag releases, since a dry run may test changed source at the current version.
 
 macOS builds and verification use Apple Silicon `xcode-27` runners. The x86_64 verifier explicitly uses Rosetta. CI builds both architectures and checks their Mach-O minimum remains at most macOS 13.0; `MACOSX_DEPLOYMENT_TARGET=13.0` is explicit in both build jobs.
 
@@ -74,7 +80,7 @@ macOS builds and verification use Apple Silicon `xcode-27` runners. The x86_64 v
    - Each verifier checks `otool -l` `LC_BUILD_VERSION` against the macOS 13.0 baseline. Use upstream Bun; Homebrew builds can carry a newer minimum OS version.
    - After both macOS verifiers pass, the npm job rebuilds and packs core and CLI with the frozen pnpm lockfile. It checks manifests and smoke-installs both exact tarballs before publishing either one.
    - npm trusted publishing uses GitHub OIDC with Node 24 and npm >=11.5.1, without `NODE_AUTH_TOKEN` or a long-lived npm token. Stable releases publish directly to `latest`; prereleases use `next`. OIDC cannot promote dist-tags afterward.
-   - Existing versions are accepted only when their integrity and downloaded bytes exactly match this run's build. A mismatch or registry error fails the release. A rerun can resume after core succeeds and CLI fails without republishing core.
+   - Existing versions are accepted only when their integrity and downloaded bytes exactly match this run's build. After publication, CI waits up to ten minutes for both metadata and tarball to become visible on npm. Preflight never treats a missing tarball as permission to republish. A mismatch or other registry error fails the release.
    - CI checks both npm provenance attestations and runs `npm audit signatures` before creating the GitHub Release from the exact verified archives and checksums.
    - Rerun failed Release jobs in GitHub Actions for a partial publication. Never retag a release after any package or artifact has been published; fix forward with a patch release if the frozen source must change.
 
@@ -86,7 +92,7 @@ macOS builds and verification use Apple Silicon `xcode-27` runners. The x86_64 v
    ```
 
 9. Optional Homebrew/core follow-up
-   - Homebrew/core is autobumped from the GitHub Release; this can lag the npm/GitHub release and does not block closeout.
+   - Homebrew/core checks the npm registry and applies its own release cooldown. This can lag the npm/GitHub release and does not block closeout.
    - Verify when the formula catches up:
      ```bash
      scripts/release.sh homebrew
@@ -109,15 +115,13 @@ Do not set an environment name unless the workflow also uses that environment. C
 
 Helper phases: `gates|build|bun|chrome|firefox|pack|verify|smoke|promote|tag|github|homebrew|deprecate|all`.
 
-## Homebrew (Bun-compiled binary w/ bytecode) - details
+## Standalone macOS binaries
 
 Goal:
 
 - Build **macOS arm64 + x64** Bun binaries named `summarize`
 - Package as `dist-bun/summarize-macos-<arch>-v<ver>.tar.gz`
 - Upload tarball as a GitHub Release asset
-- Homebrew/core autobump points the formula at those assets + sha256
-- Formula should install the compiled `summarize` binary directly (no Bun wrapper script).
 
 1. Build the Bun artifact
    - `pnpm build:bun:test`
@@ -134,13 +138,6 @@ Goal:
    - Apple notarization is submitted for each signed executable. Raw Mach-O files cannot carry stapled tickets, so both CI verifiers require `codesign --check-notarization -R=notarized` online.
    - The browser extension zips and npm tarballs contain no Mach-O and stay outside Apple signing.
    - Repository secrets are `MACOS_SIGNING_P12`, `MACOS_SIGNING_P12_PASSWORD`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY_P8`. Never pass them to verifier jobs.
-
-4. Homebrew/core verification (after autobump)
-   ```bash
-   scripts/release.sh homebrew
-   brew install summarize
-   summarize --version
-   ```
 
 ## Firefox Extension (Self-Hosted via AMO)
 

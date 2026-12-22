@@ -65,14 +65,8 @@ export async function executeMediaFile(
 
   const ytDlpPath = ctx.env.YT_DLP_PATH || ((await isBinaryAvailable("yt-dlp")) ? "yt-dlp" : null);
 
-  if (ctx.transcriptDiarization === "elevenlabs" && !elevenlabsKey) {
+  if (ctx.transcriptDiarization && !elevenlabsKey?.trim()) {
     throw new CliError("error.elevenlabsKey");
-  }
-  if (ctx.transcriptDiarization === "openai" && !openaiKey) {
-    throw new CliError("error.openaiDiarizationKey");
-  }
-  if (ctx.transcriptDiarization === "auto" && !elevenlabsKey && !openaiKey) {
-    throw new CliError("error.diarizationKey");
   }
 
   const transcription = {

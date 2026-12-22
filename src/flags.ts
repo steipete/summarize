@@ -10,7 +10,7 @@ export type StreamMode = "auto" | "on" | "off";
 export type MetricsMode = "off" | "on" | "detailed";
 export type VideoMode = "auto" | "transcript" | "understand";
 export type EmbeddedVideoMode = "auto" | "off" | "prefer" | "both";
-export type DiarizationMode = "auto" | "elevenlabs" | "openai";
+export type DiarizationMode = "auto" | "elevenlabs";
 
 export type LengthArg =
   | { kind: "preset"; preset: SummaryLength }
@@ -82,7 +82,10 @@ export function parseEmbeddedVideoMode(raw: string): EmbeddedVideoMode {
 }
 
 export function parseDiarizationMode(raw: string): DiarizationMode {
-  return parseChoice("--diarize", raw, ["auto", "elevenlabs", "openai"]);
+  if (raw.trim().toLowerCase() === "openai") {
+    throw new CliError("error.diarizationProvider");
+  }
+  return parseChoice("--diarize", raw, ["auto", "elevenlabs"]);
 }
 
 export function parseDurationMs(raw: string): number {

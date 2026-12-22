@@ -91,6 +91,26 @@ describe("cli --video-mode transcript", () => {
     expect(options?.mediaTranscript).toBe("prefer");
   });
 
+  it.each([
+    ["openai", /--diarize elevenlabs/],
+    ["auto", /ELEVENLABS_API_KEY/],
+    ["elevenlabs", /ELEVENLABS_API_KEY/],
+  ] as const)(
+    "rejects --diarize %s without an available provider before fetching",
+    async (mode, error) => {
+      const fetch = vi.fn();
+      await expect(
+        runCli(["--extract", "--diarize", mode, "https://www.youtube.com/watch?v=abcdefghijk"], {
+          env: { OPENAI_API_KEY: "test" },
+          fetch,
+          stdout: collectStream({ isTTY: false }).stream,
+          stderr: collectStream({ isTTY: false }).stream,
+        }),
+      ).rejects.toThrow(error);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
   it("passes bare --diarize through as auto for YouTube extracts", async () => {
     const stdout = collectStream({ isTTY: false });
     const stderr = collectStream({ isTTY: true });
@@ -98,7 +118,7 @@ describe("cli --video-mode transcript", () => {
     await runCli(
       ["--extract", "--metrics", "off", "--diarize", "https://www.youtube.com/watch?v=abcdefghijk"],
       {
-        env: {},
+        env: { ELEVENLABS_API_KEY: "test" },
         fetch: vi.fn() as unknown as typeof fetch,
         stdout: stdout.stream,
         stderr: stderr.stream,
@@ -121,11 +141,11 @@ describe("cli --video-mode transcript", () => {
         "--metrics",
         "off",
         "--diarize",
-        "openai",
+        "elevenlabs",
         "https://www.youtube.com/watch?v=abcdefghijk",
       ],
       {
-        env: {},
+        env: { ELEVENLABS_API_KEY: "test" },
         fetch: vi.fn() as unknown as typeof fetch,
         stdout: stdout.stream,
         stderr: stderr.stream,
@@ -135,7 +155,7 @@ describe("cli --video-mode transcript", () => {
     const options = mocks.fetchLinkContent.mock.calls.at(-1)?.[1] as
       | Record<string, unknown>
       | undefined;
-    expect(options?.transcriptDiarization).toBe("openai");
+    expect(options?.transcriptDiarization).toBe("elevenlabs");
   });
 
   it.each(["mp3", "mp4"])("diarizes a local %s through the media asset flow", async (extension) => {
@@ -148,7 +168,7 @@ describe("cli --video-mode transcript", () => {
     try {
       await runCli(["--extract", "--metrics", "off", "--diarize", mediaPath], {
         env: {
-          OPENAI_API_KEY: "test-openai",
+          ELEVENLABS_API_KEY: "test-elevenlabs",
           YT_DLP_PATH: "/usr/bin/yt-dlp",
         },
         fetch: vi.fn() as unknown as typeof fetch,
@@ -162,7 +182,7 @@ describe("cli --video-mode transcript", () => {
       const fetchOptions = mocks.fetchLinkContent.mock.calls.at(-1)?.[1] as
         | Record<string, unknown>
         | undefined;
-      expect(clientOptions?.transcription?.openaiApiKey).toBe("test-openai");
+      expect(clientOptions?.transcription?.elevenlabsApiKey).toBe("test-elevenlabs");
       expect(fetchOptions).toMatchObject({
         transcriptDiarization: "auto",
         mediaTranscript: "prefer",
@@ -223,9 +243,9 @@ describe("cli --video-mode transcript", () => {
       const stderr = collectStream({ isTTY: true });
       const url = `https://cdn.example.com/interview.${extension}`;
 
-      await runCli(["--extract", "--metrics", "off", "--diarize", "openai", url], {
+      await runCli(["--extract", "--metrics", "off", "--diarize", "elevenlabs", url], {
         env: {
-          OPENAI_API_KEY: "test-openai",
+          ELEVENLABS_API_KEY: "test-elevenlabs",
           YT_DLP_PATH: "/usr/bin/yt-dlp",
         },
         fetch: vi.fn() as unknown as typeof fetch,
@@ -236,7 +256,7 @@ describe("cli --video-mode transcript", () => {
       const fetchCall = mocks.fetchLinkContent.mock.calls.at(-1);
       expect(fetchCall?.[0]).toBe(url);
       expect(fetchCall?.[1]).toMatchObject({
-        transcriptDiarization: "openai",
+        transcriptDiarization: "elevenlabs",
         mediaTranscript: "prefer",
       });
       expect(stdout.getText()).toContain("Transcript: hello");

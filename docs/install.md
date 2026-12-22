@@ -28,7 +28,7 @@ npm i -g @steipete/summarize
 brew install summarize
 ```
 
-The Homebrew formula lives in `homebrew/core`. If Homebrew isn't available, use the npm route.
+The [Homebrew formula](https://formulae.brew.sh/formula/summarize) installs the npm package with Node.js, FFmpeg, Tesseract and yt-dlp. Homebrew checks for updates every three hours and waits at least a day after publication before proposing a new version. Use npm if you need a release sooner.
 
 ### Standalone macOS archives
 

@@ -138,6 +138,9 @@ export async function executeCliSummarizeCommand(options: {
   });
   Object.assign(envForRun, resolvedRun.bindings.envForRun);
   const runContext = resolvedRun.bindings.context;
+  if (diarizationMode && !runContext.apiStatus.elevenlabsApiKey) {
+    throw new CliError("error.elevenlabsKey");
+  }
   const { config, openaiRequestOptions, openaiRequestOptionsOverride, cliReasoningEffortOverride } =
     runContext;
   perfTrace?.mark("plan:context");

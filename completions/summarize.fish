@@ -53,7 +53,7 @@ for cmd in summarize summarizer
     # YouTube and media options
     complete -c $cmd -n '__summarize_no_subcommand' -l youtube -d 'YouTube transcript source' -xa 'auto web no-auto yt-dlp apify'
     complete -c $cmd -n '__summarize_no_subcommand' -l transcriber -d 'Audio transcription backend' -xa 'auto whisper parakeet canary'
-    complete -c $cmd -n '__summarize_no_subcommand' -l diarize -d 'Add speaker labels' -xa 'auto elevenlabs openai'
+    complete -c $cmd -n '__summarize_no_subcommand' -l diarize -d 'Add speaker labels' -xa 'auto elevenlabs'
     complete -c $cmd -n '__summarize_no_subcommand' -l identify-speakers -d 'Resolve diarization labels to real names'
     complete -c $cmd -n '__summarize_no_subcommand' -l no-identify-speakers -d 'Keep generic diarization labels'
     complete -c $cmd -n '__summarize_no_subcommand' -l speaker-profile -d 'Speaker profile name' -x

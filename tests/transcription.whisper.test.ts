@@ -462,6 +462,122 @@ describe("transcription/whisper", () => {
     }
   });
 
+  it.each([
+    { second: "After silence.", expected: "After silence.", error: null },
+    { second: " ", expected: null, error: "No speech" },
+    { second: undefined, expected: null, error: "missing text" },
+  ])(
+    "handles silent chunks without hiding malformed payloads ($second)",
+    async ({ second, expected, error }) => {
+      const whisper = await importWhisperWithMockFfmpeg();
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ text: "", languages: [] }))
+        .mockResolvedValueOnce(Response.json({ text: second, languages: [] }));
+      try {
+        vi.stubGlobal("fetch", fetchMock);
+        const result = await whisper.transcribeMediaWithWhisper({
+          bytes: new Uint8Array(25_000_001),
+          mediaType: "audio/wav",
+          filename: "input.wav",
+          openaiApiKey: "test",
+          deepgramApiKey: second ? "test" : null,
+          groqApiKey: null,
+          falApiKey: null,
+          env: { SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1" },
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls.every(([url]) => String(url).includes("api.openai.com"))).toBe(
+          true,
+        );
+        expect(result.text).toBe(expected);
+        if (error) expect(result.error?.message).toContain(error);
+        else expect(result.error).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+        vi.doUnmock("node:child_process");
+      }
+    },
+  );
+
+  it("retains fallback for empty chunks from compatible servers", async () => {
+    const whisper = await importWhisperWithMockFfmpeg();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("api.deepgram.com"))
+        return Response.json({
+          results: {
+            channels: [{ alternatives: [{ transcript: "Recovered speech." }] }],
+            utterances: [],
+          },
+        });
+      return Response.json({ text: "" });
+    });
+    try {
+      vi.stubGlobal("fetch", fetchMock);
+      const result = await whisper.transcribeMediaWithWhisper({
+        bytes: new Uint8Array(25_000_001),
+        mediaType: "audio/wav",
+        filename: "input.wav",
+        openaiApiKey: "test",
+        deepgramApiKey: "test",
+        groqApiKey: null,
+        falApiKey: null,
+        env: {
+          SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1",
+          OPENAI_WHISPER_BASE_URL: "https://proxy.example/v1",
+        },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(result.text).toBe("Recovered speech.\n\nRecovered speech.");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.doUnmock("node:child_process");
+    }
+  });
+
+  it.each(["bytes", "file"])(
+    "keeps full audio for FAL when OpenAI cannot chunk %s",
+    async (kind) => {
+      const whisper = await importWhisperWithNoFfmpeg();
+      const dir = await mkdtemp(join(tmpdir(), "summarize-fal-"));
+      const path = join(dir, "audio.mp3");
+      const size = whisper.MAX_OPENAI_UPLOAD_BYTES + 1;
+      const upload = vi.fn(async (blob: Blob) => {
+        expect(blob.size).toBe(size);
+        expect(blob.type).toBe("audio/mpeg");
+        expect(new Uint8Array(await blob.slice(-1).arrayBuffer())).toEqual(new Uint8Array([42]));
+        return "https://fal.example/fixture";
+      });
+      falMocks.createFalClient.mockReturnValue({
+        storage: { upload },
+        subscribe: async () => ({ data: { text: "Full audio." } }),
+      });
+      try {
+        const bytes = new Uint8Array(size);
+        bytes[size - 1] = 42;
+        const options = {
+          filename: "audio.mp3",
+          mediaType: "audio/mpeg",
+          openaiApiKey: "test",
+          falApiKey: "test",
+          groqApiKey: null,
+          env: { SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1" },
+        };
+        if (kind === "file") await writeFile(path, bytes);
+        const result =
+          kind === "file"
+            ? await whisper.transcribeMediaFileWithWhisper({ ...options, filePath: path })
+            : await whisper.transcribeMediaWithWhisper({ ...options, bytes });
+        expect(result.text).toBe("Full audio.");
+        expect(upload).toHaveBeenCalledOnce();
+      } finally {
+        vi.doUnmock("node:child_process");
+        falMocks.createFalClient.mockReset();
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("reports an error when ffmpeg produces no segments", async () => {
     const whisper = await importWhisperWithMockFfmpeg({ segmentPlan: "no-parts" });
     const dir = await mkdtemp(join(tmpdir(), "summarize-whisper-test-"));
@@ -512,7 +628,7 @@ describe("transcription/whisper", () => {
     }
   });
 
-  it("falls back to partial reads when ffmpeg is missing for oversized files", async () => {
+  it("rejects oversized files without ffmpeg instead of uploading just the beginning", async () => {
     const whisper = await importWhisperWithNoFfmpeg();
     const dir = await mkdtemp(join(tmpdir(), "summarize-whisper-test-"));
     const path = join(dir, "input.bin");
@@ -537,8 +653,9 @@ describe("transcription/whisper", () => {
         falApiKey: null,
       });
 
-      expect(result.text).toBe("ok");
-      expect(result.notes.join(" ")).toContain("install ffmpeg to enable chunked transcription");
+      expect(result.text).toBeNull();
+      expect(result.error?.message).toContain("Install ffmpeg to enable chunked transcription");
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       vi.doUnmock("node:child_process");
@@ -768,18 +885,9 @@ describe("transcription/whisper", () => {
     }
   });
 
-  it("notes when OpenAI upload is too large and ffmpeg is missing (truncates bytes)", async () => {
+  it("rejects oversized bytes without ffmpeg before any upload", async () => {
     const whisper = await importWhisperWithNoFfmpeg();
-    const openaiFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const form = init?.body as FormData;
-      const file = form.get("file") as unknown as { size?: unknown };
-      if (typeof file?.size !== "number") throw new Error("expected file.size");
-      expect(file.size).toBe(whisper.MAX_OPENAI_UPLOAD_BYTES);
-      return new Response(JSON.stringify({ text: "ok" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    });
+    const openaiFetch = vi.fn();
     const big = new Uint8Array(whisper.MAX_OPENAI_UPLOAD_BYTES + 1);
 
     try {
@@ -793,9 +901,10 @@ describe("transcription/whisper", () => {
         falApiKey: null,
       });
 
-      expect(result.text).toBe("ok");
+      expect(result.text).toBeNull();
       expect(result.provider).toBe("openai");
-      expect(result.notes.join(" ")).toContain("Media too large for Whisper upload");
+      expect(result.error?.message).toContain("Media too large for OpenAI upload");
+      expect(openaiFetch).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       vi.doUnmock("node:child_process");
@@ -808,11 +917,6 @@ describe("transcription/whisper", () => {
     const originalSize = whisper.MAX_OPENAI_UPLOAD_BYTES + 1;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input.toString();
-      if (url.includes("/v1/audio/transcriptions")) {
-        const form = init?.body as FormData;
-        expect((form.get("file") as Blob).size).toBe(whisper.MAX_OPENAI_UPLOAD_BYTES);
-        return new Response("unauthorized", { status: 401 });
-      }
       if (url.includes("api.deepgram.com/v1/listen")) {
         expect((init?.body as Blob).size).toBe(originalSize);
         return Response.json({
@@ -838,6 +942,7 @@ describe("transcription/whisper", () => {
       });
 
       expect(result.text).toBe("Deepgram fallback");
+      expect(fetchMock).toHaveBeenCalledOnce();
       expect(result.provider).toBe("deepgram");
       expect(result.notes.join(" ")).toContain("falling back to Deepgram");
     } finally {
@@ -1368,7 +1473,7 @@ describe("transcription/whisper", () => {
     const dir = await mkdtemp(join(tmpdir(), "summarize-whisper-groq-large-"));
     const path = join(dir, "input.bin");
     await writeFile(path, new Uint8Array([1, 2, 3]));
-    await truncate(path, whisper.MAX_OPENAI_UPLOAD_BYTES + 1);
+    await truncate(path, 24 * 1024 * 1024 + 1);
 
     const fetchMock = vi.fn(async () => {
       throw new Error("Groq should not be called for oversized file in file flow");
@@ -1401,7 +1506,7 @@ describe("transcription/whisper", () => {
     const dir = await mkdtemp(join(tmpdir(), "summarize-whisper-groq-chunked-"));
     const path = join(dir, "input.bin");
     await writeFile(path, new Uint8Array([1, 2, 3]));
-    await truncate(path, whisper.MAX_OPENAI_UPLOAD_BYTES + 1);
+    await truncate(path, 24 * 1024 * 1024 + 1);
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input.toString();

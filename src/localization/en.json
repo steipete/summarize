@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "Output language: auto (match source), en, de, english, german, ... (default: auto; configurable in ~/.summarize/config.json via output.language)",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "YouTube transcript source: auto, web, no-auto (skip auto-generated captions), yt-dlp, apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "Local transcription stage: auto (default), whisper, parakeet, canary; Groq still runs first when keyed",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "Add speaker labels to YouTube or direct audio/video: auto (ElevenLabs then OpenAI), elevenlabs, openai.",
+  "help.diarize": "Add speaker labels to YouTube or direct audio/video with ElevenLabs.",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "Resolve diarization labels to real names using timestamp anchors and OpenAI context.",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "Keep generic diarization labels even when speaker identification is configured.",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "Speaker profile from ~/.summarize/config.json (implies --identify-speakers).",

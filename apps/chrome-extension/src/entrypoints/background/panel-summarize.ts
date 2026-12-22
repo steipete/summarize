@@ -9,6 +9,7 @@ import {
   message as uiMessage,
   readLocalizedMessage,
   resolveText,
+  type LocalizedDescriptor,
   type LocalizedText,
 } from "../../lib/i18n";
 import { planMediaExtraction } from "../../lib/media-extraction-plan";
@@ -210,6 +211,13 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
   }
   if (prepared.kind === "superseded" || isSuperseded()) return;
 
+  const reportExtractionError = (localized: LocalizedDescriptor) => {
+    send({ type: "run:error", message: resolveText(localized, "en"), localized });
+    sendStatus(uiMessage("error.message", { error: localized }));
+    clearCurrentRun();
+  };
+  if (prepared.kind === "blocked") return reportExtractionError(prepared.message);
+
   let preparedContent = prepared.content;
   let resolvedPayload = preparedContent.payload;
   const resolvedTitle = preparedContent.title;
@@ -254,16 +262,7 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
               ? uiMessage("error.standalone", { kind: "noTranscript", error: "" })
               : uiMessage("error.standalone", { kind: "noText", error: "" })
             : null;
-    if (browserError) {
-      send({
-        type: "run:error",
-        message: resolveText(browserError, "en"),
-        localized: browserError,
-      });
-      sendStatus(uiMessage("error.message", { error: browserError }));
-      clearCurrentRun();
-      return;
-    }
+    if (browserError) return reportExtractionError(browserError);
   }
   const allowPageMediaInference =
     !isLoomVideoUrl(resolvedPayload.url) || opts?.inputMode === "video";

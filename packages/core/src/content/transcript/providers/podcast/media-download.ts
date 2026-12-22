@@ -132,6 +132,7 @@ export async function downloadToFile(
     signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  if (res.status === 206) throw new Error("Download failed (unexpected partial media response)");
   const maxBytes = options?.maxBytes ?? Number.POSITIVE_INFINITY;
   const body = res.body;
   if (!body) {

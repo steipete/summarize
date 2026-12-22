@@ -62,7 +62,7 @@ Without input, `summarize` prints concise help and exits with status `1`. Use `s
 : Include timestamps in transcripts when available.
 
 `--diarize [provider]`
-: Add speaker labels to YouTube, local audio/video, or direct media URLs. Provider: `auto`, `elevenlabs`, or `openai`.
+: Add speaker labels to YouTube, local audio/video, or direct media URLs. Both `auto` and `elevenlabs` use ElevenLabs Scribe v2 and require `ELEVENLABS_API_KEY`.
 
 `--identify-speakers` / `--no-identify-speakers`
 : Resolve generic speaker labels using timestamp anchors, remembered mappings and optional OpenAI inference. Requires `--diarize` to identify speakers. See [speaker identification](../youtube.md#speaker-identification).
@@ -107,7 +107,7 @@ Without input, `summarize` prints concise help and exits with status `1`. Use `s
 : `short`, `medium`, `long`, `xl`, `xxl` (or `s`/`m`/`l`) or a character cap like `20000` or `20k`. Default `long`. Override globally via `output.length` in [Config](../config.md).
 
 `--force-summary`
-: Always run the LLM, even when extracted content is shorter than the requested length.
+: Require a summary even for short inputs. If no model can produce one, the command exits with an error. Without this flag, automatic model selection can return the extracted text. In `--json` output, that fallback has `llm: null` and the text in `summary`.
 
 `--language, --lang <language>`
 : `auto`, `en`, `de`, `english`, `german`, … Default `auto` (matches source). Configurable via `output.language`.

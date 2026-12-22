@@ -144,15 +144,27 @@ When the page contains embedded audio/video, the Summarize button gains a dropdo
 
 See `docs/media.md` for detection and transcript rules.
 
-Bilibili BV video pages use the selected `p=` part in the active tab. The extension reads
-JSON caption lists from `/x/player/wbi/v2`. Some videos require a signed-in Bilibili session.
-Protobuf-only caption lists are unsupported.
+On Bilibili BV pages, the extension finds the selected `p=` part in the active page’s video
+data or asks the view API if that data is missing or stale. It checks the part ID against
+the JSON caption list from `/x/player/wbi/v2`. On a timeout, network error, HTTP 403 or
+server error it tries `/x/player/v2` in the same session. This second list can contain
+unrelated captions, so the extension only uses tracks whose file paths identify the
+requested video and part. A block or rate limit (HTTP 412 or 429) stops automatic retries
+and transcription fallback. Some videos require a signed-in Bilibili session. Protobuf-only
+caption lists are unsupported.
 
 The extension tries all human-written captions before AI captions, including AI translations.
 Within each group it prefers the spoken language, then English, then the remaining tracks
-in Bilibili’s order. It uses the player’s speech language (`asr_language`) or, when absent,
-a single unambiguous language from original AI captions. If neither identifies a language,
-English comes first within each group.
+in Bilibili’s order. It checks `asr_language` on the player, then the selected part, then
+looks for a single unambiguous language from original AI captions. If none identifies a language,
+English comes first within each group. If a track stalls or returns unusable captions, the
+extension tries the next track within a shared ten-second limit. If missing or expired
+links leave no usable captions, it refreshes the list once and tries only new links.
+
+With Extended logging enabled, look for `extract:bilibili:captions` in the extension logs.
+A successful entry includes the selected language and any `skipped` tracks. On failure,
+`error` identifies the failing lookup or lists the reason for each track, such as
+`ai-zh=timeout, ai-en=HTTP 403`. Caption links and their signatures stay out of the log.
 
 Caption timestamps and language/source diagnostics remain available for summaries and chat.
 Choose Page explicitly to summarize the page text instead. If the session has no usable
@@ -262,7 +274,7 @@ Problem: daemon must be secured; extension must discover and pair with it.
     - `extractOnly?: boolean` (when `true`, returns extracted content without summarizing; requires `mode: "url"`)
     - `text?: string` (required for `mode: "page"`; optional for `auto`)
     - `truncated?: boolean` (optional; indicates extracted `text` was shortened)
-  - 200 JSON: `{ ok: true, id }`
+  - A summary returns `{ ok: true, id }` for streaming. An extract-only request returns `{ ok: true, extracted }` directly, with optional `slides` and no event stream.
 - `GET /v1/summarize/<id>/slides/events`
   - Headers: `Authorization: Bearer <token>`
   - SSE stream of slide updates (`slides`, `status`, `done`, `error`) independent of summary stream.

@@ -1,5 +1,6 @@
 import { availableUiLocales } from "@steipete/summarize-core/localization/messages";
 import { Command, Option, type Argument } from "commander";
+import { parseDiarizationMode } from "../flags.js";
 import {
   type CliLocale,
   type CliMessageKey,
@@ -39,13 +40,9 @@ export function buildProgram(locale: CliLocale = "en") {
       ).choices(["auto", "whisper", "parakeet", "canary"]),
     )
     .addOption(
-      new Option(
-        "--diarize [provider]",
-        t(
-          "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai",
-        ),
-      )
-        .choices(["auto", "elevenlabs", "openai"])
+      new Option("--diarize [provider]", t("help.diarize"))
+        .choices(["auto", "elevenlabs"])
+        .argParser(parseDiarizationMode)
         .preset("auto"),
     )
     .addOption(

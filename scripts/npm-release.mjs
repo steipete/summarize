@@ -12,7 +12,7 @@ export const integrityOf = (bytes) =>
   `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 
 // Only a registry 404 means absent. Auth, network, and server errors fail closed.
-export async function checkExisting(pkg, request = fetch) {
+export async function checkExisting(pkg, request = fetch, { waitForTarball = false } = {}) {
   const response = await request(`${registry}/${encodeURIComponent(pkg.name)}/${pkg.version}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${pkg.name}: registry returned HTTP ${response.status}`);
@@ -25,7 +25,13 @@ export async function checkExisting(pkg, request = fetch) {
     throw new Error(`${pkg.name}@${pkg.version}: published bytes do not match this build`);
   }
   const tarball = await request(metadata.dist.tarball);
-  if (!tarball.ok || integrityOf(Buffer.from(await tarball.arrayBuffer())) !== pkg.integrity) {
+  if (!tarball.ok) {
+    await tarball.body?.cancel();
+    // Registry metadata can propagate before the tarball. Preflight must never republish it.
+    if (waitForTarball && tarball.status === 404) return null;
+    throw new Error(`${pkg.name}@${pkg.version}: tarball returned HTTP ${tarball.status}`);
+  }
+  if (integrityOf(Buffer.from(await tarball.arrayBuffer())) !== pkg.integrity) {
     throw new Error(`${pkg.name}@${pkg.version}: downloaded tarball does not match this build`);
   }
   return metadata;
@@ -40,7 +46,7 @@ export async function checkAll(built, request = fetch) {
 export async function waitForPackage(pkg) {
   // npm processes new publications asynchronously, sometimes for several minutes.
   for (let attempt = 0; attempt < 120; attempt++) {
-    const metadata = await checkExisting(pkg);
+    const metadata = await checkExisting(pkg, fetch, { waitForTarball: true });
     if (metadata) return metadata;
     await new Promise((done) => setTimeout(done, 5000));
   }
@@ -73,7 +79,7 @@ async function main() {
       return { name, version, tarball, integrity: integrityOf(await readFile(tarball)) };
     }),
   );
-  const existing = await checkAll(built);
+  const existing = mode === "verify" ? [] : await checkAll(built);
   if (mode === "check") {
     for (let i = 0; i < built.length; i++) {
       console.log(

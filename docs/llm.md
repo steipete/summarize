@@ -109,7 +109,7 @@ The model picker omits retired Claude models, including Sonnet 4.5 (retired Nove
   - Config default: `output.length` in `~/.summarize/config.json`.
   - Output format is Markdown. Default URL summaries separate paragraphs, headings, and lists with blank lines; multi-point material uses descriptive headings or short bullets when they improve scanability.
 - `--force-summary`
-  - Always run the LLM even when extracted content is shorter than the requested length.
+  - Require a summary even when extracted content is shorter than the requested length. Exit with an error if all model attempts fail or none is available.
 - `--max-output-tokens <count>`
   - Hard cap for output tokens (optional).
   - If omitted, no max token parameter is sent (provider default).

@@ -132,6 +132,60 @@ describe("chrome panel summarize", () => {
     }
   });
 
+  it("does not ask the daemon to retry a blocked Bilibili request", async () => {
+    const harness = createHarness();
+    const url = "https://www.bilibili.com/video/BV1ipnr6cExW/";
+    vi.stubGlobal("chrome", {
+      scripting: {
+        executeScript: async () => [
+          { result: { ok: false, reason: "blocked", error: "Bilibili player: HTTP 412" } },
+        ],
+      },
+    });
+    try {
+      await harness.summarize({
+        getActiveTab: vi.fn(async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" })),
+      });
+      expect(harness.fetchImpl).not.toHaveBeenCalled();
+      expect(harness.sent).toMatchObject([
+        { type: "run:error", localized: { key: "error.bilibiliCaptionsUnavailable" } },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps caption diagnostics distinct from a daemon URL transcription request failure", async () => {
+    const harness = createHarness();
+    const url = "https://www.bilibili.com/video/BV1ipnr6cExW/?p=2";
+    const logPanel = vi.fn();
+    const error = "Bilibili captions: ai-zh=timeout";
+    vi.stubGlobal("chrome", {
+      scripting: {
+        executeScript: async () => [{ result: { ok: false, reason: "failed", error } }],
+      },
+    });
+    try {
+      harness.fetchImpl.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await harness.summarize({
+        getActiveTab: vi.fn(async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" })),
+        logPanel,
+      });
+      expect(logPanel).toHaveBeenCalledWith("extract:bilibili:captions", { ok: false, error });
+      const [, init] = harness.fetchImpl.mock.calls[0];
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        url,
+        mode: "url",
+        videoMode: "transcript",
+      });
+      expect(harness.sent).toMatchObject([
+        { type: "run:error", localized: { key: "error.fetch" } },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("honors a manual context-menu request with Auto off and rejects a changed target", async () => {
     const harness = createHarness();
     const loadSettings = vi.fn(async () => ({

@@ -1,8 +1,7 @@
 import { isOnnxCliConfigured, resolvePreferredOnnxModel } from "../../../transcription/onnx-cli.js";
 import {
-  buildDiarizationModelChain,
+  ELEVENLABS_DIARIZATION_MODEL,
   isWhisperCppReady,
-  resolveDiarizationProviderOrder,
   resolveWhisperCppModelNameForDisplay,
   type DiarizationPreference,
 } from "../../../transcription/whisper.js";
@@ -120,18 +119,10 @@ export async function resolveTranscriptionStartInfo({
   const availability = await resolveTranscriptionAvailability(options);
 
   if (diarization) {
-    const providers = resolveDiarizationProviderOrder({
-      preference: diarization,
-      elevenlabsApiKey: availability.hasElevenLabs ? "1" : null,
-      openaiApiKey: availability.hasOpenai ? "1" : null,
-    });
     return {
       availability,
-      providerHint:
-        providers.length > 0
-          ? (providers.join("->") as TranscriptionProviderHint)
-          : ("unknown" as const),
-      modelId: buildDiarizationModelChain(providers),
+      providerHint: availability.hasElevenLabs ? "elevenlabs" : "unknown",
+      modelId: availability.hasElevenLabs ? `elevenlabs/${ELEVENLABS_DIARIZATION_MODEL}` : null,
     };
   }
 
@@ -156,6 +147,7 @@ export async function resolveTranscriptionStartInfo({
 function resolveCloudModelId(availability: TranscriptionAvailability): string | null {
   const cloudModelId = buildCloudModelIdChain({
     availability,
+    env: availability.effectiveEnv,
     geminiModelId: availability.geminiModelId,
     deepgramModelId: availability.deepgramModelId,
   });

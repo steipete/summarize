@@ -52,3 +52,16 @@ export function resolveOpenAiWhisperBaseUrl({
 
   return defaultBaseUrl;
 }
+
+export function resolveOpenAiTranscription(options: {
+  explicitBaseUrl?: string | null;
+  env?: Env;
+}) {
+  const baseUrl = resolveOpenAiWhisperBaseUrl(options).replace(/\/+$/, "");
+  const native = URL.parse(baseUrl)?.origin === "https://api.openai.com";
+  return {
+    baseUrl,
+    model: native ? "gpt-transcribe" : "whisper-1",
+    usdPerMinute: native ? 0.0045 : 0.006,
+  };
+}

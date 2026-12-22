@@ -9,7 +9,7 @@ type UrlFetchFlags = {
   videoMode: "auto" | "transcript" | "understand";
   embeddedVideoMode: "auto" | "off" | "prefer" | "both";
   transcriptTimestamps: boolean;
-  transcriptDiarization: "auto" | "elevenlabs" | "openai" | null;
+  transcriptDiarization: "auto" | "elevenlabs" | null;
   firecrawlMode: "off" | "auto" | "always";
   slides: object | null;
   throwOnAssetLikeHtmlError?: boolean;

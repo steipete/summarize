@@ -100,10 +100,10 @@ describe("podcast transcript provider - more branches 3", () => {
     expect(result.notes).toContain("Remote media too large");
   });
 
-  it("covers the capped-bytes path when ffmpeg is unavailable", async () => {
+  it("handles an overestimated enclosure length without ffmpeg", async () => {
     const { fetchTranscript } = await importPodcastProviderWithFfmpeg("ffmpeg-missing");
     const enclosureUrl = "https://example.com/episode.mp3";
-    const xml = `<rss><channel><item><title>Ep</title><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
+    const xml = `<rss><channel><item><title>Ep</title><itunes:duration>60</itunes:duration><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
 
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();

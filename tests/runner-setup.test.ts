@@ -57,13 +57,13 @@ describe("runner setup", () => {
 
   it("leaves color env untouched when --no-color is absent", () => {
     const { normalizedArgv, envForRun } = prepareRunEnvironment(
-      ["--diarize", "openai", "https://www.youtube.com/watch?v=abcdefghijk"],
+      ["--diarize", "elevenlabs", "https://www.youtube.com/watch?v=abcdefghijk"],
       { HOME: mkdtempSync(join(tmpdir(), "summarize-runner-setup-")), FORCE_COLOR: "1" },
     );
 
     expect(normalizedArgv).toEqual([
       "--diarize",
-      "openai",
+      "elevenlabs",
       "https://www.youtube.com/watch?v=abcdefghijk",
     ]);
     expect(envForRun.FORCE_COLOR).toBe("1");

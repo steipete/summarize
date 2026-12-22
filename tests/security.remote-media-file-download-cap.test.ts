@@ -112,6 +112,22 @@ describe("remote media temp-file download cap", () => {
     ).rejects.toThrow("Remote media too large");
   });
 
+  it("refuses a partial response to a full media download", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "summarize-media-partial-"));
+    try {
+      await expect(
+        downloadToFile(
+          async () => new Response(new Uint8Array([1, 2]), { status: 206 }),
+          "https://example.com/episode.mp3",
+          join(dir, "episode.mp3"),
+          { totalBytes: null, maxBytes: 32 },
+        ),
+      ).rejects.toThrow("unexpected partial");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("checks strict overflow beyond the retained in-memory prefix", async () => {
     const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect(init?.headers).toMatchObject({ Range: "bytes=0-2" });

@@ -1,6 +1,5 @@
 import {
-  buildMissingDiarizationProviderMessage,
-  resolveDiarizationProviderOrder,
+  MISSING_DIARIZATION_KEY,
   type DiarizationPreference,
 } from "../../../transcription/whisper.js";
 import { buildMissingTranscriptionProviderNote } from "../../../transcription/whisper/provider-setup.js";
@@ -28,20 +27,13 @@ export async function resolveTranscriptProviderCapabilities({
   diarization?: DiarizationPreference | null;
 }): Promise<TranscriptProviderCapabilities> {
   const availability = await resolveTranscriptionAvailability({ transcription });
-  const diarizationProviders = diarization
-    ? resolveDiarizationProviderOrder({
-        preference: diarization,
-        elevenlabsApiKey: transcription.elevenlabsApiKey,
-        openaiApiKey: transcription.openaiApiKey,
-      })
-    : [];
-  const canTranscribe = diarization ? diarizationProviders.length > 0 : availability.hasAnyProvider;
+  const canTranscribe = diarization ? availability.hasElevenLabs : availability.hasAnyProvider;
   return {
     availability,
     canTranscribe,
     canRunYtDlp: Boolean(ytDlpPath && canTranscribe),
     missingProviderNote: diarization
-      ? buildMissingDiarizationProviderMessage(diarization)
+      ? MISSING_DIARIZATION_KEY
       : buildMissingTranscriptionProviderNote(),
   };
 }

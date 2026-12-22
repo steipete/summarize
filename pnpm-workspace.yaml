@@ -24,6 +24,10 @@ overrides:
   "multimatch>minimatch": 11.0.13
   nanoid: 3.3.20
   node-forge: 1.4.5
+  # Cheerio 1.2 pins the affected parse5 7 family in web-ext's HTML linter.
+  "cheerio>parse5": 8.1.1
+  "cheerio>parse5-htmlparser2-tree-adapter": 8.0.2
+  "cheerio>parse5-parser-stream": 8.1.1
   protobufjs: 7.6.6
   sharp: 0.35.6
   shell-quote: 1.12.0
@@ -31,7 +35,7 @@ overrides:
   tmp: 0.2.7
   "cheerio>undici": 7.30.5
   uuid: 14.0.3
-  vite: 8.4.2
+  vite: 8.4.4
   # Provider requests use plain JSON schemas, not the SDKs' optional Zod helpers.
   "openai>zod": "-"
   "@anthropic-ai/sdk>zod": "-"

@@ -35,7 +35,7 @@ export type SpeakerIdentificationSettings = {
 export type ResolveSpeakerIdentificationInput = {
   config: SpeakersConfig | null | undefined;
   sourceUrl: string;
-  diarization: "auto" | "elevenlabs" | "openai" | null;
+  diarization: "auto" | "elevenlabs" | null;
   profileArg: string | null;
   anchorArgs: readonly string[];
   identifyOverride: boolean | null;

@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "Uitvoertaal: auto (taal van de bron), en, de, english, german, ... (standaard: auto; instelbaar in ~/.summarize/config.json via output.language)",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "Bron van YouTube-transcript: auto, web, no-auto (automatische ondertitels overslaan), yt-dlp, apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "Lokale transcriptie: auto (standaard), whisper, parakeet, canary; Groq wordt nog steeds eerst gebruikt als er een sleutel is",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "Voeg sprekerlabels toe aan YouTube of directe audio/video: auto (ElevenLabs, daarna OpenAI), elevenlabs, openai.",
+  "help.diarize": "Voeg met ElevenLabs sprekerlabels toe aan YouTube of directe audio en video.",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "Koppel sprekerlabels aan echte namen met tijdankers en OpenAI-context.",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "Behoud algemene sprekerlabels, ook als sprekeridentificatie is ingesteld.",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "Sprekerprofiel uit ~/.summarize/config.json (activeert --identify-speakers).",

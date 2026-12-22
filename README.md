@@ -27,7 +27,7 @@ npm install --global @steipete/summarize
 brew install summarize
 ```
 
-The npm package requires Node.js 24 or newer. Homebrew/core and the [macOS archives on GitHub Releases](https://github.com/steipete/summarize/releases/latest) provide standalone builds. See the [installation guide](docs/install.md) for optional media tools and platform notes.
+The npm package requires Node.js 24 or newer. Homebrew installs Node.js for you. The [macOS archives on GitHub Releases](https://github.com/steipete/summarize/releases/latest) include their own runtime. See the [installation guide](docs/install.md) for optional media tools and platform notes.
 
 ## Quick start
 

@@ -55,7 +55,7 @@ describe("Twitter Syndication transcript routing", () => {
         mediaTranscript: "prefer",
         cacheMode: "bypass",
         transcriptTimestamps: true,
-        transcriptDiarization: "openai",
+        transcriptDiarization: "elevenlabs",
         transcriptVideoDownload: true,
       },
       deps,
@@ -66,7 +66,7 @@ describe("Twitter Syndication transcript routing", () => {
       mediaTranscriptMode: "prefer",
       cacheMode: "bypass",
       transcriptTimestamps: true,
-      transcriptDiarization: "openai",
+      transcriptDiarization: "elevenlabs",
       transcriptVideoDownload: true,
       fileMtime: null,
     });

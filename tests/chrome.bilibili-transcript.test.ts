@@ -4,7 +4,10 @@ import { parseBilibiliPageVideo } from "../apps/chrome-extension/src/lib/bilibil
 
 const videoUrl = "https://www.bilibili.com/video/BV1ipnr6cExW/";
 const cid = 42932375196;
+const aid = 117479317706862;
 const captionUrl = "https://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/fixture";
+const originalUrl = (part: number) =>
+  `//aisubtitle.hdslb.com/bfs/ai_subtitle/prod/${aid}${part}${"a".repeat(32)}`;
 
 function track(lan = "ai-en", subtitle_url = captionUrl) {
   return { lan, subtitle_url, is_lock: false, type: lan.startsWith("ai-") ? 1 : 0 };
@@ -22,7 +25,7 @@ describe("Bilibili captions in the active browser tab", () => {
     href = videoUrl;
     view = {
       code: 0,
-      data: { bvid: "BV1ipnr6cExW", pages: [{ page: 1, cid, duration: 567 }] },
+      data: { bvid: "BV1ipnr6cExW", aid, pages: [{ page: 1, cid, duration: 567 }] },
     };
     metadata = { code: 0, data: { cid, subtitle: { subtitles: [track()] } } };
     captions = {
@@ -41,7 +44,7 @@ describe("Bilibili captions in the active browser tab", () => {
       const payload =
         url.pathname === "/x/web-interface/view"
           ? view
-          : url.pathname === "/x/player/wbi/v2"
+          : url.pathname === "/x/player/wbi/v2" || url.pathname === "/x/player/v2"
             ? metadata
             : captions;
       return new Response(JSON.stringify(payload), { status: 200 });
@@ -59,7 +62,10 @@ describe("Bilibili captions in the active browser tab", () => {
     vi.stubGlobal("chrome", { scripting: { executeScript } });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("retrieves timestamped AI captions with login only on Bilibili's API", async () => {
     const result = await extractBilibiliTranscriptInTab(7, 10_000, videoUrl);
@@ -128,6 +134,323 @@ describe("Bilibili captions in the active browser tab", () => {
     metadata = { code: 0, data: { cid, asr_language, subtitle: { subtitles } } };
     return extractBilibiliTranscriptInTab(7, 10_000, href);
   };
+
+  const aiTracks = ["en", "ja", "zh", "ko", "fr"].map((language) => ({
+    ...track(`ai-${language}`, `//aisubtitle.hdslb.com/bfs/ai_subtitle/prod/${language}?part=1`),
+    ai_type: language === "zh" ? 0 : 1,
+  }));
+
+  const stallRequest = (path: string) => {
+    vi.useFakeTimers();
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation((url, options) => {
+      if (!String(url).includes(path)) return normalFetch(url, options);
+      return new Promise((_, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    });
+  };
+
+  it("tries English if the original AI track stalls, within the overall deadline", async () => {
+    stallRequest("/zh?");
+    const result = choose(aiTracks, "cmn");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await result).toMatchObject({ ok: true, language: "ai-en", generated: true });
+    expect(fetchImpl.mock.calls.slice(2).map(([url]) => String(url))).toEqual([
+      `https:${aiTracks[2]!.subtitle_url}`,
+      `https:${aiTracks[0]!.subtitle_url}`,
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("uses the current page's matching part when the public view API would return 412", async () => {
+    vi.stubGlobal("__INITIAL_STATE__", { videoData: (view as { data: unknown }).data });
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation((url, options) =>
+      String(url).includes("/web-interface/view")
+        ? Promise.resolve(new Response("", { status: 412 }))
+        : normalFetch(url, options),
+    );
+    expect(await choose(aiTracks, "cmn")).toMatchObject({ ok: true, language: "ai-zh" });
+    expect(fetchImpl.mock.calls[0]?.[0]).toContain(`cid=${cid}`);
+  });
+
+  it("ignores stale page state and verifies the selected CID on the player response", async () => {
+    vi.stubGlobal("__INITIAL_STATE__", {
+      videoData: { bvid: "BV1111111111", pages: [{ page: 1, cid: 1 }] },
+    });
+    metadata = { code: 0, data: { cid: 1, subtitle: { subtitles: aiTracks } } };
+    expect(await extractBilibiliTranscriptInTab(7, 10_000, href)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("CID mismatch"),
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["", 0],
+    [captionUrl, 403],
+    [captionUrl, 404],
+  ] as const)(
+    "refreshes the JSON inventory once for a missing or expired AI URL (%s)",
+    async (url, status) => {
+      const normalFetch = fetchImpl.getMockImplementation()!;
+      let reads = 0;
+      fetchImpl.mockImplementation(async (input, options) => {
+        if (String(input).includes("/x/player/") && ++reads === 2) {
+          metadata = { code: 0, data: { cid, subtitle: { subtitles: aiTracks } } };
+        }
+        if (String(input) === captionUrl) return new Response("", { status });
+        return normalFetch(input, options);
+      });
+      expect(await choose([track("ai-zh", url)])).toMatchObject({ ok: true, language: "ai-zh" });
+      expect(reads).toBe(2);
+      expect(fetchImpl.mock.calls.at(-1)?.[1]?.credentials).toBe("omit");
+    },
+  );
+
+  it("identifies each failed AI track without logging URLs, query strings or exceptions", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) => {
+      if (String(url).includes("/zh?")) return new Response("expired", { status: 403 });
+      if (String(url).includes("/en?")) throw new TypeError(`Cannot load ${url}`);
+      if (String(url).includes("/ja?")) return new Response("<html>");
+      return normalFetch(url, options);
+    });
+    const result = await choose([
+      ...aiTracks.slice(0, 3),
+      track("ai-ko", ""),
+      track("ai-fr", "https://untrusted.example/test?part=1"),
+    ]);
+    if (result.ok) throw new Error("Expected caption failure");
+    expect(result.error).toContain("ai-zh=HTTP 403");
+    expect(result.error).toContain("ai-en=network");
+    expect(result.error).toContain("ai-ja=invalid JSON");
+    expect(result.error).toContain("ai-ko=missing URL");
+    expect(result.error).toContain("ai-fr=blocked host");
+    expect(result.error).not.toMatch(/part=|hdslb|untrusted|https:|Cannot load/);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+  });
+
+  it("keeps the original failure if a fresh inventory is unavailable", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (input, options) => {
+      if (String(input) !== captionUrl) return normalFetch(input, options);
+      metadata = { code: -400 };
+      return new Response("", { status: 403 });
+    });
+    expect(await choose([track("ai-zh")])).toMatchObject({
+      ok: false,
+      error: "Bilibili captions: ai-zh=HTTP 403, refresh=API code -400",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("reports a signed-out inventory separately from a failed caption download", async () => {
+    metadata = { code: 0, data: { cid, need_login_subtitle: true, subtitle: { subtitles: [] } } };
+    expect(await extractBilibiliTranscriptInTab(7, 10_000, href)).toMatchObject({
+      ok: false,
+      error: "Bilibili player: login required for captions",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([403, 503])(
+    "uses the other player JSON endpoint for the same part after HTTP %i",
+    async (status) => {
+      const normalFetch = fetchImpl.getMockImplementation()!;
+      fetchImpl.mockImplementation(async (input, options) =>
+        String(input).includes("/wbi/")
+          ? new Response("", { status })
+          : normalFetch(input, options),
+      );
+      expect(await choose([track("ai-zh", originalUrl(cid))], "cmn")).toMatchObject({
+        ok: true,
+        language: "ai-zh",
+      });
+      expect(fetchImpl.mock.calls[2]).toEqual([
+        `https://api.bilibili.com/x/player/v2?bvid=BV1ipnr6cExW&cid=${cid}`,
+        expect.objectContaining({ credentials: "include", redirect: "error" }),
+      ]);
+      expect(fetchImpl.mock.calls.at(-1)?.[1]?.credentials).toBe("omit");
+    },
+  );
+
+  it("leaves time for the second player endpoint when the first stalls", async () => {
+    stallRequest("/wbi/");
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) => {
+      if (String(url).includes("/prod/")) {
+        await new Promise<void>((resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          setTimeout(resolve, 2_000);
+        });
+      }
+      return normalFetch(url, options);
+    });
+    const original = track("ai-zh", originalUrl(cid));
+    const result = choose([original, aiTracks[0], aiTracks[1], original], "cmn");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await result).toMatchObject({ ok: true, language: "ai-zh" });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("rejects foreign AI objects even when their part ID starts with the selected CID", async () => {
+    const result = await choose([track("ai-zh", originalUrl(cid * 10)), aiTracks[0]], "cmn");
+    expect(result).toMatchObject({ ok: true, language: "ai-en", skipped: "ai-zh=part mismatch" });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("requires part evidence on the alternate endpoint even when the player echoes the CID", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) =>
+      String(url).includes("/wbi/") ? new Response("", { status: 503 }) : normalFetch(url, options),
+    );
+    expect(await choose([track("ai-zh", originalUrl(cid + 1)), aiTracks[0]], "cmn")).toMatchObject({
+      ok: false,
+      error: "Bilibili captions: ai-zh=part mismatch, ai-en=unverified part",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops at a Bilibili risk-control response", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) =>
+      String(url).includes("/wbi/") ? new Response("", { status: 412 }) : normalFetch(url, options),
+    );
+    expect(await choose(aiTracks)).toMatchObject({
+      ok: false,
+      reason: "blocked",
+      error: "Bilibili player: HTTP 412",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([-352, -412, -509, -799])("stops on a JSON block or rate limit (%i)", async (code) => {
+    metadata = { code };
+    expect(await extractBilibiliTranscriptInTab(7, 10_000, href)).toMatchObject({
+      ok: false,
+      reason: "blocked",
+      error: `Bilibili player: API code ${code}`,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops downloads and cancels a pending inventory refresh on HTTP 412", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) =>
+      String(url).includes("/en?") ? new Response("", { status: 412 }) : normalFetch(url, options),
+    );
+    expect(await choose([track("ai-zh", ""), aiTracks[0], aiTracks[1]], "cmn")).toMatchObject({
+      ok: false,
+      reason: "blocked",
+      error: "Bilibili captions: ai-zh=missing URL, ai-en=HTTP 412",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("leaves time to refresh missing links if the final track stalls", async () => {
+    stallRequest("/en?");
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    let reads = 0;
+    fetchImpl.mockImplementation((input, options) => {
+      if (String(input).includes("/x/player/") && ++reads === 2) {
+        metadata = { code: 0, data: { cid, subtitle: { subtitles: aiTracks } } };
+      }
+      return normalFetch(input, options);
+    });
+    const result = choose([track("ai-zh", ""), aiTracks[0]], "cmn");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await result).toMatchObject({
+      ok: true,
+      language: "ai-zh",
+      skipped: "ai-zh=missing URL, ai-en=timeout",
+    });
+    expect(reads).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reports both player failures without including exception text", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) => {
+      if (String(url).includes("/wbi/")) throw new Error("request URL omitted");
+      if (String(url).includes("/player/v2")) return new Response("", { status: 503 });
+      return normalFetch(url, options);
+    });
+    expect(await choose(aiTracks)).toMatchObject({
+      ok: false,
+      error: "Bilibili player v2 after WBI network: HTTP 503",
+    });
+  });
+
+  it("checks the alternate player response against the current part too", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (input, options) =>
+      String(input).includes("/wbi/") ? Response.json({ code: -403 }) : normalFetch(input, options),
+    );
+    metadata = { code: 0, data: { cid: 1, subtitle: { subtitles: aiTracks } } };
+    expect(await extractBilibiliTranscriptInTab(7, 10_000, href)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("CID mismatch"),
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["", "und"])(
+    "uses the selected part's speech language for player language '%s'",
+    async (language) => {
+      href = `${videoUrl}?p=2`;
+      view = {
+        code: 0,
+        data: {
+          bvid: "BV1ipnr6cExW",
+          pages: [
+            { page: 1, cid: 1, asr_language: "eng" },
+            { page: 2, cid, asr_language: "cmn" },
+          ],
+        },
+      };
+      expect(await choose([track("en"), track("zh-Hans")], language)).toMatchObject({
+        ok: true,
+        language: "zh-Hans",
+        generated: false,
+      });
+    },
+  );
+
+  it("falls back to the next track after invalid cues without refreshing the list", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (input, options) =>
+      String(input).includes("/zh?") ? Response.json({ body: [] }) : normalFetch(input, options),
+    );
+    expect(await choose(aiTracks)).toMatchObject({
+      ok: true,
+      language: "ai-en",
+      skipped: "ai-zh=no valid cues",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("rejects the wrong video even when the player echoes the requested CID", async () => {
+    metadata = { code: 0, data: { bvid: "BV1111111111", cid, subtitle: { subtitles: aiTracks } } };
+    expect(await extractBilibiliTranscriptInTab(7, 10_000, href)).toMatchObject({
+      ok: false,
+      error: "Bilibili player: BVID mismatch",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the original AI language even if its URL is missing and flags are strings", async () => {
+    expect(
+      await choose([
+        track("en"),
+        track("zh-Hans"),
+        { ...track("zh", ""), type: "1", ai_type: "0" },
+        { ...track("en"), type: "1", ai_type: "1" },
+      ]),
+    ).toMatchObject({ ok: true, language: "zh-Hans", generated: false });
+  });
 
   it("keeps human captions ahead of AI English even when the speech is English", async () => {
     expect(await choose([track("ai-en"), track("ja")], "eng")).toMatchObject({

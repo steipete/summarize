@@ -45,11 +45,10 @@ describe("CLI media diarization integration", () => {
       const stderr = collectStream();
       const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input.toString();
-        expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
+        expect(url).toBe("https://api.elevenlabs.io/v1/speech-to-text");
         const form = init?.body as FormData;
-        expect(form.get("model")).toBe("gpt-4o-transcribe-diarize");
-        expect(form.get("response_format")).toBe("diarized_json");
-        expect(form.get("chunking_strategy")).toBe("auto");
+        expect(form.get("model_id")).toBe("scribe_v2");
+        expect(form.get("diarize")).toBe("true");
         const file = form.get("file") as File;
         expect(file.name).toBe(extension === "mp4" ? "audio.mp3" : "interview.mp3");
         expect(file.type).toBe("audio/mpeg");
@@ -58,9 +57,9 @@ describe("CLI media diarization integration", () => {
         }
         return new Response(
           JSON.stringify({
-            segments: [
-              { start: 0, end: 1, speaker: "A", text: "Welcome." },
-              { start: 1.25, end: 2, speaker: "B", text: "Thanks." },
+            words: [
+              { start: 0, end: 1, speaker_id: "A", text: "Welcome." },
+              { start: 1.25, end: 2, speaker_id: "B", text: "Thanks." },
             ],
           }),
           { status: 200, headers: { "content-type": "application/json" } },
@@ -75,7 +74,7 @@ describe("CLI media diarization integration", () => {
             "--metrics",
             "off",
             "--diarize",
-            "openai",
+            "auto",
             ...(timestamps ? ["--timestamps"] : []),
             ...(identifySpeakers
               ? [
@@ -94,7 +93,7 @@ describe("CLI media diarization integration", () => {
           {
             env: {
               HOME: root,
-              OPENAI_API_KEY: "test-openai",
+              ELEVENLABS_API_KEY: "test-elevenlabs",
               PATH: "/nonexistent",
             },
             fetch: fetchMock as typeof fetch,
@@ -119,13 +118,13 @@ describe("CLI media diarization integration", () => {
           expect(config.speakers?.sources?.[mediaPath]).toMatchObject({
             profile: "local-interview",
             mappings: {
-              "Speaker A": "Alice",
-              "Speaker B": "Bob",
+              "Speaker 1": "Alice",
+              "Speaker 2": "Bob",
             },
           });
         } else {
-          expect(stdout.getText()).toContain("Speaker A: Welcome.");
-          expect(stdout.getText()).toContain("Speaker B: Thanks.");
+          expect(stdout.getText()).toContain("Speaker 1: Welcome.");
+          expect(stdout.getText()).toContain("Speaker 2: Thanks.");
         }
       } finally {
         rmSync(root, { recursive: true, force: true });

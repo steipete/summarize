@@ -29,7 +29,7 @@ export type AssetSummaryContext = {
   outputLanguage: OutputLanguage;
   videoMode: "auto" | "transcript" | "understand";
   transcriptTimestamps: boolean;
-  transcriptDiarization: "auto" | "elevenlabs" | "openai" | null;
+  transcriptDiarization: "auto" | "elevenlabs" | null;
   speakerIdentification: SpeakerIdentificationSettings | null;
   configPath: string | null;
   fixedModelSpec: FixedModelSpec | null;

@@ -64,51 +64,42 @@ describe("podcast provider - transcribeMediaUrl branch coverage", () => {
     vi.stubEnv("SUMMARIZE_DISABLE_FFMPEG_WASM", "1");
   });
 
-  it("handles ffmpeg missing by downloading capped bytes and noting the limitation", async () => {
-    const { fetchTranscript } = await importPodcastProvider({ spawnPlan: "ffmpeg-missing" });
-    const enclosureUrl = "https://example.com/episode.mp3";
-    const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
-
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const method = (init?.method ?? "GET").toUpperCase();
-      if (method === "HEAD") {
-        return new Response(null, {
-          status: 200,
-          headers: { "content-type": "audio/mpeg", "content-length": String(30 * 1024 * 1024) },
+  it.each([30_000_000, 20_000_000, null])(
+    "never transcribes just the beginning of an oversized enclosure without FFmpeg (size %s)",
+    async (size) => {
+      const { fetchTranscript } = await importPodcastProvider({ spawnPlan: "ffmpeg-missing" });
+      const xml =
+        '<rss><channel><item><enclosure url="https://example.com/episode.mp3" type="audio/mpeg"/></item></channel></rss>';
+      const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "HEAD")
+          return new Response(null, {
+            headers: {
+              "content-type": "audio/mpeg",
+              ...(size ? { "content-length": String(size) } : {}),
+            },
+          });
+        const partial = Boolean(new Headers(init?.headers).get("range"));
+        return new Response(new Uint8Array(partial ? 25_000_000 : 30_000_000), {
+          status: partial ? 206 : 200,
+          headers: partial ? { "content-range": "bytes 0-24999999/30000000" } : {},
         });
+      });
+      const openaiFetch = vi.fn(async () => Response.json({ text: "only the beginning" }));
+      try {
+        vi.stubGlobal("fetch", openaiFetch);
+        const result = await fetchTranscript(
+          { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
+          { ...baseOptions, fetch: fetchImpl },
+        );
+        expect(openaiFetch).not.toHaveBeenCalled();
+        expect(result.text).toBeNull();
+        expect(result.notes).toMatch(/install ffmpeg/i);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.doUnmock("node:child_process");
       }
-      expect(init?.headers).toMatchObject({ Range: expect.stringMatching(/^bytes=0-/) });
-      expect(url).toBe(enclosureUrl);
-      return new Response(new Uint8Array([1, 2, 3]), {
-        status: 200,
-        headers: { "content-type": "audio/mpeg" },
-      });
-    });
-
-    const openaiFetch = vi.fn(async () => {
-      return new Response(JSON.stringify({ text: "ok" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    });
-
-    try {
-      vi.stubGlobal("fetch", openaiFetch);
-      const result = await fetchTranscript(
-        { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
-        { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
-      );
-
-      expect(result.source).toBe("whisper");
-      expect(result.text).toBe("ok");
-      expect(String(result.notes)).toContain("ffmpeg not available");
-    } finally {
-      vi.unstubAllGlobals();
-      vi.doUnmock("node:child_process");
-    }
-  });
+    },
+  );
 
   it("transcribes a podcast enclosure through Deepgram", async () => {
     const { fetchTranscript } = await importPodcastProvider({ spawnPlan: "ffmpeg-missing" });
@@ -278,7 +269,7 @@ describe("podcast provider - transcribeMediaUrl branch coverage", () => {
     expect(result.notes).toContain("Remote media too large");
   });
 
-  it("honors smaller configured remote media caps on in-memory downloads", async () => {
+  it("honors smaller configured remote media caps on file downloads", async () => {
     const { fetchTranscript } = await importPodcastProvider({ spawnPlan: "ffmpeg-missing" });
     const enclosureUrl = "https://example.com/episode.mp3";
     const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
@@ -288,9 +279,9 @@ describe("podcast provider - transcribeMediaUrl branch coverage", () => {
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();
       if (method === "HEAD") {
-        throw new Error("no head");
+        return new Response(null, { headers: { "content-length": String(maxBytes) } });
       }
-      expect(init?.headers).toMatchObject({ Range: `bytes=0-${maxBytes - 1}` });
+      expect(new Headers(init?.headers).has("range")).toBe(false);
       return new Response(
         new ReadableStream<Uint8Array>({
           pull(controller) {
@@ -324,7 +315,7 @@ describe("podcast provider - transcribeMediaUrl branch coverage", () => {
     expect(result.notes).toContain("Remote media too large");
   });
 
-  it("handles capped downloads even when Response.body is null", async () => {
+  it("handles a small file download even when Response.body is null", async () => {
     const { fetchTranscript } = await importPodcastProvider({ spawnPlan: "ffmpeg-missing" });
     const enclosureUrl = "https://example.com/episode.mp3";
     const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
@@ -334,7 +325,7 @@ describe("podcast provider - transcribeMediaUrl branch coverage", () => {
       if (method === "HEAD") {
         return new Response(null, {
           status: 200,
-          headers: { "content-type": "audio/mpeg", "content-length": String(30 * 1024 * 1024) },
+          headers: { "content-type": "audio/mpeg", "content-length": "3" },
         });
       }
 
@@ -365,7 +356,7 @@ describe("podcast provider - transcribeMediaUrl branch coverage", () => {
 
       expect(result.source).toBe("whisper");
       expect(result.text).toBe("ok");
-      expect(String(result.notes)).toContain("ffmpeg not available");
+      expect(String(result.notes)).not.toContain("Transcribed first");
     } finally {
       vi.unstubAllGlobals();
       vi.doUnmock("node:child_process");

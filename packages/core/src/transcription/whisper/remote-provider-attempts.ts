@@ -1,3 +1,4 @@
+import { resolveOpenAiTranscription } from "../../openai/base-url.js";
 import { transcribeWithAssemblyAi, transcribeFileWithAssemblyAi } from "./assemblyai.js";
 import { cloudProviderLabel, type CloudProvider } from "./cloud-providers.js";
 import { MAX_OPENAI_UPLOAD_BYTES } from "./constants.js";
@@ -71,8 +72,11 @@ export async function attemptRemoteProvider(
               env: options.env,
             });
       case "fal":
-        if (source.kind !== "bytes") throw new Error("FAL transcription requires prepared bytes");
-        return transcribeWithFal(source.bytes, source.mediaType, options.falApiKey!);
+        return transcribeWithFal(
+          source.kind === "file" ? { filePath: source.filePath } : source.bytes,
+          source.mediaType,
+          options.falApiKey!,
+        );
     }
   });
 }
@@ -114,25 +118,29 @@ async function attemptOpenAi(
   chunkBytes?: TranscriptionChunking["bytes"],
 ): Promise<ProviderResult> {
   const { options, notes } = run;
-  let input = source;
-  let truncated = false;
-  if (source.bytes.byteLength > MAX_OPENAI_UPLOAD_BYTES && chunkBytes && options.openaiApiKey) {
-    if (await isFfmpegAvailable()) return { kind: "result", result: await chunkBytes(source) };
-    notes.push(
-      `Media too large for Whisper upload (${formatBytes(source.bytes.byteLength)}); transcribing first ${formatBytes(MAX_OPENAI_UPLOAD_BYTES)} only (install ffmpeg for full transcription)`,
-    );
-    input = { ...source, bytes: source.bytes.slice(0, MAX_OPENAI_UPLOAD_BYTES) };
-    truncated = true;
+  if (source.bytes.byteLength > MAX_OPENAI_UPLOAD_BYTES) {
+    if (chunkBytes && (await isFfmpegAvailable())) {
+      return { kind: "result", result: await chunkBytes(source) };
+    }
+    return {
+      kind: "error",
+      error: new Error(
+        `Media too large for OpenAI upload (${formatBytes(source.bytes.byteLength)}). Install ffmpeg to enable chunked transcription.`,
+      ),
+    };
   }
   const attempt = await transcribeWithDecodeRetry({
-    source: input,
+    source,
     provider: "openai",
+    // Skip silent native chunks without changing fallback for whole files or compatible servers.
+    allowSilence:
+      source.isChunk && resolveOpenAiTranscription({ env: options.env }).model === "gpt-transcribe",
     notes,
     transcribe: (input) =>
       transcribeWithOpenAi(input.bytes, input.mediaType, input.filename, options.openaiApiKey!, {
         env: options.env,
       }),
   });
-  run.source = truncated && attempt.kind === "error" ? source : attempt.source;
+  run.source = attempt.source;
   return attempt;
 }

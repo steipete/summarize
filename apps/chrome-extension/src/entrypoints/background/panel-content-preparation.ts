@@ -1,4 +1,9 @@
-import { message as uiMessage, resolveText, type LocalizedText } from "../../lib/i18n";
+import {
+  message as uiMessage,
+  resolveText,
+  type LocalizedDescriptor,
+  type LocalizedText,
+} from "../../lib/i18n";
 import { planMediaExtraction } from "../../lib/media-extraction-plan";
 import type { Settings } from "../../lib/settings";
 import { extractBilibiliTranscriptInTab } from "./bilibili-transcript";
@@ -28,6 +33,7 @@ export type PreparedPanelContent = {
 
 type PreparationResult =
   | { kind: "ready"; content: PreparedPanelContent }
+  | { kind: "blocked"; message: LocalizedDescriptor }
   | { kind: "stale" }
   | { kind: "superseded" };
 
@@ -98,7 +104,11 @@ export async function preparePanelContent({
     logPanel("extract:bilibili:captions", {
       ok: transcript.ok,
       ...(transcript.ok
-        ? { language: transcript.language, generated: transcript.generated }
+        ? {
+            language: transcript.language,
+            generated: transcript.generated,
+            ...(transcript.skipped ? { skipped: transcript.skipped } : {}),
+          }
         : { error: transcript.error }),
     });
     if (transcript.ok) {
@@ -119,9 +129,11 @@ export async function preparePanelContent({
         },
       };
     } else {
+      const guidance = uiMessage("error.bilibiliCaptionsUnavailable");
+      if (transcript.reason === "blocked") return { kind: "blocked", message: guidance };
       extracted = emptyExtract(tab, { hasVideo: true, hasAudio: true, hasCaptions: false });
       localTranscriptError = transcript.error;
-      localTranscriptMessage = uiMessage("error.bilibiliCaptionsUnavailable");
+      localTranscriptMessage = guidance;
     }
   } else if (extractionPlan.directYouTubeTranscript) {
     logPanel("extractor.route.start", { tabId: tab.id, preferUrl: prefersUrlMode });

@@ -164,9 +164,9 @@ describe("yt-dlp transcript helper", () => {
     (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
       new Response(
         JSON.stringify({
-          segments: [
-            { start: 0, end: 1, speaker: "A", text: "Hello." },
-            { start: 1, end: 2, speaker: "B", text: "Hi." },
+          words: [
+            { start: 0, end: 1, speaker_id: "A", text: "Hello." },
+            { start: 1, end: 2, speaker_id: "B", text: "Hi." },
           ],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -176,17 +176,17 @@ describe("yt-dlp transcript helper", () => {
     try {
       const result = await fetchTranscriptWithYtDlp({
         ytDlpPath: null,
-        openaiApiKey: "OPENAI",
-        diarization: "openai",
+        elevenlabsApiKey: "ELEVEN",
+        diarization: "elevenlabs",
         url: pathToFileURL(filePath).href,
         mediaKind: "audio",
       });
 
-      expect(result.text).toBe("Speaker A: Hello.\nSpeaker B: Hi.");
-      expect(result.provider).toBe("openai");
+      expect(result.text).toBe("Speaker 1: Hello.\nSpeaker 2: Hi.");
+      expect(result.provider).toBe("elevenlabs");
       expect(result.segments).toEqual([
-        { startMs: 0, endMs: 1000, speaker: "Speaker A", text: "Hello." },
-        { startMs: 1000, endMs: 2000, speaker: "Speaker B", text: "Hi." },
+        { startMs: 0, endMs: 1000, speaker: "Speaker 1", text: "Hello." },
+        { startMs: 1000, endMs: 2000, speaker: "Speaker 2", text: "Hi." },
       ]);
       expect(spawnMock).not.toHaveBeenCalledWith(
         expect.stringContaining("yt-dlp"),
@@ -344,7 +344,7 @@ describe("yt-dlp transcript helper", () => {
     (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
       new Response(
         JSON.stringify({
-          segments: [{ start: 0, end: 1, speaker: "A", text: "Cached." }],
+          words: [{ start: 0, end: 1, speaker_id: "A", text: "Cached." }],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       ),
@@ -352,14 +352,14 @@ describe("yt-dlp transcript helper", () => {
 
     const result = await fetchTranscriptWithYtDlp({
       ytDlpPath: "/usr/bin/yt-dlp",
-      openaiApiKey: "OPENAI",
-      diarization: "openai",
+      elevenlabsApiKey: "ELEVEN",
+      diarization: "elevenlabs",
       downloadVideo: true,
       mediaCache,
       url: "https://youtu.be/dQw4w9WgXcQ",
     });
 
-    expect(result.text).toBe("Speaker A: Cached.");
+    expect(result.text).toBe("Speaker 1: Cached.");
     expect(result.notes).toContain("shared slide video cache hit");
     expect(mediaCache.get).toHaveBeenCalledWith({
       url: "https://youtu.be/dQw4w9WgXcQ",

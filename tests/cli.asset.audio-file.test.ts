@@ -272,7 +272,7 @@ describe("cli asset inputs (media files)", () => {
       });
 
     await expect(run()).rejects.toThrow(/Media file transcription requires/);
-    await expect(run()).rejects.toThrow(/OpenAI Whisper/);
+    await expect(run()).rejects.toThrow(/OpenAI \(gpt-transcribe\)/);
     await expect(run()).rejects.toThrow(/FAL Whisper/);
     await expect(run()).rejects.toThrow(/Local ONNX/);
     await expect(run()).rejects.toThrow(/whisper\.cpp/);

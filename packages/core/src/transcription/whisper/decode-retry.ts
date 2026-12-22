@@ -16,15 +16,17 @@ export async function transcribeWithDecodeRetry({
   provider,
   notes,
   transcribe,
+  allowSilence = false,
 }: {
   source: TranscriptionBytes;
   provider: "groq" | "openai";
   notes: string[];
+  allowSilence?: boolean;
   transcribe: (source: TranscriptionBytes) => Promise<string | null>;
 }): Promise<ProviderResult & { source: TranscriptionBytes }> {
   const label = provider === "groq" ? "Groq" : "OpenAI";
   const success = (
-    text: string,
+    text: string | null,
     input = source,
   ): ProviderResult & { source: TranscriptionBytes } => ({
     kind: "result",
@@ -34,7 +36,7 @@ export async function transcribeWithDecodeRetry({
   let failure: Error;
   try {
     const text = await transcribe(source);
-    if (text) return success(text);
+    if (text || allowSilence) return success(text);
     failure = new Error(`${label} transcription returned empty text`);
   } catch (error) {
     failure = wrapError(`${label} transcription failed`, error);
@@ -50,7 +52,7 @@ export async function transcribeWithDecodeRetry({
           filename: "audio.mp3",
         };
         const text = await transcribe(converted);
-        if (text) return success(text, converted);
+        if (text || allowSilence) return success(text, converted);
         failure = new Error(`${label} transcription returned empty text after ffmpeg transcode`);
         source = converted;
       } catch (error) {

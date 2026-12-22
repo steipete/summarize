@@ -58,7 +58,7 @@ Generic embedded captions
 yt-dlp / whisper / whisper.cpp
 
 - Keep `segments = null` (plain text only).
-- Optional future: request verbose or SRT output from OpenAI/FAL when supported.
+- OpenAI `gpt-transcribe` returns text and detected languages without segment times. ElevenLabs diarization provides timed speaker segments.
 
 ## 3) Cache behavior
 

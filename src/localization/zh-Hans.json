@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "输出语言：auto（与来源一致）、en、de、english、german 等（默认：auto；可在 ~/.summarize/config.json 的 output.language 中设置）",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "YouTube 转录文本来源：auto、web、no-auto（跳过自动字幕）、yt-dlp、apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "本地转录方式：auto（默认）、whisper、parakeet、canary；配置密钥后仍优先使用 Groq",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "为 YouTube 或直接指定的音频/视频添加说话人标签：auto（先 ElevenLabs，再 OpenAI）、elevenlabs、openai。",
+  "help.diarize": "使用 ElevenLabs 为 YouTube 或直接指定的音频和视频添加说话人标签。",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "结合时间戳线索和 OpenAI 上下文，将说话人标签识别为真实姓名。",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "即使已配置说话人识别，也保留通用说话人标签。",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "使用 ~/.summarize/config.json 中的说话人配置（同时启用 --identify-speakers）。",
