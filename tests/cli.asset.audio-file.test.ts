@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
@@ -63,6 +64,7 @@ describe("cli asset inputs (media files)", () => {
         [
           "--extract",
           "--plain",
+          "--verbose",
           "--metrics",
           "off",
           "--no-cache",
@@ -82,9 +84,171 @@ describe("cli asset inputs (media files)", () => {
       );
 
       expect(stdout.getText()).toContain(`Local ${model} transcript`);
+      expect(stderr.getText()).toContain(`transcription done media file: onnx-${model}`);
+      expect(stderr.getText()).not.toContain("transcription done media file: yt-dlp");
+    },
+  );
+
+  it.each(["talk.wav", "talk.mp4"])(
+    "emits the JSON envelope for %s extraction",
+    async (filename) => {
+      const root = mkdtempSync(join(tmpdir(), "summarize-media-extract-json-"));
+      const cacheDir = join(root, "onnx");
+      const modelDir = join(cacheDir, "parakeet");
+      mkdirSync(modelDir, { recursive: true });
+      writeFileSync(join(modelDir, "model.onnx"), "fixture");
+      writeFileSync(join(modelDir, "vocab.txt"), "fixture");
+      const mediaPath = join(root, filename);
+      writeFileSync(mediaPath, "RIFF fixture WAVE");
+
+      const stdout = collectStream();
+      const stderr = collectStream();
+
+      await runCli(
+        [
+          "--extract",
+          "--json",
+          "--metrics",
+          "off",
+          "--no-cache",
+          "--no-media-cache",
+          "--transcriber",
+          "parakeet",
+          mediaPath,
+        ],
+        {
+          env: {
+            HOME: root,
+            SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1",
+            SUMMARIZE_ONNX_CACHE_DIR: cacheDir,
+            SUMMARIZE_ONNX_PARAKEET_CMD: JSON.stringify([
+              process.execPath,
+              "-e",
+              'process.stdout.write("Local media transcript")',
+              "{input}",
+            ]),
+          },
+          fetch: vi.fn(async () => {
+            throw new Error("unexpected fetch");
+          }) as unknown as typeof fetch,
+          stdout: stdout.stream,
+          stderr: stderr.stream,
+        },
+      );
+
+      const payload = JSON.parse(stdout.getText()) as Record<string, any>;
+      expect(payload.input).toMatchObject({ kind: "file", filePath: mediaPath });
+      expect(payload.extracted.content).toContain("Local media transcript");
+      expect(payload.extracted.transcriptionProvider).toBe("onnx-parakeet");
+      expect(payload).toMatchObject({ prompt: null, llm: null, metrics: null, summary: null });
       expect(stderr.getText()).toBe("");
     },
   );
+
+  it("reports piped media extraction as stdin in the JSON envelope", async () => {
+    const root = mkdtempSync(join(tmpdir(), "summarize-media-extract-stdin-"));
+    const cacheDir = join(root, "onnx");
+    const modelDir = join(cacheDir, "parakeet");
+    mkdirSync(modelDir, { recursive: true });
+    writeFileSync(join(modelDir, "model.onnx"), "fixture");
+    writeFileSync(join(modelDir, "vocab.txt"), "fixture");
+    const wavBytes = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WAVEfmt ")]);
+
+    const stdout = collectStream();
+    const stderr = collectStream();
+
+    await runCli(
+      [
+        "--extract",
+        "--json",
+        "--metrics",
+        "off",
+        "--no-cache",
+        "--no-media-cache",
+        "--transcriber",
+        "parakeet",
+        "-",
+      ],
+      {
+        env: {
+          HOME: root,
+          SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1",
+          SUMMARIZE_ONNX_CACHE_DIR: cacheDir,
+          SUMMARIZE_ONNX_PARAKEET_CMD: JSON.stringify([
+            process.execPath,
+            "-e",
+            'process.stdout.write("Piped media transcript")',
+            "{input}",
+          ]),
+        },
+        fetch: vi.fn(async () => {
+          throw new Error("unexpected fetch");
+        }) as unknown as typeof fetch,
+        stdin: Readable.from([wavBytes]),
+        stdout: stdout.stream,
+        stderr: stderr.stream,
+      },
+    );
+
+    const payload = JSON.parse(stdout.getText()) as Record<string, any>;
+    expect(payload.input).toMatchObject({ kind: "stdin" });
+    expect(payload.input).not.toHaveProperty("filePath");
+    expect(payload.extracted.content).toContain("Piped media transcript");
+    expect(payload.extracted.transcriptionProvider).toBe("onnx-parakeet");
+    expect(payload).toMatchObject({ prompt: null, llm: null, metrics: null, summary: null });
+    expect(stderr.getText()).toBe("");
+  });
+
+  it("caps local media transcripts with --max-extract-characters", async () => {
+    const root = mkdtempSync(join(tmpdir(), "summarize-media-extract-cap-"));
+    const cacheDir = join(root, "onnx");
+    const modelDir = join(cacheDir, "parakeet");
+    mkdirSync(modelDir, { recursive: true });
+    writeFileSync(join(modelDir, "model.onnx"), "fixture");
+    writeFileSync(join(modelDir, "vocab.txt"), "fixture");
+    const wavPath = join(root, "talk.wav");
+    writeFileSync(wavPath, "RIFF fixture WAVE");
+
+    const stdout = collectStream();
+
+    await runCli(
+      [
+        "--extract",
+        "--json",
+        "--metrics",
+        "off",
+        "--no-cache",
+        "--no-media-cache",
+        "--transcriber",
+        "parakeet",
+        "--max-extract-characters",
+        "40",
+        wavPath,
+      ],
+      {
+        env: {
+          HOME: root,
+          SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1",
+          SUMMARIZE_ONNX_CACHE_DIR: cacheDir,
+          SUMMARIZE_ONNX_PARAKEET_CMD: JSON.stringify([
+            process.execPath,
+            "-e",
+            'process.stdout.write("The first sentence fits. The second sentence is cut.")',
+            "{input}",
+          ]),
+        },
+        fetch: vi.fn(async () => {
+          throw new Error("unexpected fetch");
+        }) as unknown as typeof fetch,
+        stdout: stdout.stream,
+        stderr: collectStream().stream,
+      },
+    );
+
+    const payload = JSON.parse(stdout.getText()) as Record<string, any>;
+    expect(payload.extracted.content).toBe("Transcript:\nThe first sentence fits.");
+    expect(payload.extracted.truncated).toBe(true);
+  });
 
   it("detects missing transcription provider and provides setup guidance", async () => {
     mocks.streamSimple.mockClear();

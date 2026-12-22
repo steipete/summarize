@@ -3,16 +3,12 @@ import { CACHE_FORMAT_VERSION } from "@steipete/summarize-core/runtime";
 import type { LengthArg } from "./flags.js";
 import type { OutputLanguage } from "./language.js";
 
-export function hashString(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-export function hashBytes(value: Uint8Array): string {
+export function hashContent(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
 export function hashJson(value: unknown): string {
-  return hashString(JSON.stringify(value));
+  return hashContent(JSON.stringify(value));
 }
 
 export function normalizeContentForHash(content: string): string {
@@ -36,15 +32,9 @@ export function buildPromptHash(prompt: string): string {
   const instructionsContent = extractTaggedBlock(prompt, "instructions");
   const contextContent = extractTaggedBlock(prompt, "context");
 
-  // If at least one of the tags is present (even if empty), hash their contents.
-  if (instructionsContent !== null || contextContent !== null) {
-    const instructions = instructionsContent ?? "";
-    const context = contextContent ?? "";
-    return hashString(`${instructions}\n${context}`.trim());
-  }
-
-  // Fallback for prompts without any tags.
-  return hashString(prompt.trim());
+  // Empty tags count as present. Only untagged prompts use the whole prompt.
+  if (instructionsContent === null && contextContent === null) return hashContent(prompt.trim());
+  return hashContent(`${instructionsContent ?? ""}\n${contextContent ?? ""}`.trim());
 }
 
 export function buildPromptContentHash({
@@ -56,7 +46,7 @@ export function buildPromptContentHash({
 }): string | null {
   const content = extractTaggedBlock(prompt, "content") ?? fallbackContent ?? null;
   if (!content || content.trim().length === 0) return null;
-  return hashString(normalizeContentForHash(content));
+  return hashContent(normalizeContentForHash(content));
 }
 
 export function buildAttachmentContentHash({
@@ -70,7 +60,7 @@ export function buildAttachmentContentHash({
       kind: attachment.kind,
       mediaType: attachment.mediaType.toLowerCase(),
       byteLength: attachment.bytes.byteLength,
-      byteHash: hashBytes(attachment.bytes),
+      byteHash: hashContent(attachment.bytes),
     })),
   });
 }
@@ -85,32 +75,33 @@ export function buildLanguageKey(outputLanguage: OutputLanguage): string {
   return outputLanguage.kind === "auto" ? "auto" : outputLanguage.tag;
 }
 
-export function buildExtractCacheKeyValue({
+// Field selection and order are part of the persisted key format.
+export function buildExtractCacheKey({
   url,
   options,
-  formatVersion,
+  formatVersion = CACHE_FORMAT_VERSION,
 }: {
   url: string;
   options: Record<string, unknown>;
-  formatVersion: number;
+  formatVersion?: number;
 }): string {
   return hashJson({ url, options, formatVersion });
 }
 
-export function buildSummaryCacheKeyValue({
+export function buildSummaryCacheKey({
   contentHash,
   promptHash,
   model,
   lengthKey,
   languageKey,
-  formatVersion,
+  formatVersion = CACHE_FORMAT_VERSION,
 }: {
   contentHash: string;
   promptHash: string;
   model: string;
   lengthKey: string;
   languageKey: string;
-  formatVersion: number;
+  formatVersion?: number;
 }): string {
   return hashJson({
     contentHash,
@@ -122,10 +113,10 @@ export function buildSummaryCacheKeyValue({
   });
 }
 
-export function buildSlidesCacheKeyValue({
+export function buildSlidesCacheKey({
   url,
   settings,
-  formatVersion,
+  formatVersion = CACHE_FORMAT_VERSION,
 }: {
   url: string;
   settings: {
@@ -136,7 +127,7 @@ export function buildSlidesCacheKeyValue({
     maxSlides: number;
     minDurationSeconds: number;
   };
-  formatVersion: number;
+  formatVersion?: number;
 }): string {
   return hashJson({
     url,
@@ -152,83 +143,6 @@ export function buildSlidesCacheKeyValue({
   });
 }
 
-export function buildTranscriptCacheKeyValue({
-  url,
-  namespace,
-  formatVersion,
-  fileMtime,
-}: {
-  url: string;
-  namespace: string | null;
-  formatVersion: number;
-  fileMtime?: number | null;
-}): string {
-  return hashJson({
-    url,
-    namespace,
-    fileMtime: fileMtime ?? null,
-    formatVersion,
-  });
-}
-
-export function buildExtractCacheKey({
-  url,
-  options,
-}: {
-  url: string;
-  options: Record<string, unknown>;
-}): string {
-  return buildExtractCacheKeyValue({
-    url,
-    options,
-    formatVersion: CACHE_FORMAT_VERSION,
-  });
-}
-
-export function buildSummaryCacheKey({
-  contentHash,
-  promptHash,
-  model,
-  lengthKey,
-  languageKey,
-}: {
-  contentHash: string;
-  promptHash: string;
-  model: string;
-  lengthKey: string;
-  languageKey: string;
-}): string {
-  return buildSummaryCacheKeyValue({
-    contentHash,
-    promptHash,
-    model,
-    lengthKey,
-    languageKey,
-    formatVersion: CACHE_FORMAT_VERSION,
-  });
-}
-
-export function buildSlidesCacheKey({
-  url,
-  settings,
-}: {
-  url: string;
-  settings: {
-    ocr: boolean;
-    outputDir: string;
-    sceneThreshold: number;
-    autoTuneThreshold: boolean;
-    maxSlides: number;
-    minDurationSeconds: number;
-  };
-}): string {
-  return buildSlidesCacheKeyValue({
-    url,
-    settings,
-    formatVersion: CACHE_FORMAT_VERSION,
-  });
-}
-
 export function buildTranscriptCacheKey({
   url,
   namespace,
@@ -240,10 +154,10 @@ export function buildTranscriptCacheKey({
   formatVersion?: number;
   fileMtime?: number | null;
 }): string {
-  return buildTranscriptCacheKeyValue({
+  return hashJson({
     url,
     namespace,
-    fileMtime,
+    fileMtime: fileMtime ?? null,
     formatVersion: formatVersion ?? CACHE_FORMAT_VERSION,
   });
 }

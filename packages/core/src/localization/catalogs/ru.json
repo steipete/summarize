@@ -155,7 +155,7 @@
   "refresh.begin": "Бесплатные модели: запуск…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "Из кеша",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Основная модель не сработала. Пробуем резервную…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "Ошибка API xurl: {hasMessage, select, true {{message}} other {запрос не выполнен}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl установлен, но не авторизован для этого запроса. Выполните «xurl auth status» и настройте учётные данные OAuth либо установите «bird» как запасной вариант.} other {}}",
   "error.slidesFailedDefault": "Не удалось обработать слайды.",
-  "error.extractStdin": "--extract не поддерживает стандартный ввод через конвейер",
   "error.stdinStreamMissing": "Для работы со стандартным вводом нужен доступный для чтения поток",
-  "error.extractLocalFiles": "Для локальных файлов --extract поддерживает только медиа (MP3, MP4, WAV и т. д.) и PDF",
   "error.stdinChunkType": "Неподдерживаемый тип блока стандартного ввода: {type}",
   "error.stdinTooLarge": "Стандартный ввод превышает максимальный размер {maxMb, number, ::.0} МБ",
   "error.stdinEmpty": "Стандартный ввод пуст",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Неподдерживаемое значение {label}: {raw} (минимум {min, number}{unit, select, chars { {min, plural, one {символ} few {символа} many {символов} other {символа}}} other {}})",
   "error.optionRange": "Неподдерживаемое значение {label}: {raw} (диапазон {min, number}–{max, number})",
   "error.configField": "Некорректный файл конфигурации {path}: поле «{field}» {constraint, select, string {должно быть строкой} other {не должно быть пустым}}.",
+  "error.configTimeout": "Некорректный файл конфигурации {path}: поле «timeout» должно быть длительностью, например 30s, 2m или 5000ms (получено: {value}).",
   "error.modelIdMissing": "Отсутствует ID модели{afterPrefix, select, true { после префикса провайдера} other {}}",
   "error.modelProvider": "Неподдерживаемый провайдер моделей «{provider}». Используйте xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... или ollama/..."
 }

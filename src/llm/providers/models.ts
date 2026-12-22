@@ -41,49 +41,6 @@ export function resolveOpenAiModel({
   };
 }
 
-export function resolveZaiModel({
-  modelId,
-  context,
-  openaiBaseUrlOverride,
-}: {
-  modelId: string;
-  context: Context;
-  openaiBaseUrlOverride?: string | null;
-}): Model<Api> {
-  const allowImages = wantsImages(context);
-  const base = tryGetModel("zai", modelId);
-  const api = "openai-completions";
-  const baseUrl = openaiBaseUrlOverride ?? base?.baseUrl ?? "https://api.z.ai/api/paas/v4";
-  return {
-    ...(base ?? createSyntheticModel({ provider: "zai", modelId, api, baseUrl, allowImages })),
-    api,
-    baseUrl,
-    input: allowImages ? ["text", "image"] : ["text"],
-  };
-}
-
-export function resolveNvidiaModel({
-  modelId,
-  context,
-  openaiBaseUrlOverride,
-}: {
-  modelId: string;
-  context: Context;
-  openaiBaseUrlOverride?: string | null;
-}): Model<Api> {
-  const allowImages = wantsImages(context);
-  // The NVIDIA Integrate API is OpenAI-compatible; treat it like an OpenAI gateway.
-  const base = tryGetModel("openai", modelId);
-  const api = "openai-completions";
-  const baseUrl = openaiBaseUrlOverride ?? base?.baseUrl ?? "https://integrate.api.nvidia.com/v1";
-  return {
-    ...(base ?? createSyntheticModel({ provider: "openai", modelId, api, baseUrl, allowImages })),
-    api,
-    baseUrl,
-    input: allowImages ? ["text", "image"] : ["text"],
-  };
-}
-
 export function resolveMinimaxModel({
   modelId,
   openaiBaseUrlOverride,
@@ -121,28 +78,6 @@ export function resolveMinimaxModel({
   };
 }
 
-export function resolveOllamaModel({
-  modelId,
-  context,
-  ollamaBaseUrlOverride,
-}: {
-  modelId: string;
-  context: Context;
-  ollamaBaseUrlOverride?: string | null;
-}): Model<Api> {
-  const allowImages = wantsImages(context);
-  // Ollama exposes an OpenAI-compatible API at /v1; treat it like an OpenAI gateway.
-  const api = "openai-completions";
-  const baseUrl = ollamaBaseUrlOverride ?? DEFAULT_OLLAMA_BASE_URL;
-  return createSyntheticModel({
-    provider: "openai",
-    modelId,
-    api,
-    baseUrl,
-    allowImages,
-  });
-}
-
 export function resolveOpenAiCompatibleGatewayModel({
   provider,
   modelId,
@@ -154,32 +89,34 @@ export function resolveOpenAiCompatibleGatewayModel({
   context: Context;
   openaiConfig: OpenAiClientConfig;
 }): Model<Api> {
-  switch (provider) {
-    case "zai":
-      return resolveZaiModel({
-        modelId,
-        context,
-        openaiBaseUrlOverride: openaiConfig.baseURL,
-      });
-    case "nvidia":
-      return resolveNvidiaModel({
-        modelId,
-        context,
-        openaiBaseUrlOverride: openaiConfig.baseURL,
-      });
-    case "minimax":
-      return resolveMinimaxModel({
-        modelId,
-        context,
-        openaiBaseUrlOverride: openaiConfig.baseURL,
-      });
-    case "ollama":
-      return resolveOllamaModel({
-        modelId,
-        context,
-        ollamaBaseUrlOverride: openaiConfig.baseURL,
-      });
+  const api = "openai-completions";
+  const override = openaiConfig.baseURL;
+  if (provider === "minimax") {
+    return resolveMinimaxModel({ modelId, context, openaiBaseUrlOverride: override });
   }
+  const allowImages = wantsImages(context);
+  if (provider === "ollama") {
+    return createSyntheticModel({
+      provider: "openai",
+      modelId,
+      api,
+      baseUrl: override ?? DEFAULT_OLLAMA_BASE_URL,
+      allowImages,
+    });
+  }
+  // NVIDIA uses the OpenAI catalog. Z.AI has its own catalog entries.
+  const catalog = provider === "zai" ? "zai" : "openai";
+  const base = tryGetModel(catalog, modelId);
+  const baseUrl =
+    override ??
+    base?.baseUrl ??
+    (provider === "zai" ? "https://api.z.ai/api/paas/v4" : "https://integrate.api.nvidia.com/v1");
+  return {
+    ...(base ?? createSyntheticModel({ provider: catalog, modelId, api, baseUrl, allowImages })),
+    api,
+    baseUrl,
+    input: allowImages ? ["text", "image"] : ["text"],
+  };
 }
 
 export function resolveXaiModel({
@@ -191,32 +128,16 @@ export function resolveXaiModel({
   context: Context;
   xaiBaseUrlOverride?: string | null;
 }): Model<Api> {
-  const allowImages = wantsImages(context);
   const base = tryGetModel("xai", modelId);
   const override = resolveBaseUrlOverride(xaiBaseUrlOverride);
-  if (override) {
-    return {
-      ...(base ??
-        createSyntheticModel({
-          provider: "xai",
-          modelId,
-          api: "openai-completions",
-          baseUrl: override,
-          allowImages,
-        })),
-      baseUrl: override,
-    };
-  }
-  return (
-    base ??
-    createSyntheticModel({
-      provider: "xai",
-      modelId,
-      api: "openai-completions",
-      baseUrl: "https://api.x.ai/v1",
-      allowImages,
-    })
-  );
+  if (base) return override ? { ...base, baseUrl: override } : base;
+  return createSyntheticModel({
+    provider: "xai",
+    modelId,
+    api: "openai-completions",
+    baseUrl: override ?? "https://api.x.ai/v1",
+    allowImages: wantsImages(context),
+  });
 }
 
 export function resolveGoogleModel({
@@ -228,32 +149,16 @@ export function resolveGoogleModel({
   context: Context;
   googleBaseUrlOverride?: string | null;
 }): Model<Api> {
-  const allowImages = wantsImages(context);
   const base = tryGetModel("google", modelId);
   const override = resolveBaseUrlOverride(googleBaseUrlOverride);
-  if (override) {
-    return {
-      ...(base ??
-        createSyntheticModel({
-          provider: "google",
-          modelId,
-          api: "google-generative-ai",
-          baseUrl: override,
-          allowImages,
-        })),
-      baseUrl: override,
-    };
-  }
-  return (
-    base ??
-    createSyntheticModel({
-      provider: "google",
-      modelId,
-      api: "google-generative-ai",
-      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-      allowImages,
-    })
-  );
+  if (base) return override ? { ...base, baseUrl: override } : base;
+  return createSyntheticModel({
+    provider: "google",
+    modelId,
+    api: "google-generative-ai",
+    baseUrl: override ?? "https://generativelanguage.googleapis.com/v1beta",
+    allowImages: wantsImages(context),
+  });
 }
 
 export function resolveAnthropicModel({
@@ -265,35 +170,21 @@ export function resolveAnthropicModel({
   context: Context;
   anthropicBaseUrlOverride?: string | null;
 }): { model: Model<Api>; isSyntheticCustomGateway: boolean } {
-  const allowImages = wantsImages(context);
   const base = tryGetModel("anthropic", modelId);
   const override = resolveBaseUrlOverride(anthropicBaseUrlOverride);
-  if (override) {
+  if (base)
     return {
-      model: {
-        ...(base ??
-          createSyntheticModel({
-            provider: "anthropic",
-            modelId,
-            api: "anthropic-messages",
-            baseUrl: override,
-            allowImages,
-          })),
-        baseUrl: override,
-      },
-      isSyntheticCustomGateway: !base,
+      model: override ? { ...base, baseUrl: override } : base,
+      isSyntheticCustomGateway: false,
     };
-  }
   return {
-    model:
-      base ??
-      createSyntheticModel({
-        provider: "anthropic",
-        modelId,
-        api: "anthropic-messages",
-        baseUrl: "https://api.anthropic.com",
-        allowImages,
-      }),
-    isSyntheticCustomGateway: false,
+    model: createSyntheticModel({
+      provider: "anthropic",
+      modelId,
+      api: "anthropic-messages",
+      baseUrl: override ?? "https://api.anthropic.com",
+      allowImages: wantsImages(context),
+    }),
+    isSyntheticCustomGateway: override !== null,
   };
 }

@@ -5,7 +5,6 @@ import {
   formatOptionalString,
   formatUSD,
   resolveTargetCharacters,
-  sumNumbersOrNull,
 } from "../src/run/format.js";
 
 describe("run/format", () => {
@@ -19,11 +18,6 @@ describe("run/format", () => {
     expect(formatOptionalNumber(42)).toBe("42");
     expect(formatOptionalNumber(Number.NaN)).toBe("none");
     expect(formatOptionalNumber(null)).toBe("none");
-  });
-
-  it("sums finite numbers and ignores nullish or non-finite entries", () => {
-    expect(sumNumbersOrNull([1, null, 2, Number.NaN, Number.POSITIVE_INFINITY])).toBe(3);
-    expect(sumNumbersOrNull([null, Number.NaN])).toBeNull();
   });
 
   it("formats usd values", () => {

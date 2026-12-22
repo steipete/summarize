@@ -42,12 +42,10 @@ describe("osc-progress", () => {
       write: (data) => writes.push(data),
     });
 
-    // Initial frame.
     expect(writes[0]).toContain("\u001b]9;4;1;0;Fetching\u001b\\");
 
-    // Tick once.
     vi.advanceTimersByTime(950);
-    expect(writes.some((w) => w.includes("\u001b]9;4;1;"))).toBe(true);
+    expect(writes.slice(1).some((w) => w.includes("\u001b]9;4;1;"))).toBe(true);
 
     stop();
     expect(writes[writes.length - 1]).toContain("\u001b]9;4;0;0;Fetching\u001b\\");

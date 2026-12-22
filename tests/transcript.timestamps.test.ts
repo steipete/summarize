@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  jsonTranscriptToSegments,
-  vttToSegments,
+  parseJsonTranscript,
+  parseVttTranscript,
 } from "../packages/core/src/content/transcript/parse.js";
 import {
   formatTimestampMs,
@@ -45,10 +45,13 @@ describe("transcript timestamp helpers", () => {
       "",
     ].join("\n");
 
-    expect(vttToSegments(vtt)).toEqual([
-      { startMs: 1000, endMs: 2500, text: "Hello world" },
-      { startMs: 3000, endMs: 4000, text: "Again" },
-    ]);
+    expect(parseVttTranscript(vtt)).toEqual({
+      text: "Hello world\nAgain",
+      segments: [
+        { startMs: 1000, endMs: 2500, text: "Hello world" },
+        { startMs: 3000, endMs: 4000, text: "Again" },
+      ],
+    });
   });
 
   it("parses JSON transcript payloads into segments", () => {
@@ -57,7 +60,7 @@ describe("transcript timestamp helpers", () => {
       { utf8: "world", start: 4, end: 5 },
     ];
 
-    expect(jsonTranscriptToSegments(payload)).toEqual([
+    expect(parseJsonTranscript(payload).segments).toEqual([
       { startMs: 1500, endMs: 3500, text: "Hello" },
       { startMs: 4000, endMs: 5000, text: "world" },
     ]);

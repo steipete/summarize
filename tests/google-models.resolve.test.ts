@@ -8,7 +8,7 @@ describe("google model resolution (Gemini API ListModels)", () => {
     const result = await resolveGoogleModelForUsage({
       requestedModelId: "gemini-1.5-pro",
       apiKey: "test",
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       timeoutMs: 2000,
     });
 
@@ -36,7 +36,7 @@ describe("google model resolution (Gemini API ListModels)", () => {
     const result = await resolveGoogleModelForUsage({
       requestedModelId: "gemini-3.0-flash-preview",
       apiKey: "test",
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       timeoutMs: 2000,
     });
 
@@ -62,7 +62,7 @@ describe("google model resolution (Gemini API ListModels)", () => {
     const result = await resolveGoogleModelForUsage({
       requestedModelId: "gemini-3.0-flash-preview",
       apiKey: "test",
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       timeoutMs: 2000,
     });
 
@@ -98,10 +98,12 @@ describe("google model resolution (Gemini API ListModels)", () => {
       resolveGoogleModelForUsage({
         requestedModelId: "gemini-3.0-flash-preview",
         apiKey: "test",
-        fetchImpl: fetchMock as unknown as typeof fetch,
+        fetchImpl: fetchMock,
         timeoutMs: 2000,
       }),
-    ).rejects.toThrow(/Try one of:/);
+    ).rejects.toThrow(
+      "Try one of: google/gemini-2.0-flash, google/gemini-3.0-pro-preview, google/gemini-2.0-pro",
+    );
   });
 
   it("returns a generic hint when ListModels is empty", async () => {
@@ -116,7 +118,7 @@ describe("google model resolution (Gemini API ListModels)", () => {
       resolveGoogleModelForUsage({
         requestedModelId: "gemini-3.0-flash-preview",
         apiKey: "test",
-        fetchImpl: fetchMock as unknown as typeof fetch,
+        fetchImpl: fetchMock,
         timeoutMs: 2000,
       }),
     ).rejects.toThrow(/Run ListModels/);
@@ -134,7 +136,7 @@ describe("google model resolution (Gemini API ListModels)", () => {
       resolveGoogleModelForUsage({
         requestedModelId: "gemini-3.0-flash-preview",
         apiKey: "bad",
-        fetchImpl: fetchMock as unknown as typeof fetch,
+        fetchImpl: fetchMock,
         timeoutMs: 2000,
       }),
     ).rejects.toThrow(/GOOGLE_GENERATIVE_AI_API_KEY/i);

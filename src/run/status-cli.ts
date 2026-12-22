@@ -1,13 +1,13 @@
 import { isOpenRouterBaseUrl } from "@steipete/summarize-core";
-import { resolveEnvState } from "../application/environment-state.js";
-import { resolveCliAvailability, resolveExecutableInPath } from "../application/environment.js";
+import { resolveRunApiStatus } from "../application/api-status.js";
+import { resolveCliExecutable } from "../application/environment.js";
 import { resolveProviderRuntimeBindings } from "../application/provider-runtime.js";
-import type { CliProvider, ModelConfig, SummarizeConfig } from "../config.js";
+import type { ModelConfig, SummarizeConfig } from "../config.js";
 import { loadSummarizeConfig } from "../config.js";
 import { discoverOpenAiCompatibleModels } from "../daemon/model-discovery.js";
 import { buildModelPickerOptions } from "../daemon/models.js";
-import { resolveCliBinary } from "../llm/cli.js";
 import { getGatewayProviderProfile, type GatewayProvider } from "../llm/provider-capabilities.js";
+import { CLI_PROVIDERS, getCliProviderProfile } from "../llm/provider-registry.js";
 import { type CliLocale, createCliTranslator, resolveCliLocaleFromArgs } from "../locale.js";
 import { buildStatusHelp } from "./help.js";
 
@@ -34,7 +34,7 @@ type StatusProvider = {
   models?: string[];
 };
 
-export type StatusReport = {
+type StatusReport = {
   model: StatusModel;
   presets: StatusPreset[];
   providers: StatusProvider[];
@@ -42,55 +42,35 @@ export type StatusReport = {
   config?: { path: string };
 };
 
-const CLI_PROVIDERS: Array<{ id: CliProvider; label: string }> = [
-  { id: "claude", label: "Claude CLI" },
-  { id: "codex", label: "Codex CLI" },
-  { id: "gemini", label: "Gemini CLI" },
-  { id: "agent", label: "Cursor Agent CLI" },
-  { id: "openclaw", label: "OpenClaw CLI" },
-  { id: "opencode", label: "OpenCode CLI" },
-  { id: "copilot", label: "GitHub Copilot CLI" },
-  { id: "agy", label: "Antigravity CLI" },
-  { id: "pi", label: "Pi CLI" },
-  { id: "devin", label: "Devin CLI" },
-  { id: "grok", label: "Grok CLI" },
-];
-
 const API_STATUS_PROVIDERS = [
-  { provider: "xai", id: "xai", label: "xAI API", sources: ["XAI_API_KEY"] },
+  { provider: "xai", label: "xAI API", sources: ["XAI_API_KEY"] },
   {
     provider: "google",
-    id: "google",
     label: "Google Gemini API",
     sources: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GOOGLE_API_KEY"],
   },
   {
     provider: "anthropic",
-    id: "anthropic",
     label: "Anthropic API",
     sources: ["ANTHROPIC_API_KEY"],
   },
   {
     provider: "zai",
-    id: "zai",
     label: "Z.AI API",
     sources: ["Z_AI_API_KEY", "ZAI_API_KEY"],
   },
   {
     provider: "nvidia",
-    id: "nvidia",
     label: "NVIDIA API",
     sources: ["NVIDIA_API_KEY", "NGC_API_KEY"],
   },
   {
     provider: "minimax",
-    id: "minimax",
     label: "MiniMax API",
     sources: ["MINIMAX_API_KEY"],
   },
 ] as const satisfies ReadonlyArray<{
   provider: Exclude<GatewayProvider, "openai" | "ollama">;
-  id: string;
   label: string;
   sources: readonly string[];
 }>;
@@ -102,7 +82,7 @@ function nonEmpty(value: string | undefined): string | null {
 
 function firstConfiguredEnv(
   env: Record<string, string | undefined>,
-  names: string[],
+  names: readonly string[],
 ): string | null {
   return names.find((name) => nonEmpty(env[name])) ?? null;
 }
@@ -147,14 +127,6 @@ function resolvePresets(config: SummarizeConfig | null): StatusPreset[] {
     });
 }
 
-function resolveConfiguredCliModel(
-  provider: CliProvider,
-  config: SummarizeConfig | null,
-): string | null {
-  const providerConfig = config?.cli?.[provider];
-  return nonEmpty(providerConfig?.model);
-}
-
 function endpointHost(baseUrl: string | null): string | undefined {
   if (!baseUrl) return undefined;
   try {
@@ -176,7 +148,7 @@ function resolveConfiguredProviders({
   config: SummarizeConfig | null;
 }): StatusProvider[] {
   const providers: StatusProvider[] = [];
-  const envState = resolveEnvState({ env, envForRun: env, configForCli: config });
+  const envState = resolveRunApiStatus(env, config);
   const runtime = resolveProviderRuntimeBindings({ env, envState, configForCli: config });
   const openaiBaseUrl = envState.providerBaseUrls.openai;
   const openaiHost = endpointHost(openaiBaseUrl);
@@ -241,11 +213,11 @@ function resolveConfiguredProviders({
       getGatewayProviderProfile(entry.provider).defaultBaseUrl ??
       null;
     pushProvider(providers, {
-      id: entry.id,
+      id: entry.provider,
       label: entry.label,
       kind: "api",
       state: "configured",
-      source: firstConfiguredEnv(env, [...entry.sources]) ?? undefined,
+      source: firstConfiguredEnv(env, entry.sources) ?? undefined,
       endpoint: endpointHost(baseUrl),
     });
   }
@@ -264,18 +236,16 @@ function resolveConfiguredProviders({
     });
   }
 
-  const cliAvailability = resolveCliAvailability({ env, config });
-  for (const { id, label } of CLI_PROVIDERS) {
-    if (!cliAvailability[id]) continue;
-    const binary = resolveCliBinary(id, config?.cli, env);
-    const executablePath = resolveExecutableInPath(binary, env);
+  for (const id of CLI_PROVIDERS) {
+    const path = resolveCliExecutable(id, env, config);
+    if (!path) continue;
     pushProvider(providers, {
       id: `cli-${id}`,
-      label,
+      label: id === "pi" ? "Pi CLI" : getCliProviderProfile(id).missingBinaryLabel,
       kind: "cli",
       state: "available",
-      model: resolveConfiguredCliModel(id, config) ?? undefined,
-      path: executablePath ?? undefined,
+      model: nonEmpty(config?.cli?.[id]?.model) ?? undefined,
+      path,
     });
   }
 
@@ -305,7 +275,6 @@ async function applyProviderProbes({
   let result: Awaited<ReturnType<typeof buildModelPickerOptions>>;
   try {
     result = await buildModelPickerOptions({
-      env,
       envForRun: env,
       configForCli: config,
       fetchImpl,
@@ -330,7 +299,7 @@ async function applyProviderProbes({
   }
 
   if (!providers.some((provider) => provider.id === "ollama")) {
-    const envState = resolveEnvState({ env, envForRun: env, configForCli: config });
+    const envState = resolveRunApiStatus(env, config);
     const discovery = await discoverOpenAiCompatibleModels({
       baseUrl: envState.ollamaBaseUrl,
       apiKey: null,
@@ -351,7 +320,7 @@ async function applyProviderProbes({
   }
 }
 
-export async function buildStatusReport({
+async function buildStatusReport({
   env,
   fetchImpl,
   probe,

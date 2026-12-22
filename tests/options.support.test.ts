@@ -20,10 +20,17 @@ import {
   copyTokenToClipboard,
   createAutomationPermissionsController,
   createStatusController,
+  formatBytes,
   getOptionalAutomationPermissions,
   resolveBuildInfoText,
 } from "../apps/chrome-extension/src/entrypoints/options/support.js";
 import { message } from "../apps/chrome-extension/src/lib/i18n";
+
+it("preserves the different unit limits for cache stats and logs", () => {
+  expect(formatBytes(1024 ** 4, "GB")).toBe("1024 GB");
+  expect(formatBytes(1024 ** 4, "TB")).toBe("1.0 TB");
+  expect(formatBytes(0, "GB")).toBe("0 B");
+});
 
 function createFakeElement() {
   return document.createElement("div");

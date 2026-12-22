@@ -26,7 +26,9 @@ describe("config error handling", () => {
       "utf8",
     );
 
-    expect(() => loadSummarizeConfig({ env: { HOME: root } })).toThrow(/comments are not allowed/i);
+    expect(() => loadSummarizeConfig({ env: { HOME: root } })).toThrow(
+      "comments are not allowed (found // at 2:3)",
+    );
   });
 
   it("throws when top-level is not an object", () => {

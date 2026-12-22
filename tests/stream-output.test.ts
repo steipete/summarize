@@ -75,210 +75,42 @@ describe("createStreamOutputGate", () => {
     expect(restore).toHaveBeenCalledTimes(1);
   });
 
-  it("rewinds all printed lines before replaying a cumulative correction", () => {
-    const stdout = collectChunks();
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("A\nB.", "");
-    gate.handleChunk("A\nB!", "A\nB.");
-    gate.finalize("A\nB!");
-
-    expect(stdout.chunks).toEqual(["A\nB.", "\r\u001b[2K\u001b[1A\r\u001b[2KA\nB!", "\n"]);
-  });
-
-  it("rewinds soft-wrapped lines before replaying a cumulative correction", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 4;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("abcde.", "");
-    gate.handleChunk("abcde!", "abcde.");
-    gate.finalize("abcde!");
-
-    expect(stdout.chunks).toEqual(["abcde.", "\r\u001b[2K\u001b[1A\r\u001b[2Kabcde!", "\n"]);
-  });
-
-  it("counts wide display cells when rewinding wrapped corrections", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 4;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("あい.", "");
-    gate.handleChunk("あい!", "あい.");
-    gate.finalize("あい!");
-
-    expect(stdout.chunks).toEqual(["あい.", "\r\u001b[2K\u001b[1A\r\u001b[2Kあい!", "\n"]);
-  });
-
-  it("counts emoji grapheme clusters when rewinding wrapped corrections", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 3;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("🇺🇸.", "");
-    gate.handleChunk("🇺🇸!", "🇺🇸.");
-    gate.finalize("🇺🇸!");
-
-    expect(stdout.chunks).toEqual(["🇺🇸.", "\r\u001b[2K🇺🇸!", "\n"]);
-  });
-
-  it("counts skin-tone emoji graphemes when rewinding wrapped corrections", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 2;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("✌🏽.", "");
-    gate.handleChunk("✌🏽!", "✌🏽.");
-    gate.finalize("✌🏽!");
-
-    expect(stdout.chunks).toEqual(["✌🏽.", "\r\u001b[2K\u001b[1A\r\u001b[2K✌🏽!", "\n"]);
-  });
-
-  it("keeps bare text-default hand symbols as single-cell rewrites", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 2;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("✌.", "");
-    gate.handleChunk("✌!", "✌.");
-    gate.finalize("✌!");
-
-    expect(stdout.chunks).toEqual(["✌.", "\r\u001b[2K✌!", "\n"]);
-  });
-
-  it("counts standalone skin-tone modifiers as visible rewrites", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 2;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("🏽.", "");
-    gate.handleChunk("🏽!", "🏽.");
-    gate.finalize("🏽!");
-
-    expect(stdout.chunks).toEqual(["🏽.", "\r\u001b[2K\u001b[1A\r\u001b[2K🏽!", "\n"]);
-  });
-
-  it("keeps text-presentation symbols as single-cell rewrites", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 2;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("✓.", "");
-    gate.handleChunk("✓!", "✓.");
-    gate.finalize("✓!");
-
-    expect(stdout.chunks).toEqual(["✓.", "\r\u001b[2K✓!", "\n"]);
-  });
-
-  it("keeps lone regional indicators as single-cell rewrites", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 2;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("🇺.", "");
-    gate.handleChunk("🇺!", "🇺.");
-    gate.finalize("🇺!");
-
-    expect(stdout.chunks).toEqual(["🇺.", "\r\u001b[2K🇺!", "\n"]);
-  });
-
-  it("preserves halfwidth spacing mark width in grapheme rewrites", () => {
-    const stdout = collectChunks();
-    (stdout.stream as unknown as { columns: number }).columns = 2;
-    const gate = createStreamOutputGate({
-      stdout: stdout.stream,
-      clearProgressForStdout: vi.fn(),
-      restoreProgressAfterStdout: null,
-      outputMode: "delta",
-      richTty: false,
-      rewriteOnReplacement: true,
-      restoreDuringStream: false,
-    });
-
-    gate.handleChunk("ｶﾞ.", "");
-    gate.handleChunk("ｶﾞ!", "ｶﾞ.");
-    gate.finalize("ｶﾞ!");
-
-    expect(stdout.chunks).toEqual(["ｶﾞ.", "\r\u001b[2K\u001b[1A\r\u001b[2Kｶﾞ!", "\n"]);
-  });
+  it.each([
+    ["A\nB", 80, 2],
+    ["abcde", 4, 2],
+    ["あい", 4, 2],
+    ["🇺🇸", 3, 1],
+    ["✌🏽", 2, 2],
+    ["✌", 2, 1],
+    ["🏽", 2, 2],
+    ["✓", 2, 1],
+    ["🇺", 2, 1],
+    ["ｶﾞ", 2, 2],
+  ] as const)(
+    "rewinds %s in %i columns before replaying the correction",
+    (prefix, columns, lines) => {
+      const stdout = collectChunks();
+      const gate = createStreamOutputGate({
+        stdout: Object.assign(stdout.stream, { columns }),
+        clearProgressForStdout: vi.fn(),
+        outputMode: "delta",
+        richTty: false,
+        rewriteOnReplacement: true,
+        restoreDuringStream: false,
+      });
+      const before = prefix + ".";
+      const after = prefix + "!";
+      gate.handleChunk(before, "");
+      gate.handleChunk(after, before);
+      gate.finalize(after);
+      const rewind = lines === 1 ? "\r\u001b[2K" : "\r\u001b[2K\u001b[1A\r\u001b[2K";
+      expect(stdout.chunks).toEqual([before, rewind + after, "\n"]);
+    },
+  );
 
   it("suppresses unsafe rewrites after output has scrolled beyond the viewport", () => {
     const stdout = collectChunks();
-    const stream = stdout.stream as unknown as { columns: number; rows: number };
-    stream.columns = 80;
-    stream.rows = 1;
+    Object.assign(stdout.stream, { columns: 80, rows: 1 });
     const gate = createStreamOutputGate({
       stdout: stdout.stream,
       clearProgressForStdout: vi.fn(),

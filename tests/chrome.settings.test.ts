@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   defaultSettings,
   loadSettings,
@@ -23,6 +23,49 @@ describe("chrome/settings", () => {
       daemonManaged: false,
     });
     expect(s.length).toBe("long");
+  });
+
+  it("reads callback storage when no promise is returned", async () => {
+    vi.stubGlobal("chrome", {
+      storage: {
+        local: {
+          get: (key: string, callback: (result: unknown) => void) =>
+            queueMicrotask(() => callback({ [key]: { language: "  French  " } })),
+        },
+      },
+    });
+    try {
+      expect((await loadSettings()).language).toBe("French");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("prioritizes explicit settings over legacy fields and rejects invalid booleans", async () => {
+    storage.settings = {
+      slideRuntime: "browser",
+      daemonlessSlides: false,
+      autoCliOrder: ["pi", null, " GemIni,pi"],
+      magicCliOrder: "claude",
+      autoCliFallback: false,
+      magicCliAuto: true,
+      slidesParallel: 0,
+      hoverSummaries: "false",
+      automationEnabled: "true",
+      hoverPrompt: "  custom  ",
+      promptOverride: " ",
+    };
+    expect(await loadSettings()).toMatchObject({
+      slideRuntime: "browser",
+      summaryRuntime: "direct",
+      autoCliOrder: "pi,gemini",
+      autoCliFallback: false,
+      slidesParallel: true,
+      hoverSummaries: false,
+      automationEnabled: false,
+      hoverPrompt: "  custom  ",
+      promptOverride: " ",
+    });
   });
 
   it("keeps migrations on load and preserves unknown fields without persisting policy", async () => {
@@ -59,15 +102,9 @@ describe("chrome/settings", () => {
       language: " German ",
     });
 
-    const raw = storage.settings as Record<string, unknown>;
-    expect(raw.model).toBe("auto");
-    expect(raw.length).toBe("short");
-    expect(raw.language).toBe("German");
-
-    const loaded = await loadSettings();
-    expect(loaded.model).toBe("auto");
-    expect(loaded.length).toBe("short");
-    expect(loaded.language).toBe("German");
+    const expected = { model: "auto", length: "short", language: "German" };
+    expect(storage.settings).toMatchObject(expected);
+    expect(await loadSettings()).toMatchObject(expected);
   });
 
   it("persists and normalizes the extension interface locale", async () => {
@@ -150,25 +187,18 @@ describe("chrome/settings", () => {
       maxOutputTokens: " 2k ",
     });
 
-    const raw = storage.settings as Record<string, unknown>;
-    expect(raw.requestMode).toBe("url");
-    expect(raw.firecrawlMode).toBe("always");
-    expect(raw.markdownMode).toBe("llm");
-    expect(raw.preprocessMode).toBe("auto");
-    expect(raw.youtubeMode).toBe("no-auto");
-    expect(raw.timeout).toBe("90s");
-    expect(raw.retries).toBe(3);
-    expect(raw.maxOutputTokens).toBe("2k");
-
-    const loaded = await loadSettings();
-    expect(loaded.requestMode).toBe("url");
-    expect(loaded.firecrawlMode).toBe("always");
-    expect(loaded.markdownMode).toBe("llm");
-    expect(loaded.preprocessMode).toBe("auto");
-    expect(loaded.youtubeMode).toBe("no-auto");
-    expect(loaded.timeout).toBe("90s");
-    expect(loaded.retries).toBe(3);
-    expect(loaded.maxOutputTokens).toBe("2k");
+    const expected = {
+      requestMode: "url",
+      firecrawlMode: "always",
+      markdownMode: "llm",
+      preprocessMode: "auto",
+      youtubeMode: "no-auto",
+      timeout: "90s",
+      retries: 3,
+      maxOutputTokens: "2k",
+    };
+    expect(storage.settings).toMatchObject(expected);
+    expect(await loadSettings()).toMatchObject(expected);
   });
 
   it("drops invalid advanced numeric settings", async () => {

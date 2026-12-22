@@ -7,13 +7,12 @@ type ArtifactRecord = {
   updatedAt: string;
 };
 
-export type ArtifactPayload = {
+type ArtifactPayload = {
   fileName: string;
   content: unknown;
   mimeType?: string;
 };
 
-// Artifacts are scoped per active tab session (keyed by tabId) and stored in session storage when available.
 const STORAGE_PREFIX = "automation.artifacts";
 
 function getStorage() {
@@ -34,43 +33,19 @@ function toBinaryString(bytes: Uint8Array) {
   return binary;
 }
 
-function toBase64(input: unknown): { base64: string; size: number; mimeType: string } {
-  if (input instanceof ArrayBuffer) {
-    const bytes = new Uint8Array(input);
-    return {
-      base64: btoa(toBinaryString(bytes)),
-      size: bytes.length,
-      mimeType: "application/octet-stream",
-    };
+function encodeContent(input: unknown) {
+  let bytes: Uint8Array;
+  let mimeType: string;
+  if (input instanceof ArrayBuffer || ArrayBuffer.isView(input)) {
+    bytes = new Uint8Array(input instanceof ArrayBuffer ? input : input.buffer);
+    mimeType = "application/octet-stream";
+  } else {
+    const json = typeof input === "object";
+    const text = json ? JSON.stringify(input, null, 2) : String(input ?? "");
+    bytes = new TextEncoder().encode(text);
+    mimeType = json ? "application/json" : "text/plain";
   }
-  if (ArrayBuffer.isView(input)) {
-    const bytes = new Uint8Array(input.buffer);
-    return {
-      base64: btoa(toBinaryString(bytes)),
-      size: bytes.length,
-      mimeType: "application/octet-stream",
-    };
-  }
-  if (typeof input === "string") {
-    const bytes = new TextEncoder().encode(input);
-    return { base64: btoa(toBinaryString(bytes)), size: bytes.length, mimeType: "text/plain" };
-  }
-  if (typeof input === "object") {
-    const json = JSON.stringify(input, null, 2);
-    const bytes = new TextEncoder().encode(json);
-    return {
-      base64: btoa(toBinaryString(bytes)),
-      size: bytes.length,
-      mimeType: "application/json",
-    };
-  }
-  const fallback = String(input ?? "");
-  const bytes = new TextEncoder().encode(fallback);
-  return { base64: btoa(toBinaryString(bytes)), size: bytes.length, mimeType: "text/plain" };
-}
-
-function normalizeFileName(fileName: string) {
-  return fileName.trim();
+  return { contentBase64: btoa(toBinaryString(bytes)), size: bytes.length, mimeType };
 }
 
 async function loadArtifacts(tabId: number): Promise<Record<string, ArtifactRecord>> {
@@ -89,9 +64,12 @@ async function saveArtifacts(tabId: number, records: Record<string, ArtifactReco
   await store.set({ [buildStorageKey(tabId)]: records });
 }
 
-export async function listArtifacts(tabId: number): Promise<ArtifactRecord[]> {
-  const records = await loadArtifacts(tabId);
-  return Object.values(records);
+export function artifactInfo({ fileName, mimeType, size, updatedAt }: ArtifactRecord) {
+  return { fileName, mimeType, size, updatedAt };
+}
+
+export async function listArtifacts(tabId: number) {
+  return Object.values(await loadArtifacts(tabId)).map(artifactInfo);
 }
 
 export async function getArtifactRecord(
@@ -99,7 +77,7 @@ export async function getArtifactRecord(
   fileName: string,
 ): Promise<ArtifactRecord | null> {
   const records = await loadArtifacts(tabId);
-  const key = normalizeFileName(fileName);
+  const key = fileName.trim();
   return records[key] ?? null;
 }
 
@@ -107,31 +85,24 @@ export async function upsertArtifact(
   tabId: number,
   payload: ArtifactPayload & { contentBase64?: string },
 ): Promise<ArtifactRecord> {
-  const key = normalizeFileName(payload.fileName);
+  const key = payload.fileName.trim();
   if (!key) throw new Error("Missing fileName");
   const records = await loadArtifacts(tabId);
   const now = new Date().toISOString();
 
-  let contentBase64: string;
-  let size: number;
-  let inferredMimeType: string;
-
-  if (typeof payload.contentBase64 === "string" && payload.contentBase64.length > 0) {
-    contentBase64 = payload.contentBase64;
-    size = Math.round((payload.contentBase64.length * 3) / 4);
-    inferredMimeType = "application/octet-stream";
-  } else {
-    const encoded = toBase64(payload.content);
-    contentBase64 = encoded.base64;
-    size = encoded.size;
-    inferredMimeType = encoded.mimeType;
-  }
-
+  const encoded =
+    typeof payload.contentBase64 === "string" && payload.contentBase64.length > 0
+      ? {
+          contentBase64: payload.contentBase64,
+          size: Math.round((payload.contentBase64.length * 3) / 4),
+          mimeType: "application/octet-stream",
+        }
+      : encodeContent(payload.content);
   const record: ArtifactRecord = {
     fileName: key,
-    mimeType: payload.mimeType ?? inferredMimeType,
-    contentBase64,
-    size,
+    mimeType: payload.mimeType ?? encoded.mimeType,
+    contentBase64: encoded.contentBase64,
+    size: encoded.size,
     createdAt: records[key]?.createdAt ?? now,
     updatedAt: now,
   };
@@ -142,7 +113,7 @@ export async function upsertArtifact(
 }
 
 export async function deleteArtifact(tabId: number, fileName: string): Promise<boolean> {
-  const key = normalizeFileName(fileName);
+  const key = fileName.trim();
   if (!key) return false;
   const records = await loadArtifacts(tabId);
   if (!records[key]) return false;
@@ -151,7 +122,7 @@ export async function deleteArtifact(tabId: number, fileName: string): Promise<b
   return true;
 }
 
-export function decodeArtifact(record: ArtifactRecord): string {
+function decodeArtifact(record: ArtifactRecord): string {
   const binary = atob(record.contentBase64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -160,9 +131,12 @@ export function decodeArtifact(record: ArtifactRecord): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function parseArtifact(record: ArtifactRecord): unknown {
+export function artifactValue(record: ArtifactRecord, asBase64?: boolean): unknown {
+  if (asBase64) return record;
+  const json = record.mimeType === "application/json" || record.fileName.endsWith(".json");
+  if (!json && !record.mimeType.startsWith("text/")) return record;
   const text = decodeArtifact(record);
-  if (record.mimeType === "application/json" || record.fileName.endsWith(".json")) {
+  if (json) {
     try {
       return JSON.parse(text);
     } catch {

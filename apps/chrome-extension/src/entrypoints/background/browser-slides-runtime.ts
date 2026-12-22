@@ -1,6 +1,7 @@
 import { message as uiMessage, type LocalizedText } from "../../lib/i18n";
 import { planMediaExtraction } from "../../lib/media-extraction-plan";
 import type { BgToPanel, PanelCachePayload } from "../../lib/panel-contracts";
+import type { ContextMenuTarget } from "./context-menu";
 
 type BrowserSlidesSession = {
   windowId: number;
@@ -16,16 +17,18 @@ type BrowserSlidesSettings = {
 export type BrowserSlidesStartOptions = {
   inputMode?: "page" | "video";
   reason?: string;
+  expectedTab?: ContextMenuTarget;
 };
 
 type SummarizeOptions = {
   refresh?: boolean;
   inputMode?: "page" | "video";
+  expectedTab?: ContextMenuTarget;
 };
 
 export function createBrowserSlidesRuntime<Session extends BrowserSlidesSession>(options: {
   loadSettings: () => Promise<BrowserSlidesSettings>;
-  getActiveTab: (windowId: number) => Promise<chrome.tabs.Tab | null>;
+  getActiveTab: (windowId: number, requireActive?: boolean) => Promise<chrome.tabs.Tab | null>;
   canSummarizeUrl: (url: string | undefined) => url is string;
   panelSessionStore: {
     getPanelCache(tabId: number, url?: string | null): PanelCachePayload | null;
@@ -71,7 +74,12 @@ export function createBrowserSlidesRuntime<Session extends BrowserSlidesSession>
   };
 
   async function start(session: Session, startOptions: BrowserSlidesStartOptions): Promise<void> {
-    const tab = await getActiveTab(session.windowId);
+    const tab = await getActiveTab(session.windowId, Boolean(startOptions.expectedTab));
+    if (
+      startOptions.expectedTab &&
+      (tab?.id !== startOptions.expectedTab.id || tab?.url !== startOptions.expectedTab.url)
+    )
+      return;
     const tabUrl = tab?.url ?? "";
     const extractionPlan = planMediaExtraction({
       url: tabUrl,
@@ -215,6 +223,7 @@ export function createBrowserSlidesRuntime<Session extends BrowserSlidesSession>
     void start(session, {
       inputMode: summarizeOptions?.inputMode,
       reason,
+      expectedTab: summarizeOptions?.expectedTab,
     });
   }
 

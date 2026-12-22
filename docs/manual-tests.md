@@ -25,7 +25,7 @@ Tip: use `--verbose` to see model attempts + the chosen model.
 ## Auto (default)
 
 - Website summary (should pick a model, show it in spinner):
-  - `summarize --max-output-tokens 200 https://example.com`
+  - `summarize --force-summary --max-output-tokens 200 https://example.com`
 - No-model-needed shortcut (should print extracted text; no footer “no model needed”):
   - `summarize --max-output-tokens 99999 https://example.com`
 - Missing-key skip (configure only one key; should skip other providers, still succeed):
@@ -33,7 +33,7 @@ Tip: use `--verbose` to see model attempts + the chosen model.
 - AssemblyAI transcript path:
   - Set only `ASSEMBLYAI_API_KEY`, then run a podcast URL or `--youtube yt-dlp` flow; `transcriptionProvider` should report `assemblyai`.
 - Podcast URL (Whisper): should show “Downloading audio …” then “Transcribing …” with duration when known.
-  - `summarize https://podcasts.apple.com/us/podcast/2424-jelly-roll/id360084272?i=1000740717432 --metrics detailed`
+  - `summarize "https://podcasts.apple.com/us/podcast/2424-jelly-roll/id360084272?i=1000740717432" --metrics detailed`
 
 ## Presets
 
@@ -49,9 +49,9 @@ Tip: use `--verbose` to see model attempts + the chosen model.
 ## Video
 
 - YouTube:
-  - `summarize https://www.youtube.com/watch?v=dQw4w9WgXcQ --max-output-tokens 200`
+  - `summarize "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --max-output-tokens 200`
 - YouTube summary w/ timestamps (expect `[mm:ss]` in output):
-  - `summarize --timestamps --youtube web --length short https://www.youtube.com/watch?v=I845O57ZSy4`
+  - `summarize --timestamps --youtube web --length short "https://www.youtube.com/watch?v=I845O57ZSy4"`
 - Local video understanding (requires Gemini video-capable model; otherwise expect an error or transcript-only behavior depending on input):
   - `summarize ./path/to/video.mp4 --max-output-tokens 200`
 

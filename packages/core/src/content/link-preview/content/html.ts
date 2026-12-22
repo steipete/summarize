@@ -38,9 +38,7 @@ function stripLeadingTitle(content: string, title: string | null | undefined): s
     return content;
   }
 
-  const remainderOriginal = trimmedContent.slice(normalizedTitle.length);
-  const remainder = remainderOriginal.replace(LEADING_CONTROL_PATTERN, "");
-  return remainder;
+  return trimmedContent.slice(normalizedTitle.length).replace(LEADING_CONTROL_PATTERN, "");
 }
 
 export async function buildResultFromHtmlDocument(
@@ -86,22 +84,16 @@ export async function buildResultFromHtmlDocument(
   const normalizedSegmentsFromReadabilityHtml = readabilityHtml
     ? normalizeForPrompt(extractArticleContent(readabilityHtml))
     : "";
-  const preferReadabilityHtml =
+  const isReadable = (text: string) =>
     !isNormalizedRedditThread &&
-    normalizedSegmentsFromReadabilityHtml.length >= MIN_READABILITY_CONTENT_CHARACTERS &&
+    text.length >= MIN_READABILITY_CONTENT_CHARACTERS &&
     (normalizedSegmentsFromHtml.length < MIN_HTML_CONTENT_CHARACTERS ||
-      normalizedSegmentsFromReadabilityHtml.length >=
-        normalizedSegmentsFromHtml.length * READABILITY_RELATIVE_THRESHOLD);
+      text.length >= normalizedSegmentsFromHtml.length * READABILITY_RELATIVE_THRESHOLD);
+  const preferReadabilityHtml = isReadable(normalizedSegmentsFromReadabilityHtml);
   const normalizedSegments = preferReadabilityHtml
     ? normalizedSegmentsFromReadabilityHtml
     : normalizedSegmentsFromHtml;
-
-  const preferReadabilityText =
-    !isNormalizedRedditThread &&
-    !preferReadabilityHtml &&
-    readabilityText.length >= MIN_READABILITY_CONTENT_CHARACTERS &&
-    (normalizedSegmentsFromHtml.length < MIN_HTML_CONTENT_CHARACTERS ||
-      readabilityText.length >= normalizedSegmentsFromHtml.length * READABILITY_RELATIVE_THRESHOLD);
+  const preferReadabilityText = !preferReadabilityHtml && isReadable(readabilityText);
   const preferReadability = preferReadabilityHtml || preferReadabilityText;
   const effectiveNormalized = preferReadabilityText ? readabilityText : normalizedSegments;
   const descriptionCandidate = mergedDescription ? normalizeForPrompt(mergedDescription) : "";
@@ -134,69 +126,44 @@ export async function buildResultFromHtmlDocument(
   );
 
   const markdownDiagnostics: MarkdownDiagnostics = await (async () => {
-    if (!markdownRequested) {
-      return { requested: false, used: false, provider: null, notes: null };
-    }
-
-    if (isYouTubeUrl(url)) {
-      return {
-        requested: true,
-        used: false,
-        provider: null,
-        notes: "Skipping Markdown conversion for YouTube URLs",
-      };
-    }
-
-    if (!deps.convertHtmlToMarkdown) {
-      return {
-        requested: true,
-        used: false,
-        provider: null,
-        notes: "No HTML→Markdown converter configured",
-      };
-    }
-
+    const unused = (notes: string | null): MarkdownDiagnostics => ({
+      requested: markdownRequested,
+      used: false,
+      provider: null,
+      notes,
+    });
+    if (!markdownRequested) return unused(null);
+    if (isYouTubeUrl(url)) return unused("Skipping Markdown conversion for YouTube URLs");
+    if (!deps.convertHtmlToMarkdown) return unused("No HTML→Markdown converter configured");
     try {
-      const htmlForMarkdown =
-        markdownMode === "readability" && readabilityHtml && !isNormalizedRedditThread
-          ? readabilityHtml
-          : html;
+      const useReadability =
+        markdownMode === "readability" && readabilityHtml && !isNormalizedRedditThread;
+      const htmlForMarkdown = useReadability ? readabilityHtml : html;
       const sanitizedHtml = sanitizeHtmlForMarkdownConversion(htmlForMarkdown);
-      const markdown = await deps.convertHtmlToMarkdown({
+      const conversion = await deps.convertHtmlToMarkdown({
         url,
         html: sanitizedHtml,
         title: mergedTitle ?? title,
         siteName,
         timeoutMs,
       });
+      const markdown = typeof conversion === "string" ? conversion : conversion.markdown;
+      const provider = typeof conversion === "string" ? "llm" : conversion.provider;
       const normalizedMarkdown = normalizeForPrompt(markdown);
       if (normalizedMarkdown.length === 0) {
-        return {
-          requested: true,
-          used: false,
-          provider: null,
-          notes: "HTML→Markdown conversion returned empty content",
-        };
+        return unused("HTML→Markdown conversion returned empty content");
       }
 
       articleContent = normalizedMarkdown;
       return {
         requested: true,
         used: true,
-        provider: "llm",
-        notes:
-          markdownMode === "readability" && readabilityHtml && !isNormalizedRedditThread
-            ? "Readability HTML used for markdown input"
-            : null,
+        provider,
+        notes: useReadability ? "Readability HTML used for markdown input" : null,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return {
-        requested: true,
-        used: false,
-        provider: null,
-        notes: `HTML→Markdown conversion failed: ${message}`,
-      };
+      return unused(`HTML→Markdown conversion failed: ${message}`);
     }
   })();
 

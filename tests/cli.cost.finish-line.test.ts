@@ -1,208 +1,90 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
+import { cliHomeWithPrices, fetchExampleArticle } from "./helpers/cli-home.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
-import { captureStream as collectStream } from "./helpers/streams.js";
+import { captureStream } from "./helpers/streams.js";
 
-const htmlResponse = (html: string, status = 200) =>
-  new Response(html, {
-    status,
-    headers: { "Content-Type": "text/html" },
-  });
-
-const mocks = vi.hoisted(() => ({
-  streamSimple: vi.fn(),
-  completeSimple: vi.fn(),
-  getModel: vi.fn(() => {
-    throw new Error("no model");
-  }),
-}));
-
-mocks.streamSimple.mockImplementation(() =>
-  makeTextDeltaStream(
-    ["Hello", " world"],
-    makeAssistantMessage({
-      text: "Hello world",
-      usage: { input: 123_456, output: 7_890, totalTokens: 131_346 },
-    }),
-  ),
-);
-
+const streamSimple = vi.hoisted(() => vi.fn());
 vi.mock("@earendil-works/pi-ai/compat", () => ({
-  streamSimple: mocks.streamSimple,
-  completeSimple: mocks.completeSimple,
-  getModel: mocks.getModel,
+  streamSimple,
+  completeSimple: vi.fn(),
+  getModel: () => {
+    throw new Error("no model");
+  },
 }));
 
 describe("cli finish line + metrics", () => {
-  it("streams text to stdout and prints token metrics + cost", async () => {
-    mocks.streamSimple.mockReset().mockImplementation(() =>
-      makeTextDeltaStream(
-        ["Hello", " world"],
-        makeAssistantMessage({
-          text: "Hello world",
-          usage: { input: 123_456, output: 7_890, totalTokens: 131_346 },
-        }),
-      ),
-    );
+  afterEach(() => vi.restoreAllMocks());
 
-    const root = mkdtempSync(join(tmpdir(), "summarize-finish-line-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    // LiteLLM cache: used for model limits (avoid network fetch in tests)
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    // ensure LiteLLM network fetch is never attempted
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const html =
-      "<!doctype html><html><head><title>Hello</title></head>" +
-      "<body><article><p>Hi</p></article></body></html>";
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.url;
-      if (url === "https://example.com") return htmlResponse(html);
-      throw new Error(`Unexpected fetch call: ${url}`);
-    });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean; columns?: number }).isTTY = true;
-    (stdout.stream as unknown as { columns?: number }).columns = 80;
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "openai/gpt-5.2",
-        "--timeout",
-        "2s",
-        "--stream",
-        "auto",
-        "--plain",
-        "--metrics",
-        "detailed",
-        "https://example.com",
-      ],
-      {
-        env: { HOME: root, OPENAI_API_KEY: "test" },
-        fetch: fetchMock as unknown as typeof fetch,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toBe("Hello world\n");
-    const err = stderr.getText();
-    expect(err).toContain("$0.3265");
-    expect(err).not.toContain("estimated=");
-    expect(err).toContain("↑123k ↓7.9k Δ131k");
-    expect(err).not.toContain("calls=");
-    expect(err).not.toContain("metrics llm provider=");
-    expect(err).not.toContain("firecrawl=");
-    expect(err).not.toContain("apify=");
-    expect(err).not.toContain("strategy=");
-    expect(err).not.toContain("chunks=");
-
-    globalFetchSpy.mockRestore();
-  });
-
-  it("prints a finish line with cost when token counts are small", async () => {
-    mocks.streamSimple
-      .mockReset()
-      .mockImplementation(() =>
-        makeTextDeltaStream(
-          ["Hi"],
-          makeAssistantMessage({ text: "Hi", usage: { input: 10, output: 10, totalTokens: 20 } }),
-        ),
+  it.each([
+    {
+      model: "openai/gpt-5.2",
+      key: "OPENAI_API_KEY",
+      prices: { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
+      chunks: ["Hello", " world"],
+      usage: { input: 123_456, output: 7_890 },
+      cost: "$0.3265",
+      tokens: "↑123k ↓7.9k Δ131k",
+    },
+    {
+      model: "xai/grok-4-fast-non-reasoning",
+      key: "XAI_API_KEY",
+      prices: { input_cost_per_token: 0.000001, output_cost_per_token: 0.000001 },
+      chunks: ["Hi"],
+      usage: { input: 10, output: 10 },
+      cost: "$0.0000",
+      tokens: "↑10 ↓10 Δ20",
+    },
+  ])(
+    "streams $model and prints $tokens with cost $cost",
+    async ({ model, key, prices, chunks, usage, cost, tokens }) => {
+      const text = chunks.join("");
+      streamSimple.mockImplementationOnce(() =>
+        makeTextDeltaStream(chunks, makeAssistantMessage({ text, usage })),
       );
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-finish-line-small-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    // LiteLLM cache: key without provider prefix to exercise prefix-stripped resolution for xai/...
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "grok-4-fast-non-reasoning": {
-          input_cost_per_token: 0.000001,
-          output_cost_per_token: 0.000001,
+      // Exercise lookup of an unprefixed LiteLLM model key.
+      const home = cliHomeWithPrices({ [model.split("/")[1]]: prices });
+      const catalog = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new Error("unexpected catalog fetch"));
+      const stdout = captureStream();
+      const stderr = captureStream();
+      await runCli(
+        [
+          "--model",
+          model,
+          "--timeout",
+          "2s",
+          "--stream",
+          "auto",
+          "--plain",
+          "--metrics",
+          "detailed",
+          "https://example.com",
+        ],
+        {
+          env: { HOME: home, [key]: "test" },
+          fetch: fetchExampleArticle,
+          stdout: Object.assign(stdout.stream, { isTTY: true, columns: 80 }),
+          stderr: stderr.stream,
         },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const html =
-      "<!doctype html><html><head><title>Hello</title></head>" +
-      "<body><article><p>Hi</p></article></body></html>";
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.url;
-      if (url === "https://example.com") return htmlResponse(html);
-      throw new Error(`Unexpected fetch call: ${url}`);
-    });
-
-    const stdout = collectStream();
-    (stdout.stream as unknown as { isTTY?: boolean; columns?: number }).isTTY = true;
-    (stdout.stream as unknown as { columns?: number }).columns = 80;
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "xai/grok-4-fast-non-reasoning",
-        "--timeout",
-        "2s",
-        "--stream",
-        "auto",
-        "--plain",
-        "--metrics",
-        "detailed",
-        "https://example.com",
-      ],
-      {
-        env: { HOME: root, XAI_API_KEY: "test" },
-        fetch: fetchMock as unknown as typeof fetch,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    const err = stderr.getText();
-    expect(err).toContain("$0.0000");
-    expect(err).not.toContain("estimated=");
-    expect(err).toContain("↑10 ↓10 Δ20");
-    expect(err).not.toContain("calls=");
-    expect(err).not.toContain("firecrawl=");
-    expect(err).not.toContain("apify=");
-    expect(err).not.toContain("strategy=");
-    expect(err).not.toContain("chunks=");
-
-    globalFetchSpy.mockRestore();
-  });
+      );
+      expect(catalog).not.toHaveBeenCalled();
+      expect(stdout.getText()).toBe(`${text}\n`);
+      const err = stderr.getText();
+      expect(err).toContain(cost);
+      expect(err).toContain(tokens);
+      for (const field of [
+        "estimated=",
+        "calls=",
+        "metrics llm provider=",
+        "firecrawl=",
+        "apify=",
+        "strategy=",
+        "chunks=",
+      ]) {
+        expect(err).not.toContain(field);
+      }
+    },
+  );
 });

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildSlidesText,
-  formatSlideTimestamp,
   getActiveTab,
   openOptionsWindow,
   resolveOptionsUrl,
@@ -175,6 +174,13 @@ describe("chrome panel utils", () => {
     expect(chrome.tabs.query).toHaveBeenNthCalledWith(2, { currentWindow: true });
   });
 
+  it("does not fall back to another tab when the active tab is required", async () => {
+    vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 9, url: "about:blank" }]);
+
+    await expect(getActiveTab(7, true)).resolves.toBeNull();
+    expect(chrome.tabs.query).toHaveBeenCalledExactlyOnceWith({ active: true, windowId: 7 });
+  });
+
   it("returns null when a window has no content tabs", async () => {
     vi.mocked(chrome.tabs.query)
       .mockResolvedValueOnce([{ id: 9, url: "about:blank" }])
@@ -184,10 +190,5 @@ describe("chrome panel utils", () => {
       ]);
 
     await expect(getActiveTab(7)).resolves.toBeNull();
-  });
-
-  it("formats slide timestamps for minutes and hours", () => {
-    expect(formatSlideTimestamp(65)).toBe("1:05");
-    expect(formatSlideTimestamp(3723)).toBe("1:02:03");
   });
 });

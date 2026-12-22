@@ -155,7 +155,7 @@
   "refresh.begin": "Modelos gratuitos: iniciando…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "En caché",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Falló el modelo principal. Probando el alternativo…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "Error de la API de xurl: {hasMessage, select, true {{message}} other {solicitud fallida}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl está instalado, pero no está autorizado para esta solicitud. Ejecute «xurl auth status» y configure las credenciales OAuth, o instale «bird» como alternativa.} other {}}",
   "error.slidesFailedDefault": "No se pudieron procesar las diapositivas.",
-  "error.extractStdin": "--extract no admite la entrada estándar mediante una tubería",
   "error.stdinStreamMissing": "La ejecución con entrada estándar requiere un flujo de entrada legible",
-  "error.extractLocalFiles": "Para archivos locales, --extract solo admite multimedia (MP3, MP4, WAV, etc.) y PDF",
   "error.stdinChunkType": "Tipo de bloque de entrada estándar no compatible: {type}",
   "error.stdinTooLarge": "La entrada estándar supera el tamaño máximo de {maxMb, number, ::.0} MB",
   "error.stdinEmpty": "La entrada estándar está vacía",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Valor no compatible para {label}: {raw} (mínimo {min, number}{unit, select, chars { {min, plural, one {carácter} other {caracteres}}} other {}})",
   "error.optionRange": "Valor no compatible para {label}: {raw} (intervalo {min, number}–{max, number})",
   "error.configField": "Archivo de configuración {path} no válido: «{field}» {constraint, select, string {debe ser una cadena de texto} other {no debe estar vacío}}.",
+  "error.configTimeout": "Archivo de configuración {path} no válido: «timeout» debe ser una duración como 30s, 2m o 5000ms (valor recibido: {value}).",
   "error.modelIdMissing": "Falta el ID del modelo{afterPrefix, select, true { después del prefijo del proveedor} other {}}",
   "error.modelProvider": "Proveedor de modelos «{provider}» no compatible. Use xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... u ollama/..."
 }

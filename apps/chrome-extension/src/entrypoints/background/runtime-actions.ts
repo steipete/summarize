@@ -1,15 +1,13 @@
 import {
-  deleteArtifact,
-  getArtifactRecord,
-  listArtifacts,
-  parseArtifact,
-  upsertArtifact,
-} from "../../automation/artifacts-store";
-import {
   getArtifactsGuardError,
   getNativeInputGuardError,
   updateArmedTabs,
 } from "../../automation/native-input-guard";
+import {
+  runArtifactAction,
+  type ArtifactRequest,
+  type ReplArtifactAction,
+} from "../../automation/repl-artifacts";
 
 export type NativeInputRequest = {
   type: "automation:native-input";
@@ -47,7 +45,7 @@ function safeSendResponse(sendResponse: (response?: unknown) => void, value: unk
   try {
     sendResponse(value);
   } catch {
-    // ignore
+    // The sender can close its tab before the asynchronous reply.
   }
 }
 
@@ -162,8 +160,23 @@ async function dispatchNativeInput(
     try {
       await chrome.debugger.detach({ tabId });
     } catch {
-      // ignore
+      // Chrome can detach when the tab navigates.
     }
+  }
+}
+
+function artifactAction(action: string | undefined): ReplArtifactAction["action"] {
+  switch (action) {
+    case "listArtifacts":
+      return "list";
+    case "getArtifact":
+      return "get";
+    case "createOrUpdateArtifact":
+      return "upsert";
+    case "deleteArtifact":
+      return "delete";
+    default:
+      throw new Error(`Unknown artifact action: ${action ?? "unknown"}`);
   }
 }
 
@@ -233,74 +246,14 @@ export function createRuntimeActionsHandler({
         return;
       }
 
-      const payload = (msg.payload ?? {}) as {
-        fileName?: string;
-        content?: unknown;
-        mimeType?: string;
-        asBase64?: boolean;
-      };
-
       try {
-        if (msg.action === "listArtifacts") {
-          const records = await listArtifacts(tabId);
-          safeSendResponse(sendResponse, {
-            ok: true,
-            result: records.map(({ fileName, mimeType, size, updatedAt }) => ({
-              fileName,
-              mimeType,
-              size,
-              updatedAt,
-            })),
-          });
-          return;
-        }
-
-        if (msg.action === "getArtifact") {
-          if (!payload.fileName) throw new Error("Missing fileName");
-          const record = await getArtifactRecord(tabId, payload.fileName);
-          if (!record) throw new Error(`Artifact not found: ${payload.fileName}`);
-          const isText =
-            record.mimeType.startsWith("text/") ||
-            record.mimeType === "application/json" ||
-            record.fileName.endsWith(".json");
-          const value = payload.asBase64 ? record : isText ? parseArtifact(record) : record;
-          safeSendResponse(sendResponse, { ok: true, result: value });
-          return;
-        }
-
-        if (msg.action === "createOrUpdateArtifact") {
-          if (!payload.fileName) throw new Error("Missing fileName");
-          const record = await upsertArtifact(tabId, {
-            fileName: payload.fileName,
-            content: payload.content,
-            mimeType: payload.mimeType,
-            contentBase64:
-              typeof payload.content === "object" &&
-              payload.content &&
-              "contentBase64" in payload.content
-                ? (payload.content as { contentBase64?: string }).contentBase64
-                : undefined,
-          });
-          safeSendResponse(sendResponse, {
-            ok: true,
-            result: {
-              fileName: record.fileName,
-              mimeType: record.mimeType,
-              size: record.size,
-              updatedAt: record.updatedAt,
-            },
-          });
-          return;
-        }
-
-        if (msg.action === "deleteArtifact") {
-          if (!payload.fileName) throw new Error("Missing fileName");
-          const deleted = await deleteArtifact(tabId, payload.fileName);
-          safeSendResponse(sendResponse, { ok: true, result: { ok: deleted } });
-          return;
-        }
-
-        throw new Error(`Unknown artifact action: ${msg.action ?? "unknown"}`);
+        const action = artifactAction(msg.action);
+        const result = await runArtifactAction(
+          tabId,
+          action,
+          (msg.payload ?? {}) as ArtifactRequest,
+        );
+        safeSendResponse(sendResponse, { ok: true, result });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         safeSendResponse(sendResponse, { ok: false, error: message });

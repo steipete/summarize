@@ -1,5 +1,6 @@
 import { executeSummarize } from "../application/execute-summarize.js";
 import type {
+  ExtractionResult,
   SummarizeInput,
   SummarizeRequest,
   SummarizeRuntime,
@@ -8,8 +9,7 @@ import type { CacheState } from "../cache.js";
 import type { MediaCache } from "../content/index.js";
 import { describeCliError, emitCliMessage } from "../locale.js";
 import type { ExecFileFn } from "../markitdown.js";
-import { execFileTracked } from "../processes.js";
-import { runWithProcessContext } from "../processes.js";
+import { execFileTracked, runWithProcessContext } from "../processes.js";
 import { formatModelLabelForDisplay } from "../run/finish-line.js";
 import type { SlideExtractionResult } from "../slides/index.js";
 import { resolveAutoDaemonMode } from "./auto-mode.js";
@@ -34,14 +34,17 @@ type LoggerLike = {
   error?: (payload: Record<string, unknown>) => void;
 };
 
-type ExecuteSummarizeSessionArgs = {
-  session: Session;
+type ExecutionContext = {
   request: ParsedSummarizeRequest;
   env: Record<string, string | undefined>;
   fetchImpl: typeof fetch;
   urlFetchImpl?: typeof fetch | null;
   cacheState: CacheState;
   mediaCache: MediaCache | null;
+};
+
+type ExecuteSummarizeSessionArgs = ExecutionContext & {
+  session: Session;
   port: number;
   onSessionEvent?: ((event: SessionEvent, sessionId: string) => void) | null;
   requestLogger?: LoggerLike | null;
@@ -58,15 +61,11 @@ type ExecuteSummarizeSessionArgs = {
   refreshSessions: Map<string, Session>;
 };
 
-function toApplicationRequest({
-  request,
-  input,
-  extractOnly = request.extractOnly,
-}: {
-  request: ParsedSummarizeRequest;
-  input: SummarizeInput;
-  extractOnly?: boolean;
-}): SummarizeRequest {
+function toApplicationRequest(
+  request: ParsedSummarizeRequest,
+  input: SummarizeInput,
+  extractOnly: boolean,
+): SummarizeRequest {
   const modelOverride =
     request.modelOverride && request.modelOverride.toLowerCase() !== "auto"
       ? request.modelOverride
@@ -84,77 +83,39 @@ function toApplicationRequest({
   };
 }
 
-function toApplicationRuntime({
-  runId,
-  env,
-  fetchImpl,
-  urlFetchImpl,
-  cache,
-  mediaCache,
-}: {
-  runId: string;
-  env: Record<string, string | undefined>;
-  fetchImpl: typeof fetch;
-  urlFetchImpl?: typeof fetch | null;
-  cache: CacheState;
-  mediaCache: MediaCache | null;
-}): SummarizeRuntime {
+function toApplicationRuntime(
+  { request, env, fetchImpl, urlFetchImpl, cacheState, mediaCache }: ExecutionContext,
+  runId: string,
+): SummarizeRuntime {
   return {
     runId,
     env,
     fetch: fetchImpl,
     urlFetch: urlFetchImpl,
     execFile: execFileTracked as unknown as ExecFileFn,
-    cache,
+    cache: request.noCache ? { ...cacheState, mode: "bypass", store: null } : cacheState,
     mediaCache,
   };
 }
 
-export async function handleExtractOnlySummarizeRequest({
-  request,
-  env,
-  fetchImpl,
-  urlFetchImpl,
-  cacheState,
-  mediaCache,
-}: {
-  request: ParsedSummarizeRequest;
-  env: Record<string, string | undefined>;
-  fetchImpl: typeof fetch;
-  urlFetchImpl?: typeof fetch | null;
-  cacheState: CacheState;
-  mediaCache: MediaCache | null;
-}): Promise<{
-  extracted: Extract<
-    Awaited<ReturnType<typeof executeSummarize>>,
-    { kind: "extraction" }
-  >["extracted"];
-  slides: Extract<Awaited<ReturnType<typeof executeSummarize>>, { kind: "extraction" }>["slides"];
-}> {
-  const requestCache: CacheState = request.noCache
-    ? { ...cacheState, mode: "bypass" as const, store: null }
-    : cacheState;
+function urlInput(request: ParsedSummarizeRequest) {
+  return {
+    kind: "url" as const,
+    url: request.pageUrl,
+    title: request.title,
+    maxCharacters: request.maxCharacters,
+  };
+}
+
+export async function handleExtractOnlySummarizeRequest(
+  context: ExecutionContext,
+): Promise<Pick<ExtractionResult, "extracted" | "slides">> {
+  const { request } = context;
   const runId = crypto.randomUUID();
   return await runWithProcessContext({ runId, source: "extract" }, async () => {
     const result = await executeSummarize(
-      toApplicationRequest({
-        request,
-        input: {
-          kind: "url",
-          url: request.pageUrl,
-          title: request.title,
-          maxCharacters: request.maxCharacters,
-        },
-        extractOnly: true,
-      }),
-      toApplicationRuntime({
-        runId,
-        env,
-        fetchImpl,
-        urlFetchImpl,
-        cache: requestCache,
-        mediaCache,
-      }),
+      toApplicationRequest(request, urlInput(request), true),
+      toApplicationRuntime(context, runId),
     );
     if (result.kind !== "extraction") {
       throw new Error("Internal error: expected extraction result");
@@ -163,18 +124,7 @@ export async function handleExtractOnlySummarizeRequest({
   });
 }
 
-export function toExtractOnlySlidesPayload(slides: SlideExtractionResult | null): {
-  sourceUrl: string;
-  sourceId: string;
-  sourceKind: string;
-  ocrAvailable: boolean;
-  slides: Array<{
-    index: number;
-    timestamp: number;
-    ocrText?: string | null;
-    ocrConfidence?: number | null;
-  }>;
-} | null {
+export function toExtractOnlySlidesPayload(slides: SlideExtractionResult | null) {
   if (!slides || slides.slides.length === 0) return null;
   return {
     sourceUrl: slides.sourceUrl,
@@ -190,35 +140,21 @@ export function toExtractOnlySlidesPayload(slides: SlideExtractionResult | null)
   };
 }
 
-export async function executeSummarizeSession({
-  session,
-  request,
-  env,
-  fetchImpl,
-  urlFetchImpl,
-  cacheState,
-  mediaCache,
-  port,
-  onSessionEvent,
-  requestLogger,
-  includeContentLog,
-  logStartedAt,
-  logInput,
-  logSlidesSettings,
-  sessions,
-  refreshSessions,
-}: ExecuteSummarizeSessionArgs): Promise<void> {
+export async function executeSummarizeSession(context: ExecuteSummarizeSessionArgs): Promise<void> {
   const {
-    pageUrl,
-    title,
-    textContent,
-    truncated,
-    noCache,
-    mode,
-    maxCharacters,
-    slidesSettings,
-    hasText,
-  } = request;
+    session,
+    request,
+    port,
+    onSessionEvent,
+    requestLogger,
+    includeContentLog,
+    logStartedAt,
+    logInput,
+    logSlidesSettings,
+    sessions,
+    refreshSessions,
+  } = context;
+  const { pageUrl, title, textContent, truncated, mode, slidesSettings, hasText } = request;
   const eventAdapter = createDaemonSummarizeEventAdapter({
     session,
     pageUrl,
@@ -230,34 +166,35 @@ export async function executeSummarizeSession({
     logSlidesSettings,
   });
 
-  try {
-    const requestCache: CacheState = noCache
-      ? { ...cacheState, mode: "bypass" as const, store: null }
-      : cacheState;
+  const logMetrics = () => ({
+    elapsedMs: Date.now() - logStartedAt,
+    summaryFromCache: eventAdapter.state.summaryFromCache,
+    inputSummary: eventAdapter.state.inputSummary,
+    ...(includeContentLog && slidesSettings ? { slides: eventAdapter.serializeSlides() } : {}),
+  });
+  const logContent = (summary: string | null) =>
+    includeContentLog && !eventAdapter.state.summaryFromCache
+      ? { input: logInput, extracted: eventAdapter.state.extracted, summary }
+      : {};
 
+  try {
+    const runtime = toApplicationRuntime(context, session.id);
     const runWithMode = async (resolved: "url" | "page") => {
       if (resolved === "url") eventAdapter.startSlides();
 
-      let resolvedUrlFetch = urlFetchImpl;
+      let urlFetch = runtime.urlFetch;
       const input: SummarizeInput =
         resolved === "url"
-          ? { kind: "url", url: pageUrl, title, maxCharacters }
+          ? urlInput(request)
           : { kind: "visible-page", url: pageUrl, title, text: textContent, truncated };
       if (resolved === "url") {
         await assertDaemonUrlFetchAllowed(pageUrl);
-        resolvedUrlFetch = createDaemonUrlFetchGuard(fetchImpl);
+        urlFetch = createDaemonUrlFetchGuard(runtime.fetch);
       }
 
       const result = await executeSummarize(
-        toApplicationRequest({ request, input, extractOnly: false }),
-        toApplicationRuntime({
-          runId: session.id,
-          env,
-          fetchImpl,
-          urlFetchImpl: resolvedUrlFetch,
-          cache: requestCache,
-          mediaCache,
-        }),
+        toApplicationRequest(request, input, false),
+        { ...runtime, urlFetch },
         eventAdapter.handleEvent,
       );
       if (result.kind !== "summary") {
@@ -309,17 +246,8 @@ export async function executeSummarizeSession({
       url: pageUrl,
       mode,
       model: result.usedModel,
-      elapsedMs: Date.now() - logStartedAt,
-      summaryFromCache: eventAdapter.state.summaryFromCache,
-      inputSummary: eventAdapter.state.inputSummary,
-      ...(includeContentLog && slidesSettings ? { slides: eventAdapter.serializeSlides() } : {}),
-      ...(includeContentLog && !eventAdapter.state.summaryFromCache
-        ? {
-            input: logInput,
-            extracted: eventAdapter.state.extracted,
-            summary: eventAdapter.state.summaryText,
-          }
-        : {}),
+      ...logMetrics(),
+      ...logContent(eventAdapter.state.summaryText),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -334,23 +262,14 @@ export async function executeSummarizeSession({
     console.error("[summarize-daemon] summarize failed", error);
     requestLogger?.error?.({
       event: "summarize.error",
-      url: request.pageUrl,
-      mode: request.mode,
-      elapsedMs: Date.now() - logStartedAt,
-      summaryFromCache: eventAdapter.state.summaryFromCache,
-      inputSummary: eventAdapter.state.inputSummary,
-      ...(includeContentLog && slidesSettings ? { slides: eventAdapter.serializeSlides() } : {}),
+      url: pageUrl,
+      mode,
+      ...logMetrics(),
       error: {
         message,
         stack: error instanceof Error ? error.stack : null,
       },
-      ...(includeContentLog && !eventAdapter.state.summaryFromCache
-        ? {
-            input: logInput,
-            extracted: eventAdapter.state.extracted,
-            summary: eventAdapter.state.summaryText || null,
-          }
-        : {}),
+      ...logContent(eventAdapter.state.summaryText || null),
     });
   } finally {
     scheduleSessionCleanup({ session, sessions, refreshSessions });

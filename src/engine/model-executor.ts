@@ -161,8 +161,10 @@ export function createModelExecutor(deps: ModelExecutorDeps) {
       return Boolean(deps.openrouterApiKey);
     }
     const gatewayProvider = gatewayProviderForRequiredEnv(requiredEnv);
-    if (!gatewayProvider || gatewayProvider === "ollama") return gatewayProvider === "ollama";
-    return Boolean(providerRuntime.apiKeys[gatewayProvider]);
+    return (
+      gatewayProvider === "ollama" ||
+      Boolean(gatewayProvider && providerRuntime.apiKeys[gatewayProvider])
+    );
   };
 
   const formatMissingModelError = (attempt: ModelAttempt): string => {
@@ -257,7 +259,7 @@ export function createModelExecutor(deps: ModelExecutorDeps) {
 
     const modelResolution = await resolveModelIdForLlmCall({
       parsedModel,
-      apiKeys: { googleApiKey: apiKeysForLlm.googleApiKey },
+      googleApiKey: apiKeysForLlm.googleApiKey,
       googleBaseUrlOverride: providerRuntime.baseUrls.google,
       fetchImpl: deps.trackedFetch,
       timeoutMs: deps.timeoutMs,
@@ -277,7 +279,7 @@ export function createModelExecutor(deps: ModelExecutorDeps) {
       canStream({
         provider: parsedModelEffective.provider,
         prompt,
-        transport: attempt.transport === "openrouter" ? "openrouter" : "native",
+        transport: attempt.transport,
       });
     const forceChatCompletions =
       typeof attempt.forceChatCompletions === "boolean"

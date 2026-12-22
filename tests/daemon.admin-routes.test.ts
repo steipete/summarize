@@ -1,29 +1,12 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runDaemonServer } from "../src/daemon/server.js";
-
-const findFreePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to resolve port")));
-        return;
-      }
-      const { port } = address;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
+import { startTestDaemon } from "./helpers/daemon.js";
 
 describe("daemon admin routes", () => {
   it("serves daemon log tail from the extracted admin route handler", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-admin-logs-"));
-    const port = await findFreePort();
     const token = "test-token-admin-logs";
     const configDir = join(home, ".summarize");
     const logDir = join(configDir, "logs");
@@ -43,22 +26,7 @@ describe("daemon admin routes", () => {
       "utf8",
     );
 
-    const abortController = new AbortController();
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-
-    const serverPromise = runDaemonServer({
-      env: { HOME: home },
-      fetchImpl: fetch,
-      config: { token, port, version: 1, installedAt: new Date().toISOString() },
-      port,
-      signal: abortController.signal,
-      onListening: () => resolveReady?.(),
-    });
-
-    await ready;
+    const { port, stop } = await startTestDaemon({ env: { HOME: home }, token });
 
     try {
       const response = await fetch(`http://127.0.0.1:${port}/v1/logs?source=daemon&tail=2`, {
@@ -78,34 +46,17 @@ describe("daemon admin routes", () => {
       expect(payload.lines.at(-1)).toBe('{"msg":"line-60"}');
       expect(payload.truncated).toBe(true);
     } finally {
-      abortController.abort();
-      await serverPromise;
+      await stop();
     }
   });
 
   it("reports tool availability and empty process state through admin routes", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-admin-tools-"));
-    const port = await findFreePort();
     const token = "test-token-admin-tools";
     const binDir = join(home, "bin");
     mkdirSync(binDir, { recursive: true });
 
-    const abortController = new AbortController();
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-
-    const serverPromise = runDaemonServer({
-      env: { HOME: home, PATH: binDir },
-      fetchImpl: fetch,
-      config: { token, port, version: 1, installedAt: new Date().toISOString() },
-      port,
-      signal: abortController.signal,
-      onListening: () => resolveReady?.(),
-    });
-
-    await ready;
+    const { port, stop } = await startTestDaemon({ env: { HOME: home }, token });
 
     try {
       const toolsResponse = await fetch(`http://127.0.0.1:${port}/v1/tools`, {
@@ -153,8 +104,7 @@ describe("daemon admin routes", () => {
       expect(missingLogsResponse.status).toBe(404);
       expect(missingLogsPayload).toEqual({ ok: false, error: "not found" });
     } finally {
-      abortController.abort();
-      await serverPromise;
+      await stop();
     }
   });
 });

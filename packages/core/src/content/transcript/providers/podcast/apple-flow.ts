@@ -7,7 +7,11 @@ import type { PodcastFlowContext } from "./flow-context.js";
 import { resolveApplePodcastEpisodeFromItunesLookup } from "./itunes.js";
 import type { TranscribeRequest } from "./media.js";
 import { buildWhisperResult } from "./results.js";
-import { decodeXmlEntities, extractEnclosureForEpisode, extractEnclosureFromFeed } from "./rss.js";
+import {
+  decodeXmlEntities,
+  extractEnclosureForEpisode,
+  extractEnclosureFromFeed,
+} from "./rss-feed.js";
 
 export async function fetchAppleTranscriptFromItunesLookup(
   flow: PodcastFlowContext,

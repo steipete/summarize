@@ -1,52 +1,14 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runDaemonServer } from "../src/daemon/server.js";
+import { createFakeCodex, startTestDaemon } from "./helpers/daemon.js";
 
 const PUBLIC_TEST_URL = "http://93.184.216.34/article";
-
-const findFreePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to resolve port")));
-        return;
-      }
-      const { port } = address;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
-
-const createFakeCodex = (dir: string): string => {
-  const scriptPath = join(dir, "fake-codex.js");
-  const script = `#!/usr/bin/env node
-const fs = require('fs');
-const args = process.argv.slice(2);
-const outputFlagIndex = args.indexOf('--output-last-message');
-const outputPath = outputFlagIndex >= 0 ? args[outputFlagIndex + 1] : null;
-const input = fs.readFileSync(0, 'utf8');
-const line = input.split(/\\r?\\n/).find((value) => value.startsWith('Source URL: '));
-const url = line ? line.slice('Source URL: '.length).trim() : '';
-const summary = url ? 'Summary for ' + url : 'Summary';
-if (outputPath) {
-  fs.writeFileSync(outputPath, summary);
-}
-console.log(JSON.stringify({ usage: { input_tokens: 1, output_tokens: 1 } }));
-`;
-  writeFileSync(scriptPath, script, "utf8");
-  chmodSync(scriptPath, 0o755);
-  return scriptPath;
-};
 
 describe("daemon logging", () => {
   it("logs extended content only when requested", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-logging-"));
-    const port = await findFreePort();
     const token = "test-token-logging-123";
     const codexPath = createFakeCodex(home);
 
@@ -80,7 +42,6 @@ describe("daemon logging", () => {
       });
     };
 
-    const abortController = new AbortController();
     const pendingDone = new Map<string, { resolve: () => void; reject: (err: Error) => void }>();
     const doneSessions = new Set<string>();
     const errorSessions = new Map<string, string>();
@@ -99,21 +60,14 @@ describe("daemon logging", () => {
         pendingDone.set(sessionId, { resolve, reject });
       });
 
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-    const serverPromise = runDaemonServer({
+    const { port, stop } = await startTestDaemon({
       env: {
         HOME: home,
         SUMMARIZE_MODEL: "cli/codex",
         SUMMARIZE_CLI_CODEX: codexPath,
       },
       fetchImpl: fetchImpl as typeof fetch,
-      config: { token, port, version: 1, installedAt: new Date().toISOString() },
-      port,
-      signal: abortController.signal,
-      onListening: () => resolveReady?.(),
+      token,
       onSessionEvent: (event, sessionId) => {
         if (event.event === "error") {
           errorSessions.set(sessionId, event.data.message);
@@ -130,8 +84,6 @@ describe("daemon logging", () => {
         }
       },
     });
-
-    await ready;
 
     try {
       const run = async (includeContent: boolean) => {
@@ -204,8 +156,7 @@ describe("daemon logging", () => {
         logLevelName: "INFO",
       });
     } finally {
-      abortController.abort();
-      await serverPromise;
+      await stop();
     }
   }, 20_000);
 });

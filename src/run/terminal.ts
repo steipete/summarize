@@ -1,35 +1,33 @@
 type TerminalStream = NodeJS.WritableStream &
   Partial<Pick<NodeJS.WriteStream, "isTTY" | "columns" | "rows">>;
 
-export function isRichTty(stream: NodeJS.WritableStream): boolean {
-  return Boolean((stream as TerminalStream).isTTY);
+export function isRichTty(stream: TerminalStream): boolean {
+  return Boolean(stream.isTTY);
 }
 
 export function supportsColor(
-  stream: NodeJS.WritableStream,
+  stream: TerminalStream,
   env: Record<string, string | undefined>,
 ): boolean {
-  // Explicit override always wins.
   if (env.FORCE_COLOR) return env.FORCE_COLOR !== "0";
   if (env.NO_COLOR) return false;
   if (!isRichTty(stream)) return false;
   const term = env.TERM?.toLowerCase();
-  if (!term || term === "dumb") return false;
-  return true;
+  return Boolean(term && term !== "dumb");
 }
 
 export function terminalWidth(
-  stream: NodeJS.WritableStream,
+  stream: TerminalStream,
   env: Record<string, string | undefined> = {},
 ): number {
-  return terminalDimension((stream as TerminalStream).columns, env.COLUMNS, 80);
+  return terminalDimension(stream.columns, env.COLUMNS, 80);
 }
 
 export function terminalHeight(
-  stream: NodeJS.WritableStream,
+  stream: TerminalStream,
   env: Record<string, string | undefined> = {},
 ): number {
-  return terminalDimension((stream as TerminalStream).rows, env.LINES, 24);
+  return terminalDimension(stream.rows, env.LINES, 24);
 }
 
 function terminalDimension(value: unknown, envValue: string | undefined, fallback: number): number {
@@ -43,18 +41,14 @@ function terminalDimension(value: unknown, envValue: string | undefined, fallbac
   return fallback;
 }
 
-/** Default max width for markdown rendering to keep text readable on wide terminals. */
-export const DEFAULT_MAX_RENDER_WIDTH = 120;
+const DEFAULT_MAX_RENDER_WIDTH = 120;
 
 export function markdownRenderWidth(
-  stream: NodeJS.WritableStream,
+  stream: TerminalStream,
   env: Record<string, string | undefined>,
 ): number {
-  // Avoid “phantom blank lines” from terminal auto-wrap when the rendered line hits the exact width.
-  // Wrap 1 column earlier so explicit newlines don't combine with terminal soft-wrap.
-  const w = terminalWidth(stream, env);
-  // Cap at DEFAULT_MAX_RENDER_WIDTH to keep text readable on wide terminals (see #101).
-  return Math.max(20, Math.min(w - 1, DEFAULT_MAX_RENDER_WIDTH));
+  // Leave one column for terminal auto-wrap before an explicit newline (#101).
+  return Math.max(20, Math.min(terminalWidth(stream, env) - 1, DEFAULT_MAX_RENDER_WIDTH));
 }
 
 export function ansi(code: string, input: string, enabled: boolean): string {

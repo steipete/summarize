@@ -4,20 +4,7 @@ export function formatElapsedMs(ms: number, locale = "en"): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   if (totalSeconds < 10)
     return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(ms / 1000)}s`;
-  if (totalSeconds < 60)
-    return `${new Intl.NumberFormat(locale, { useGrouping: false }).format(totalSeconds)}s`;
-
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  const parts: string[] = [];
-  if (hours > 0)
-    parts.push(`${new Intl.NumberFormat(locale, { useGrouping: false }).format(hours)}h`);
-  if (minutes > 0 || hours > 0)
-    parts.push(`${new Intl.NumberFormat(locale, { useGrouping: false }).format(minutes)}m`);
-  parts.push(`${new Intl.NumberFormat(locale, { useGrouping: false }).format(seconds)}s`);
-  return parts.join(" ");
+  return formatClock(totalSeconds, locale, true);
 }
 
 export function formatBytes(bytes: number, locale = "en"): string {
@@ -55,18 +42,20 @@ export function formatMinutesSmart(valueMinutes: number, locale = "en"): string 
 
 export function formatDurationSecondsSmart(value: number, locale = "en"): string {
   if (!Number.isFinite(value)) return "unknown";
-  const totalSeconds = Math.max(0, Math.round(value));
+  return formatClock(Math.max(0, Math.round(value)), locale, false);
+}
+
+function formatClock(totalSeconds: number, locale: string, includeZeroSeconds: boolean): string {
+  const number = new Intl.NumberFormat(locale, { useGrouping: false });
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
   const parts: string[] = [];
-  if (hours > 0)
-    parts.push(`${new Intl.NumberFormat(locale, { useGrouping: false }).format(hours)}h`);
-  if (minutes > 0 || hours > 0)
-    parts.push(`${new Intl.NumberFormat(locale, { useGrouping: false }).format(minutes)}m`);
-  if (seconds > 0 || parts.length === 0)
-    parts.push(`${new Intl.NumberFormat(locale, { useGrouping: false }).format(seconds)}s`);
+  if (hours > 0) parts.push(`${number.format(hours)}h`);
+  if (minutes > 0 || hours > 0) parts.push(`${number.format(minutes)}m`);
+  if (includeZeroSeconds || seconds > 0 || parts.length === 0)
+    parts.push(`${number.format(seconds)}s`);
   return parts.join(" ");
 }
 export { formatCompactCount } from "../shared/format-count.js";

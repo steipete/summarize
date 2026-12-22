@@ -21,57 +21,38 @@ export function createTerminalSummaryStream({
   restoreProgressAfterStdout?: (() => void) | null;
 }): SummaryStreamHandler {
   const richTty = isRichTty(stdout);
-  const shouldRenderMarkdown = !plain && richTty;
-  const resolvedOutputMode = outputMode ?? (richTty ? "delta" : "line");
-  const outputGate = shouldRenderMarkdown
-    ? null
-    : createStreamOutputGate({
-        stdout,
-        clearProgressForStdout,
-        restoreProgressAfterStdout:
-          resolvedOutputMode === "delta" ? null : (restoreProgressAfterStdout ?? null),
-        outputMode: resolvedOutputMode,
-        richTty: richTty && resolvedOutputMode === "line",
-        rewriteOnReplacement: richTty && resolvedOutputMode === "delta",
-        restoreDuringStream: resolvedOutputMode !== "delta",
-      });
-  const createStreamer = () =>
-    shouldRenderMarkdown ? createTerminalMarkdownStreamer({ stdout, env, envForRun }) : null;
-  let streamer = createStreamer();
-  let wroteLeadingBlankLine = false;
-
-  const writeRendered = (text: string) => {
-    if (!text) return false;
-    clearProgressForStdout();
-    if (!wroteLeadingBlankLine) {
-      stdout.write(`\n${text.replace(/^\n+/, "")}`);
-      wroteLeadingBlankLine = true;
-    } else {
-      stdout.write(text);
-    }
-    restoreProgressAfterStdout?.();
-    return true;
-  };
-
+  if (!plain && richTty) {
+    const markdown = createTerminalMarkdownStreamer({
+      stdout,
+      env,
+      envForRun,
+      clearProgressForStdout,
+      restoreProgressAfterStdout,
+    });
+    return {
+      onChunk: ({ appended }) => markdown.push(appended),
+      onDone: () => markdown.finish(),
+      onReset: markdown.reset,
+    };
+  }
+  const mode = outputMode ?? (richTty ? "delta" : "line");
+  const delta = mode === "delta";
+  const output = createStreamOutputGate({
+    stdout,
+    clearProgressForStdout,
+    restoreProgressAfterStdout: delta ? null : restoreProgressAfterStdout,
+    outputMode: mode,
+    richTty: richTty && !delta,
+    rewriteOnReplacement: richTty && delta,
+    restoreDuringStream: !delta,
+  });
   return {
-    onChunk: ({ streamed, prevStreamed, appended }) => {
-      if (outputGate) {
-        return outputGate.handleChunk(streamed, prevStreamed);
-      }
-      return writeRendered(streamer?.push(appended) ?? "");
-    },
+    onChunk: ({ streamed, prevStreamed }) => output.handleChunk(streamed, prevStreamed),
     onDone: (finalText) => {
-      if (outputGate) {
-        const emitted = outputGate.finalize(finalText);
-        if (resolvedOutputMode === "delta") restoreProgressAfterStdout?.();
-        return emitted;
-      }
-      return writeRendered(streamer?.finish() ?? "");
+      const emitted = output.finalize(finalText);
+      if (delta) restoreProgressAfterStdout?.();
+      return emitted;
     },
-    onReset: () => {
-      outputGate?.reset();
-      streamer = createStreamer();
-      wroteLeadingBlankLine = false;
-    },
+    onReset: output.reset,
   };
 }

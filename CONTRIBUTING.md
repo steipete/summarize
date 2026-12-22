@@ -71,7 +71,11 @@ docker run --rm summarize-test https://example.com --extract --plain
 
 The image uses the workspace's pinned pnpm version and frozen lockfile, including local dependency patches.
 
-Dependency patches live in `patches/` and have regression tests in `tests/dependency.*-security.test.ts`. The remaining adm-zip 0.6.1 patch stops asynchronous extraction after a directory rejection so the callback fires once; retain it until upstream fixes that behavior. The destination-symlink and image-size parser-loop fixes now come from upstream releases. Stable dependency releases must complete the workspace's seven-day stabilization hold before adoption.
+Dependency patches live in `patches/` and have regression tests in `tests/dependency.*-security.test.ts`. The remaining adm-zip 0.6.1 patch stops asynchronous extraction after a directory rejection so the callback fires once; retain it until upstream fixes that behavior. The destination-symlink, image-size parser-loop, Markdown renderer, and sanitize-html iframe-recursion fixes now come from upstream releases. Stable dependency releases must complete the workspace's seven-day stabilization hold before adoption.
+
+Happy DOM is used only for trusted unit-test fixtures, with its JavaScript evaluation disabled by default. Keep it out of production extraction and do not enable script evaluation for untrusted input. The development-only `web-ext`/`addons-linter` chain uses `fast-uri` through Ajv for extension schema validation; it does not handle production URLs or access-control decisions.
+
+That same development chain uses `deepmerge` only to combine bundled Firefox schemas with fixed schema patches. Keep untrusted manifests and page content out of those merges; deepmerge 4.3.1 has no upstream fix for GHSA-gcqx-w48m-w2h4.
 
 Daemon after extension or daemon changes:
 

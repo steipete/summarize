@@ -1,170 +1,63 @@
 import type { Page } from "@playwright/test";
+import type { SseSlidesData } from "@steipete/summarize-core/runtime";
+import type { SidepanelTestHooks } from "../../src/entrypoints/sidepanel/test-hooks";
 
-export async function getPanelPhase(page: Page): Promise<string | null> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getPhase?: () => string };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getPhase?.() ?? null;
-  });
+declare const window: Window & { __summarizeTestHooks?: SidepanelTestHooks };
+
+export function getPanelPhase(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getPhase?.() ?? null);
 }
 
-export async function getPanelSummaryMarkdown(page: Page): Promise<string> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSummaryMarkdown?: () => string };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSummaryMarkdown?.() ?? "";
-  });
+export function getPanelSummaryMarkdown(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSummaryMarkdown?.() ?? "");
 }
 
-export async function getPanelModel(page: Page): Promise<string | null> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getModel?: () => string | null };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getModel?.() ?? null;
-  });
+export function getPanelModel(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getModel?.() ?? null);
 }
 
-export async function getPanelSlidesTimeline(
-  page: Page,
-): Promise<Array<{ index: number; timestamp: number | null }>> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: {
-          getSlidesTimeline?: () => Array<{ index: number; timestamp: number | null }>;
-        };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlidesTimeline?.() ?? [];
-  });
+export function getPanelSlidesTimeline(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlidesTimeline?.() ?? []);
 }
 
-export async function getPanelTranscriptTimedText(page: Page): Promise<string | null> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getTranscriptTimedText?: () => string | null };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getTranscriptTimedText?.() ?? null;
-  });
+export function getPanelTranscriptTimedText(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getTranscriptTimedText?.() ?? null);
 }
 
-export async function setPanelTranscriptTimedText(page: Page, value: string | null) {
-  await page.evaluate((nextValue) => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { setTranscriptTimedText?: (value: string | null) => void };
-      }
-    ).__summarizeTestHooks;
-    hooks?.setTranscriptTimedText?.(nextValue);
-  }, value);
+export function getPanelSlidesSummaryMarkdown(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlidesSummaryMarkdown?.() ?? "");
 }
 
-export async function getPanelSlidesSummaryMarkdown(page: Page): Promise<string> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSlidesSummaryMarkdown?: () => string };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlidesSummaryMarkdown?.() ?? "";
-  });
+export function getPanelSlidesSummaryComplete(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlidesSummaryComplete?.() ?? false);
 }
 
-export async function getPanelSlidesSummaryComplete(page: Page): Promise<boolean> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSlidesSummaryComplete?: () => boolean };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlidesSummaryComplete?.() ?? false;
-  });
+export function getPanelSlidesSummaryModel(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlidesSummaryModel?.() ?? null);
 }
 
-export async function getPanelSlidesSummaryModel(page: Page): Promise<string | null> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSlidesSummaryModel?: () => string | null };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlidesSummaryModel?.() ?? null;
-  });
+export function getPanelSlideDescriptions(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlideDescriptions?.() ?? []);
 }
 
-export async function getPanelSlideDescriptions(page: Page): Promise<Array<[number, string]>> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSlideDescriptions?: () => Array<[number, string]> };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlideDescriptions?.() ?? [];
-  });
+export function getPanelSlideSummaryEntries(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlideSummaryEntries?.() ?? []);
 }
 
-export async function getPanelSlideSummaryEntries(page: Page): Promise<Array<[number, string]>> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSlideSummaryEntries?: () => Array<[number, string]> };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlideSummaryEntries?.() ?? [];
-  });
-}
-
-export async function getPanelSlideTitleEntries(page: Page): Promise<Array<[number, string]>> {
-  return await page.evaluate(() => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { getSlideTitleEntries?: () => Array<[number, string]> };
-      }
-    ).__summarizeTestHooks;
-    return hooks?.getSlideTitleEntries?.() ?? [];
-  });
+export function getPanelSlideTitleEntries(page: Page) {
+  return page.evaluate(() => window.__summarizeTestHooks?.getSlideTitleEntries?.() ?? []);
 }
 
 export async function waitForApplySlidesHook(page: Page) {
-  await page.waitForFunction(
-    () => {
-      const hooks = (
-        window as typeof globalThis & {
-          __summarizeTestHooks?: { applySlidesPayload?: (payload: unknown) => void };
-        }
-      ).__summarizeTestHooks;
-      return Boolean(hooks?.applySlidesPayload);
-    },
-    null,
-    { timeout: 5_000 },
-  );
+  await page.waitForFunction(() => Boolean(window.__summarizeTestHooks?.applySlidesPayload), null, {
+    timeout: 5_000,
+  });
 }
 
 export async function waitForSlidesRuntimeHooks(page: Page) {
   await page.waitForFunction(
     () => {
-      const hooks = (
-        window as typeof globalThis & {
-          __summarizeTestHooks?: {
-            applySlidesPayload?: (payload: unknown) => void;
-            applyBgMessage?: (message: object) => void;
-            applySummaryMarkdown?: (markdown: string) => void;
-            applySlidesSummaryMarkdown?: (markdown: string) => void;
-            getSlidesSummaryMarkdown?: () => string;
-          };
-        }
-      ).__summarizeTestHooks;
+      const hooks = window.__summarizeTestHooks;
       return (
         typeof hooks?.applySlidesPayload === "function" &&
         typeof hooks?.applyBgMessage === "function" &&
@@ -181,14 +74,7 @@ export async function waitForSlidesRuntimeHooks(page: Page) {
 export async function waitForTranscriptTimedTextHook(page: Page) {
   await page.waitForFunction(
     () => {
-      const hooks = (
-        window as typeof globalThis & {
-          __summarizeTestHooks?: {
-            getTranscriptTimedText?: () => string | null;
-            setTranscriptTimedText?: (value: string | null) => void;
-          };
-        }
-      ).__summarizeTestHooks;
+      const hooks = window.__summarizeTestHooks;
       return (
         typeof hooks?.getTranscriptTimedText === "function" &&
         typeof hooks?.setTranscriptTimedText === "function"
@@ -202,14 +88,7 @@ export async function waitForTranscriptTimedTextHook(page: Page) {
 export async function waitForSettingsHydratedHook(page: Page) {
   await page.waitForFunction(
     () => {
-      const hooks = (
-        window as typeof globalThis & {
-          __summarizeTestHooks?: {
-            getSettingsHydrated?: () => boolean;
-            getChatEnabled?: () => boolean;
-          };
-        }
-      ).__summarizeTestHooks;
+      const hooks = window.__summarizeTestHooks;
       return (
         typeof hooks?.getSettingsHydrated === "function" &&
         typeof hooks?.getChatEnabled === "function" &&
@@ -223,26 +102,14 @@ export async function waitForSettingsHydratedHook(page: Page) {
 
 export async function waitForChatEnabled(page: Page, expected: boolean) {
   await page.waitForFunction(
-    (target) => {
-      const hooks = (
-        window as typeof globalThis & {
-          __summarizeTestHooks?: { getChatEnabled?: () => boolean };
-        }
-      ).__summarizeTestHooks;
-      return hooks?.getChatEnabled?.() === target;
-    },
+    (target) => window.__summarizeTestHooks?.getChatEnabled?.() === target,
     expected,
     { timeout: 5_000 },
   );
 }
 
-export async function applySlidesPayload(page: Page, payload: unknown) {
+export async function applySlidesPayload(page: Page, payload: SseSlidesData) {
   await page.evaluate((value) => {
-    const hooks = (
-      window as typeof globalThis & {
-        __summarizeTestHooks?: { applySlidesPayload?: (payload: unknown) => void };
-      }
-    ).__summarizeTestHooks;
-    hooks?.applySlidesPayload?.(value);
+    window.__summarizeTestHooks?.applySlidesPayload?.(value);
   }, payload);
 }

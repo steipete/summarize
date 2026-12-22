@@ -4,32 +4,7 @@ import type { createModelPresetsController } from "../../lib/model-presets";
 import { normalizeSettingChoices, type DirectProvider, type Settings } from "../../lib/settings";
 import type { ColorMode, ColorScheme } from "../../lib/theme";
 import type { BooleanSettingsState } from "./boolean-settings";
-
-type FormElements = {
-  tokenEl: HTMLInputElement;
-  daemonPortEl: HTMLInputElement;
-  providerEl: HTMLSelectElement;
-  providerApiKeyEl: HTMLInputElement;
-  providerBaseUrlEl: HTMLInputElement;
-  languagePresetEl: HTMLSelectElement;
-  languageCustomEl: HTMLInputElement;
-  promptOverrideEl: HTMLTextAreaElement;
-  hoverPromptEl: HTMLTextAreaElement;
-  autoCliOrderEl: HTMLInputElement;
-  maxCharsEl: HTMLInputElement;
-  requestModeEl: HTMLSelectElement;
-  firecrawlModeEl: HTMLSelectElement;
-  markdownModeEl: HTMLSelectElement;
-  preprocessModeEl: HTMLSelectElement;
-  youtubeModeEl: HTMLSelectElement;
-  transcriberEl: HTMLSelectElement;
-  timeoutEl: HTMLInputElement;
-  retriesEl: HTMLInputElement;
-  maxOutputTokensEl: HTMLInputElement;
-  fontFamilyEl: HTMLInputElement;
-  fontSizeEl: HTMLInputElement;
-  uiLocaleEl: HTMLSelectElement;
-};
+import type { OptionsElements } from "./elements";
 
 export function buildSavedOptionsSettings({
   current,
@@ -42,26 +17,29 @@ export function buildSavedOptionsSettings({
 }: {
   current: Settings;
   defaults: Settings;
-  elements: FormElements;
+  elements: OptionsElements;
   modelPresets: ReturnType<typeof createModelPresetsController>;
   booleans: BooleanSettingsState;
   currentScheme: ColorScheme;
   currentMode: ColorMode;
 }): Settings {
+  const provider = elements.providerEl.value as DirectProvider;
+  const rawRetries = elements.retriesEl.value.trim();
+  const retries = rawRetries ? Number(rawRetries) : defaults.retries;
   return {
     uiLocale: normalizeLocaleSetting(elements.uiLocaleEl.value),
     token: elements.tokenEl.value || defaults.token,
     daemonPort: elements.daemonPortEl.value || defaults.daemonPort,
     daemonHintDismissed: current.daemonHintDismissed,
     summaryRuntime: booleans.summaryRuntime,
-    provider: elements.providerEl.value as DirectProvider,
+    provider,
     providerApiKeys: {
       ...current.providerApiKeys,
-      [elements.providerEl.value]: elements.providerApiKeyEl.value.trim(),
+      [provider]: elements.providerApiKeyEl.value.trim(),
     },
     providerBaseUrls: {
       ...current.providerBaseUrls,
-      [elements.providerEl.value]: elements.providerBaseUrlEl.value.trim(),
+      [provider]: elements.providerBaseUrlEl.value.trim(),
     },
     model: modelPresets.readCurrentValue(),
     length: current.length,
@@ -95,12 +73,7 @@ export function buildSavedOptionsSettings({
       transcriber: elements.transcriberEl.value || defaults.transcriber,
     }),
     timeout: elements.timeoutEl.value || defaults.timeout,
-    retries: (() => {
-      const raw = elements.retriesEl.value.trim();
-      if (!raw) return defaults.retries;
-      const parsed = Number(raw);
-      return Number.isFinite(parsed) ? parsed : defaults.retries;
-    })(),
+    retries: Number.isFinite(retries) ? retries : defaults.retries,
     maxOutputTokens: elements.maxOutputTokensEl.value || defaults.maxOutputTokens,
     colorScheme: currentScheme || defaults.colorScheme,
     colorMode: currentMode || defaults.colorMode,
@@ -119,7 +92,7 @@ export function applyLoadedOptionsSettings({
   settings: Settings;
   defaults: Settings;
   languagePresets: readonly string[];
-  elements: FormElements;
+  elements: OptionsElements;
 }) {
   elements.tokenEl.value = settings.token;
   elements.daemonPortEl.value = settings.daemonPort;

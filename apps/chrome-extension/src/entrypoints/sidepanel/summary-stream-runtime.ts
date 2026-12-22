@@ -83,8 +83,8 @@ export function createSummaryStreamRuntime({
           setSlidesBusy(true);
         }
       },
-      onBaseTitle: (text) => headerSetBaseTitle(text),
-      onBaseSubtitle: (text) => headerSetBaseSubtitle(text),
+      onBaseTitle: headerSetBaseTitle,
+      onBaseSubtitle: headerSetBaseSubtitle,
       onPhaseChange: (phase) => {
         if (phase === "error") {
           setPhase("error", { error: lastStreamError ?? panelState.error });
@@ -99,9 +99,7 @@ export function createSummaryStreamRuntime({
           }
         }
       },
-      onRememberUrl: (url) => {
-        rememberUrl(url);
-      },
+      onRememberUrl: rememberUrl,
       onMeta: (data) => {
         panelState.lastMeta = {
           inputSummaryMessage:
@@ -139,9 +137,7 @@ export function createSummaryStreamRuntime({
           headerArmProgress();
         }
       },
-      onMetrics: (summary, parts) => {
-        refreshSummaryMetrics(summary, parts);
-      },
+      onMetrics: refreshSummaryMetrics,
       onRender: renderMarkdown,
       onSyncWithActiveTab: syncWithActiveTab,
       onError: (err) => {

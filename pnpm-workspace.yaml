@@ -12,17 +12,29 @@ minimumReleaseAge: 10080
 
 overrides:
   adm-zip: 0.6.1
-  "brace-expansion@^1.0.0": 1.1.21
-  image-size: 2.0.4
-  "js-yaml@^4.0.0": 4.3.2
+  "brace-expansion@^1.0.0": 1.1.22
+  # Retain the Windows escaping fixes after the upstream release's seven-day hold.
+  cross-spawn: 7.1.2
+  css-what: 8.1.0
+  image-size: 2.3.0
+  "js-yaml@^4.0.0": 4.3.3
+  # 0.18.14 selects a non-module CSSOM browser bundle; allow the fixed line after cooldown.
+  linkedom: "0.18.13 || ^0.18.15"
+  # web-ext's multimatch still requests minimatch 10. The fixes start in 11.
+  "multimatch>minimatch": 11.0.13
   nanoid: 3.3.20
+  node-forge: 1.4.5
   protobufjs: 7.6.6
-  sharp: 0.35.5
+  sharp: 0.35.6
   shell-quote: 1.12.0
-  source-map-js: 1.2.2
+  source-map-js: 1.3.0
   tmp: 0.2.7
+  "cheerio>undici": 7.30.5
   uuid: 14.0.3
-  vite: 8.3.4
+  vite: 8.4.2
+  # Provider requests use plain JSON schemas, not the SDKs' optional Zod helpers.
+  "openai>zod": "-"
+  "@anthropic-ai/sdk>zod": "-"
   # Vite 8 uses Rolldown/Oxc here; do not auto-install its legacy optional peers.
   "vite>esbuild": "-"
   "vite>tsx": "-"
@@ -33,5 +45,3 @@ overrides:
 patchedDependencies:
   # Upstream rejects unsafe destinations but still continues after a directory error.
   adm-zip@0.6.1: patches/adm-zip@0.6.1.patch
-  # Backport renderer DoS fixes while 15.0.3 completes its stabilization hold.
-  markdown-it@15.0.2: patches/markdown-it@15.0.2.patch

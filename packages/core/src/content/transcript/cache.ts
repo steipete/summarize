@@ -1,5 +1,6 @@
 import type { DiarizationPreference } from "../../transcription/whisper/types.js";
 import type { TranscriptCache } from "../cache/types.js";
+import { appendNote } from "../link-preview/content/utils.js";
 import {
   TRANSCRIPT_SOURCES,
   type CacheMode,
@@ -11,11 +12,6 @@ import {
 export const DEFAULT_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 export const NEGATIVE_TTL_MS = 1000 * 60 * 60 * 6;
 
-type CacheDiagnostics = Pick<
-  TranscriptDiagnostics,
-  "cacheStatus" | "notes" | "provider" | "textProvided" | "cacheMode" | "attemptedProviders"
->;
-
 export interface CacheReadArguments {
   url: string;
   cacheMode: CacheMode;
@@ -26,9 +22,9 @@ export interface CacheReadArguments {
 }
 
 export interface TranscriptCacheLookup {
-  cached: Awaited<ReturnType<TranscriptCache["get"]>> | null;
+  cached: Awaited<ReturnType<TranscriptCache["get"]>>;
   resolution: TranscriptResolution | null;
-  diagnostics: CacheDiagnostics;
+  diagnostics: TranscriptDiagnostics;
 }
 
 export const readTranscriptCache = async ({
@@ -74,7 +70,6 @@ export const readTranscriptCache = async ({
   diagnostics.notes = appendNote(diagnostics.notes, "Served transcript from cache");
 
   const cachedSegments = extractSegments(cached.metadata);
-  const hasSegments = Boolean(cachedSegments && cachedSegments.length > 0);
   const hasSpeakerLabels = cached.metadata?.speakerLabels === true;
   if (!transcriptDiarization && hasSpeakerLabels) {
     diagnostics.notes = appendNote(
@@ -84,11 +79,7 @@ export const readTranscriptCache = async ({
     return { cached, resolution: null, diagnostics };
   }
   const timestampsFlag = cached.metadata?.timestamps;
-  if (
-    transcriptTimestamps &&
-    timestampsFlag !== false &&
-    (cachedSegments == null || cachedSegments.length === 0)
-  ) {
+  if (transcriptTimestamps && timestampsFlag !== false && !cachedSegments) {
     diagnostics.notes = appendNote(
       diagnostics.notes,
       "Cached transcript missing timestamps; fetching fresh copy",
@@ -98,21 +89,22 @@ export const readTranscriptCache = async ({
   if (transcriptTimestamps && timestampsFlag === false) {
     diagnostics.notes = appendNote(diagnostics.notes, "Transcript timestamps unavailable");
   }
-  if (transcriptDiarization) {
-    if (!isCachedDiarizationCompatible(cached.metadata, transcriptDiarization)) {
-      diagnostics.notes = appendNote(
-        diagnostics.notes,
-        "Cached transcript missing requested speaker labels; fetching fresh copy",
-      );
-      return { cached, resolution: null, diagnostics };
-    }
+  if (
+    transcriptDiarization &&
+    !isCachedDiarizationCompatible(cached.metadata, transcriptDiarization)
+  ) {
+    diagnostics.notes = appendNote(
+      diagnostics.notes,
+      "Cached transcript missing requested speaker labels; fetching fresh copy",
+    );
+    return { cached, resolution: null, diagnostics };
   }
 
   const resolution: TranscriptResolution = {
     text: cached.content,
     source: provider,
     metadata: cached.metadata ?? null,
-    segments: transcriptTimestamps && hasSegments ? cachedSegments : null,
+    segments: transcriptTimestamps ? cachedSegments : null,
   };
   return { cached, resolution, diagnostics };
 };
@@ -127,7 +119,7 @@ export function isCachedDiarizationCompatible(
   return hasSpeakerLabels && (preference === "auto" || provider === preference);
 }
 
-const buildBaseDiagnostics = (cacheMode: CacheMode): CacheDiagnostics => ({
+const buildBaseDiagnostics = (cacheMode: CacheMode): TranscriptDiagnostics => ({
   cacheMode,
   cacheStatus: cacheMode === "bypass" ? "bypassed" : "miss",
   provider: null,
@@ -135,13 +127,6 @@ const buildBaseDiagnostics = (cacheMode: CacheMode): CacheDiagnostics => ({
   textProvided: false,
   notes: cacheMode === "bypass" ? "Cache bypass requested" : null,
 });
-
-const appendNote = (existing: string | null | undefined, next: string): string => {
-  if (!existing) {
-    return next;
-  }
-  return `${existing}; ${next}`;
-};
 
 export const mapCachedSource = (source: string | null): TranscriptSource | null => {
   if (source === null) return null;
@@ -191,8 +176,7 @@ export const writeTranscriptCache = async ({
 };
 
 function extractSegments(metadata: Record<string, unknown> | null | undefined) {
-  if (!metadata) return null;
-  const segments = (metadata as { segments?: unknown }).segments;
+  const segments = metadata?.segments;
   if (!Array.isArray(segments)) return null;
   const normalized = segments.filter((segment) => segment && typeof segment === "object");
   return normalized.length > 0 ? (normalized as TranscriptResolution["segments"]) : null;

@@ -15,10 +15,11 @@ import {
   type TranscriptSource,
 } from "./content/index.js";
 
+type StoredEntry = { kind: string; key: string; value: string; created_at: number };
+
 type CacheRow = {
   value: string;
   expires_at: number | null;
-  size_bytes: number;
   created_at: number;
 };
 
@@ -67,7 +68,7 @@ export async function createCacheStore({
   db.exec("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_entries(expires_at)");
 
   const stmtGet = db.prepare(
-    "SELECT value, expires_at, size_bytes, created_at FROM cache_entries WHERE kind = ? AND key = ?",
+    "SELECT value, expires_at, created_at FROM cache_entries WHERE kind = ? AND key = ?",
   );
   const stmtTouch = db.prepare(
     "UPDATE cache_entries SET last_accessed_at = ? WHERE kind = ? AND key = ?",
@@ -93,7 +94,7 @@ export async function createCacheStore({
   const stmtOldest = db.prepare(
     /* i18n-ignore: SQL query, not interface copy. */ "SELECT kind, key, value, size_bytes, created_at FROM cache_entries ORDER BY last_accessed_at ASC LIMIT ?",
   );
-  const stmtSlides = db.prepare("SELECT kind, key, value FROM cache_entries WHERE kind = 'slides'");
+  const stmtSlides = db.prepare("SELECT key, value FROM cache_entries WHERE kind = 'slides'");
   const stmtClear = db.prepare("DELETE FROM cache_entries");
 
   const buildReferencedSlideArtifacts = (excludingKey: string): Set<string> => {
@@ -108,7 +109,7 @@ export async function createCacheStore({
     return referenced;
   };
 
-  const deleteEntry = (kind: string, key: string, value: string, createdAt?: number | null) => {
+  const deleteEntry = (kind: string, key: string, value: string, createdAt: number) => {
     if (kind === "slides") {
       const referenced = buildReferencedSlideArtifacts(key);
       cleanupSlidesPayload(value, { preservePaths: referenced, preserveNewerThanMs: createdAt });
@@ -117,12 +118,7 @@ export async function createCacheStore({
   };
 
   const sweepExpired = (now: number) => {
-    const rows = stmtSelectExpired.all(now) as Array<{
-      kind: string;
-      key: string;
-      value: string;
-      created_at: number;
-    }>;
+    const rows = stmtSelectExpired.all(now) as StoredEntry[];
     for (const row of rows) {
       deleteEntry(row.kind, row.key, row.value, row.created_at);
     }
@@ -135,43 +131,31 @@ export async function createCacheStore({
     if (total <= maxBytes) return;
     const batchSize = 50;
     while (total > maxBytes) {
-      const rows = stmtOldest.all(batchSize) as Array<{
-        kind: string;
-        key: string;
-        value: string;
-        size_bytes: number;
-        created_at: number;
-      }>;
+      const rows = stmtOldest.all(batchSize) as Array<StoredEntry & { size_bytes: number }>;
       if (rows.length === 0) break;
       for (const row of rows) {
         if (total <= maxBytes) break;
         deleteEntry(row.kind, row.key, row.value, row.created_at);
-        total -= row.size_bytes ?? 0;
+        total -= row.size_bytes;
       }
-      if (total <= maxBytes) break;
     }
     db.exec("PRAGMA incremental_vacuum");
   };
 
-  const readEntry = (kind: CacheKind, key: string, now: number): CacheRow | null => {
+  const readEntry = (kind: CacheKind, key: string) => {
+    const now = Date.now();
     const row = stmtGet.get(kind, key) as CacheRow | undefined;
     if (!row) return null;
-    const expiresAt = row.expires_at;
-    if (typeof expiresAt === "number" && expiresAt <= now) {
-      deleteEntry(kind, key, row.value, row.created_at);
-      return { ...row, expires_at: expiresAt };
-    }
-    stmtTouch.run(now, kind, key);
-    return row;
+    // Transcript consumers need the expired payload for revalidation.
+    const expired = typeof row.expires_at === "number" && row.expires_at <= now;
+    if (expired) deleteEntry(kind, key, row.value, row.created_at);
+    else stmtTouch.run(now, kind, key);
+    return { value: row.value, expired };
   };
 
   const getText = (kind: CacheKind, key: string): string | null => {
-    const now = Date.now();
-    const row = readEntry(kind, key, now);
-    if (!row) return null;
-    const expiresAt = row.expires_at;
-    if (typeof expiresAt === "number" && expiresAt <= now) return null;
-    return row.value;
+    const row = readEntry(kind, key);
+    return row && !row.expired ? row.value : null;
   };
 
   const getJson = <T>(kind: CacheKind, key: string): T | null => {
@@ -211,7 +195,7 @@ export async function createCacheStore({
     try {
       db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     } catch {
-      // ignore
+      // A concurrent reader can prevent the optional checkpoint. Always close our handle.
     }
     db.close();
   };
@@ -229,15 +213,12 @@ export async function createCacheStore({
 
   const transcriptCache: TranscriptCache = {
     get: async ({ url, fileMtime }) => {
-      const now = Date.now();
-      const key = getTranscriptKey(url, fileMtime);
-      const row = readEntry("transcript", key, now);
+      const row = readEntry("transcript", getTranscriptKey(url, fileMtime));
       if (!row) return null;
-      const expired = typeof row.expires_at === "number" && row.expires_at <= now;
       const payload = parseCacheJson<{
         content?: string | null;
-        source?: TranscriptSource | string | null;
-        metadata?: unknown;
+        source?: unknown;
+        metadata?: Record<string, unknown> | null;
         resourceKey?: unknown;
       }>(row.value);
       const resourceKey =
@@ -246,9 +227,9 @@ export async function createCacheStore({
           : null;
       return {
         content: payload?.content ?? null,
-        source: normalizeTranscriptSource(payload?.source) ?? null,
-        expired,
-        metadata: (payload?.metadata as Record<string, unknown> | null | undefined) ?? null,
+        source: normalizeTranscriptSource(payload?.source),
+        expired: row.expired,
+        metadata: payload?.metadata ?? null,
         resourceKey,
       };
     },

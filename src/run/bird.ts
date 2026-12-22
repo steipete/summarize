@@ -33,78 +33,46 @@ function buildXurlTweetEndpoint(tweetId: string): string {
   return `/2/tweets/${tweetId}?${params.toString()}`;
 }
 
-export async function readTweetWithXurl(args: {
+type TweetRequest = {
   url: string;
   timeoutMs: number;
   env: Record<string, string | undefined>;
-}): Promise<BirdTweetPayload> {
-  const tweetId = parseTweetId(args.url);
-  if (!tweetId) {
-    throw new CliError("error.xurlInput");
-  }
-  const stdout = await execTweetCli(
-    "xurl",
-    [buildXurlTweetEndpoint(tweetId)],
-    args.timeoutMs,
-    args.env,
-  );
-  if (!stdout) {
-    throw new CliError("error.xurlEmpty");
-  }
+};
+
+async function readTweet(
+  client: TweetCliClient,
+  argv: string[],
+  { timeoutMs, env }: TweetRequest,
+): Promise<BirdTweetPayload> {
+  const isXurl = client === "xurl";
+  const stdout = await execTweetCli(client, argv, timeoutMs, env);
+  if (!stdout) throw new CliError(isXurl ? "error.xurlEmpty" : "error.birdEmpty");
   try {
-    return parseXurlTweetPayload(JSON.parse(stdout));
-  } catch (parseError) {
-    if (
-      parseError instanceof Error &&
-      (parseError.message.startsWith(
-        /* i18n-ignore: CliError.message is a stable English API diagnostic. */ "xurl read returned",
-      ) ||
-        parseError.message.startsWith(
-          /* i18n-ignore: CliError.message is a stable English API diagnostic. */ "xurl API error",
-        ))
-    ) {
-      throw parseError;
-    }
-    const message = parseError instanceof Error ? parseError.message : String(parseError);
-    throw new CliError("error.xurlJson", { message: String(message) });
+    const raw: unknown = JSON.parse(stdout);
+    return isXurl ? parseXurlTweetPayload(raw) : parseBirdTweetPayload(raw);
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    throw new CliError(isXurl ? "error.xurlJson" : "error.birdJson", { message });
   }
 }
 
-export async function readTweetWithBird(args: {
-  url: string;
-  timeoutMs: number;
-  env: Record<string, string | undefined>;
-}): Promise<BirdTweetPayload> {
-  const stdout = await execTweetCli(
-    "bird",
-    ["read", args.url, "--json-full"],
-    args.timeoutMs,
-    args.env,
-  );
-  if (!stdout) {
-    throw new CliError("error.birdEmpty");
-  }
-  try {
-    return parseBirdTweetPayload(JSON.parse(stdout));
-  } catch (parseError) {
-    if (
-      parseError instanceof Error &&
-      parseError.message.startsWith(
-        /* i18n-ignore: CliError.message is a stable English API diagnostic. */ "bird read returned",
-      )
-    ) {
-      throw parseError;
-    }
-    const message = parseError instanceof Error ? parseError.message : String(parseError);
-    throw new CliError("error.birdJson", { message: String(message) });
-  }
+export async function readTweetWithXurl(args: TweetRequest): Promise<BirdTweetPayload> {
+  const id = parseTweetId(args.url);
+  if (!id) throw new CliError("error.xurlInput");
+  return readTweet("xurl", [buildXurlTweetEndpoint(id)], args);
 }
 
-export async function readTweetWithPreferredClient(args: {
-  url: string;
-  timeoutMs: number;
-  env: Record<string, string | undefined>;
-}): Promise<BirdTweetPayload> {
+export function readTweetWithBird(args: TweetRequest): Promise<BirdTweetPayload> {
+  return readTweet("bird", ["read", args.url, "--json-full"], args);
+}
+
+function tweetError(error: unknown) {
+  if (error instanceof CliError) return error.descriptor();
+  return error instanceof Error ? error.message : String(error);
+}
+
+export async function readTweetWithPreferredClient(args: TweetRequest): Promise<BirdTweetPayload> {
   const attempts: Array<[TweetCliClient, () => Promise<BirdTweetPayload>]> = [];
   if (hasXurlCli(args.env)) {
     attempts.push(["xurl", () => readTweetWithXurl(args)]);
@@ -116,18 +84,9 @@ export async function readTweetWithPreferredClient(args: {
   let failure: CliMessage | undefined;
   for (const [client, run] of attempts) {
     try {
-      const tweet = await run();
-      return { ...tweet, client };
+      return await run();
     } catch (error) {
-      const next = cliMessage("error.tweetClient", {
-        client,
-        error:
-          error instanceof CliError
-            ? error.descriptor()
-            : error instanceof Error
-              ? error.message
-              : String(error),
-      });
+      const next = cliMessage("error.tweetClient", { client, error: tweetError(error) });
       failure = failure ? cliMessage("error.sequence", { first: failure, next }) : next;
     }
   }
@@ -148,14 +107,7 @@ export function withBirdTip(
   }
   return new CliError(
     "error.withTwitterTip",
-    {
-      message:
-        error instanceof CliError
-          ? error.descriptor()
-          : error instanceof Error
-            ? error.message
-            : String(error),
-    },
+    { message: tweetError(error) },
     error instanceof Error ? { cause: error } : undefined,
   );
 }

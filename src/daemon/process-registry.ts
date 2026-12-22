@@ -12,7 +12,7 @@ type OutputLine = {
   line: string;
 };
 
-type ProcessRecord = {
+type ProcessInfo = {
   id: string;
   command: string;
   args: string[];
@@ -31,33 +31,16 @@ type ProcessRecord = {
   progressDetail: string | null;
   statusText: string | null;
   lastLine: string | null;
+};
+
+type ProcessRecord = ProcessInfo & {
   stdout: string[];
   stderr: string[];
   merged: OutputLine[];
   truncated: boolean;
 };
 
-type ProcessListItem = {
-  id: string;
-  label: string | null;
-  kind: string | null;
-  command: string;
-  args: string[];
-  runId: string | null;
-  source: string | null;
-  pid: number | null;
-  status: ProcessStatus;
-  exitCode: number | null;
-  signal: string | null;
-  error: string | null;
-  startedAt: number;
-  endedAt: number | null;
-  elapsedMs: number;
-  progressPercent: number | null;
-  progressDetail: string | null;
-  statusText: string | null;
-  lastLine: string | null;
-};
+type ProcessListItem = ProcessInfo & { elapsedMs: number };
 
 type ProcessLogResult = {
   ok: true;
@@ -151,11 +134,9 @@ export class ProcessRegistry {
     const tail = clampNumber(opts?.tail ?? 200, 20, this.maxLines);
     const stream = opts?.stream ?? "merged";
     const lines =
-      stream === "stdout"
-        ? record.stdout.slice(-tail).map((line) => ({ stream: "stdout" as const, line }))
-        : stream === "stderr"
-          ? record.stderr.slice(-tail).map((line) => ({ stream: "stderr" as const, line }))
-          : record.merged.slice(-tail);
+      stream === "merged"
+        ? record.merged.slice(-tail)
+        : record[stream].slice(-tail).map((line) => ({ stream, line }));
     return { ok: true, id: record.id, lines, truncated: record.truncated };
   }
 
@@ -189,11 +170,7 @@ export class ProcessRegistry {
     this.order.push(id);
     this.prune();
 
-    const finishOnce = (result: {
-      exitCode: number | null;
-      signal: string | null;
-      error?: string | null;
-    }) => {
+    const finishOnce: ProcessHandle["finish"] = (result) => {
       if (record.status !== "running") return;
       record.exitCode = result.exitCode ?? null;
       record.signal = result.signal ?? null;
@@ -221,7 +198,7 @@ export class ProcessRegistry {
           record.merged.shift();
           record.truncated = true;
         }
-        const target = stream === "stdout" ? record.stdout : record.stderr;
+        const target = record[stream];
         target.push(cleaned);
         if (target.length > this.maxLines) {
           target.shift();
@@ -240,11 +217,9 @@ export class ProcessRegistry {
         record.progressDetail = detail ?? null;
       },
       setStatus: (text) => {
-        record.statusText = text?.trim() ? text.trim() : null;
+        record.statusText = text?.trim() || null;
       },
-      finish: (result) => {
-        finishOnce(result);
-      },
+      finish: finishOnce,
     };
   }
 
@@ -265,21 +240,6 @@ export class ProcessRegistry {
   }
 }
 
-export function buildProcessListResult(
-  registry: ProcessRegistry,
-  opts?: { includeCompleted?: boolean; limit?: number },
-): ProcessListResult {
-  return registry.list(opts);
-}
-
-export function buildProcessLogsResult(
-  registry: ProcessRegistry,
-  id: string,
-  opts?: { tail?: number; stream?: "stdout" | "stderr" | "merged" },
-): ProcessLogResult | null {
-  return registry.getLogs(id, opts);
-}
-
 function normalizeLine(line: string, maxLength: number): string {
   const trimmed = line.trim();
   if (!trimmed) return "";
@@ -290,9 +250,7 @@ function normalizeLine(line: string, maxLength: number): string {
 function parsePercent(line: string): number | null {
   const match = line.match(/(\d{1,3})(?:\.\d+)?%/);
   if (!match) return null;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value)) return null;
-  return Math.max(0, Math.min(100, Math.round(value)));
+  return Math.min(100, Number(match[1]));
 }
 
 function clampNumber(value: number, min: number, max: number): number {

@@ -9,7 +9,7 @@ import { startSpinner } from "../../../tty/spinner.js";
 import type { createThemeRenderer } from "../../../tty/theme.js";
 import { createWebsiteProgress } from "../../../tty/website-progress.js";
 import { createUrlProgressStatus } from "./progress-status.js";
-import { composeUrlFlowHooks, type UrlFlowContext } from "./types.js";
+import type { UrlFlowContext } from "./types.js";
 
 function isMissingSlidesDependencyError(message: string): boolean {
   const lower = message.toLowerCase();
@@ -74,41 +74,40 @@ export function createUrlFlowProgress({
     stream: io.stderr,
     color: theme.palette.spinner,
   });
-  const styleLabel = (text: string) => theme.label(text);
-  const styleDim = (text: string) => theme.dim(text);
   const renderStatus = (key: CliMessageKey) => styled(key, { hasMeta: false, meta: "" });
   const renderStatusWithMeta = (key: CliMessageKey, meta: string) =>
     styled(key, { meta, hasMeta: Boolean(meta) });
-  const renderStatusFromText = (text: string) => styleLabel(text);
+  const renderStatusFromText = theme.label;
   const progressStatus = createUrlProgressStatus({
     locale,
     enabled: flags.progressEnabled,
     spinner,
     oscProgress,
   });
-  const handleSignal = () => {
+  const clearProgress = () => {
     try {
       spinner.stopAndClear();
     } catch {
-      // ignore
+      // A closed terminal must not prevent signal handling.
     }
     oscProgress.clear();
   };
   const handleSigint = () => {
-    handleSignal();
+    clearProgress();
     process.exit(130);
   };
   const handleSigterm = () => {
-    handleSignal();
+    clearProgress();
     process.exit(143);
   };
   if (flags.progressEnabled) {
     process.once("SIGINT", handleSigint);
     process.once("SIGTERM", handleSigterm);
   }
-  const progressHooks =
+  const progressHooks: UrlFlowContext["hooks"] =
     !hooks.onSlidesProgress && flags.progressEnabled
-      ? composeUrlFlowHooks(hooks, {
+      ? {
+          ...hooks,
           onSlidesProgress: (text: string, message?: CliMessage) => {
             // Public legacy callbacks only carried text; keep their OSC percentage working.
             const legacyPercent = text.match(/\b(\d+(?:\.\d+)?)%/u)?.[1];
@@ -123,7 +122,7 @@ export function createUrlFlowProgress({
               Number.isFinite(percent) && percent !== null ? percent : null,
             );
           },
-        })
+        }
       : hooks;
   const websiteProgress = createWebsiteProgress({
     locale,
@@ -135,15 +134,10 @@ export function createUrlFlowProgress({
 
   const stopProgress = () => {
     if (!flags.progressEnabled) return;
-    websiteProgress?.stop?.();
-    try {
-      spinner.stopAndClear();
-    } catch {
-      // ignore
-    }
-    oscProgress.clear();
     process.removeListener("SIGINT", handleSigint);
     process.removeListener("SIGTERM", handleSigterm);
+    websiteProgress?.stop?.();
+    clearProgress();
   };
 
   return {
@@ -157,10 +151,6 @@ export function createUrlFlowProgress({
     renderStatusFromText,
     renderStatusWithMeta,
     spinner,
-    styleDim,
-    styleLabel,
-    handleSigint,
-    handleSigterm,
     stopProgress,
     websiteProgress,
   };

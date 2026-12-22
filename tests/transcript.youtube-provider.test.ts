@@ -9,7 +9,6 @@ const captions = vi.hoisted(() => ({
   fetchTranscriptFromCaptionTracks: vi.fn(),
   extractYoutubeDurationSeconds: vi.fn(),
   extractYoutubePlayerMetadata: vi.fn(),
-  extractYoutubeViewCount: vi.fn(),
   fetchYoutubePlayerMetadata: vi.fn(),
 }));
 const apify = vi.hoisted(() => ({
@@ -56,7 +55,6 @@ describe("YouTube transcript provider module", () => {
     captions.fetchTranscriptFromCaptionTracks.mockResolvedValue(null);
     captions.extractYoutubeDurationSeconds.mockReturnValue(null);
     captions.extractYoutubePlayerMetadata.mockReturnValue(null);
-    captions.extractYoutubeViewCount.mockReturnValue(null);
     captions.fetchYoutubePlayerMetadata.mockResolvedValue(null);
     apify.fetchTranscriptWithApify.mockResolvedValue(null);
     ytdlp.fetchTranscriptWithYtDlp.mockResolvedValue({

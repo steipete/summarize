@@ -83,6 +83,45 @@ export function extractYouTubeVideoId(rawUrl: string): string | null {
   return null;
 }
 
+export function parseBilibiliVideoUrl(rawUrl: string) {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.port !== "" ||
+    url.username !== "" ||
+    url.password !== "" ||
+    (url.hostname !== "bilibili.com" && url.hostname !== "www.bilibili.com")
+  ) {
+    return null;
+  }
+  const videoId = url.pathname.match(
+    /^\/(?:[a-z]{2}(?:-Han[st])?\/)?video\/(BV[a-zA-Z0-9]{10})\/?$/,
+  )?.[1];
+  if (!videoId) return null;
+  const parts = url.searchParams.getAll("p");
+  const part = parts.length === 0 ? 1 : Number(parts[0]);
+  if (
+    parts.length > 1 ||
+    (parts.length === 1 && !/^\d+$/.test(parts[0] ?? "")) ||
+    !Number.isSafeInteger(part) ||
+    part < 1
+  ) {
+    throw new Error(
+      "Invalid Bilibili video part. Use a single positive integer for ?p= (for example, ?p=2).",
+    );
+  }
+  return {
+    videoId,
+    part,
+    url: `https://www.bilibili.com/video/${videoId}/${part > 1 ? `?p=${part}` : ""}`,
+  };
+}
+
 const LOOM_VIDEO_ID_PATTERN = /^[a-f0-9]{32}$/;
 
 export function isLoomVideoUrl(rawUrl: string): boolean {

@@ -5,7 +5,19 @@ function html(...scripts: string[]): string {
   return scripts.map((script) => `<script type="application/ld+json">${script}</script>`).join("");
 }
 
-describe("JSON-LD content coverage", () => {
+describe("JSON-LD metadata", () => {
+  it("keeps document order when normalized descriptions tie", () => {
+    expect(
+      extractJsonLdContent(
+        html(
+          '{"@type":"Article","name":"First","description":"a b"}',
+          "{broken",
+          '{"@type":"Article","name":"Second","description":" c    d "}',
+        ),
+      ),
+    ).toEqual({ type: "article", title: "First", description: "a b" });
+  });
+
   it("ignores empty, malformed, primitive, and content-free candidates", () => {
     expect(extractJsonLdContent("<main>No metadata</main>")).toBeNull();
     expect(

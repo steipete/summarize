@@ -9,16 +9,16 @@ const webExtRequire = createRequire(extensionRequire.resolve("web-ext"));
 describe("image-size dependency security", () => {
   it("rejects zero-length boxes and ICNS entries without looping", () => {
     const probe = String.raw`
+      const assert = require("node:assert/strict");
       const { imageSize } = require(process.argv[1]);
       const { findBox } = require(process.argv[2]);
+      const { View } = require(process.argv[3]);
 
       const zeroLengthBox = Uint8Array.from([
         0x00, 0x00, 0x00, 0x00,
         0x69, 0x73, 0x70, 0x65,
       ]);
-      if (findBox(zeroLengthBox, "ispe", 0) !== undefined) {
-        throw new Error("zero-length ISO box was accepted");
-      }
+      assert.equal(findBox(View.from(zeroLengthBox), "ispe", 0), undefined);
 
       const zeroLengthIcns = Uint8Array.from([
         0x69, 0x63, 0x6e, 0x73,
@@ -26,12 +26,7 @@ describe("image-size dependency security", () => {
         0x69, 0x73, 0x33, 0x32,
         0x00, 0x00, 0x00, 0x00,
       ]);
-      try {
-        imageSize(zeroLengthIcns);
-        throw new Error("zero-length ICNS entry was accepted");
-      } catch (error) {
-        if (!(error instanceof TypeError) || !/Invalid ICNS/.test(error.message)) throw error;
-      }
+      assert.throws(() => imageSize(zeroLengthIcns), { name: "TypeError", message: /Invalid ICNS/ });
     `;
 
     expect(() =>
@@ -42,6 +37,7 @@ describe("image-size dependency security", () => {
           probe,
           webExtRequire.resolve("image-size"),
           webExtRequire.resolve("image-size/types/utils"),
+          webExtRequire.resolve("image-size/types/view"),
         ],
         { stdio: "pipe", timeout: 2_000 },
       ),

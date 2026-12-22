@@ -13,7 +13,6 @@ import {
   estimateWhisperTranscriptionCostUsd,
   formatOptionalNumber,
   formatOptionalString,
-  formatUSD,
 } from "../../format.js";
 import { writeVerbose } from "../../logging.js";
 import { createRunScopedMediaCache } from "../../run-media-cache.js";
@@ -82,39 +81,25 @@ export async function executeUrlFlow({
     throw new Error("--firecrawl always requires FIRECRAWL_API_KEY");
   }
 
-  writeVerbose(
-    io.stderr,
-    flags.verbose,
+  const log = (message: string) =>
+    writeVerbose(io.stderr, flags.verbose, message, flags.verboseColor, io.envForRun);
+  log(
     `config url=${url} timeoutMs=${flags.timeoutMs} youtube=${flags.youtubeMode} firecrawl=${flags.firecrawlMode} length=${
       flags.lengthArg.kind === "preset"
         ? flags.lengthArg.preset
         : `${flags.lengthArg.maxCharacters} chars`
     } maxOutputTokens=${formatOptionalNumber(flags.maxOutputTokensArg)} retries=${flags.retries} json=${flags.json} extract=${flags.extractMode} format=${flags.format} preprocess=${flags.preprocessMode} markdownMode=${flags.markdownMode} model=${model.requestedModelLabel} videoMode=${flags.videoMode} embeddedVideo=${flags.embeddedVideoMode} timestamps=${flags.transcriptTimestamps ? "on" : "off"} diarize=${flags.transcriptDiarization ?? "off"} stream=${flags.streamingEnabled ? "on" : "off"} plain=${flags.plain}`,
-    flags.verboseColor,
-    io.envForRun,
   );
-  writeVerbose(
-    io.stderr,
-    flags.verbose,
+  log(
     `configFile path=${formatOptionalString(flags.configPath)} model=${formatOptionalString(
       flags.configModelLabel,
     )}`,
-    flags.verboseColor,
-    io.envForRun,
   );
-  writeVerbose(
-    io.stderr,
-    flags.verbose,
+  log(
     `env xaiKey=${Boolean(model.apiStatus.xaiApiKey)} openaiKey=${Boolean(model.apiStatus.apiKey)} zaiKey=${Boolean(model.apiStatus.zaiApiKey)} googleKey=${model.apiStatus.googleConfigured} anthropicKey=${model.apiStatus.anthropicConfigured} openrouterKey=${model.apiStatus.openrouterConfigured} apifyToken=${Boolean(model.apiStatus.apifyToken)} firecrawlKey=${model.apiStatus.firecrawlConfigured}`,
-    flags.verboseColor,
-    io.envForRun,
   );
-  writeVerbose(
-    io.stderr,
-    flags.verbose,
+  log(
     `markdown htmlRequested=${markdown.markdownRequested} transcriptRequested=${markdown.transcriptMarkdownRequested} provider=${markdown.markdownProvider}`,
-    flags.verboseColor,
-    io.envForRun,
   );
 
   const sharedMediaScope =
@@ -122,10 +107,8 @@ export async function executeUrlFlow({
       ? await createRunScopedMediaCache(ctx.mediaCache)
       : null;
   const mediaCtx = sharedMediaScope ? { ...ctx, mediaCache: sharedMediaScope.cache } : ctx;
-  writeVerbose(io.stderr, flags.verbose, "extract start", flags.verboseColor, io.envForRun);
+  log("extract start");
   const {
-    handleSigint,
-    handleSigterm,
     hooks: progressHooks,
     pauseProgress,
     progressStatus,
@@ -134,8 +117,6 @@ export async function executeUrlFlow({
     renderStatusWithMeta,
     spinner,
     stopProgress,
-    styleDim,
-    styleLabel,
     websiteProgress,
   } = createUrlFlowProgress({ ctx: mediaCtx, theme });
   const flowCtx = progressHooks === hooks ? mediaCtx : { ...mediaCtx, hooks: progressHooks };
@@ -144,11 +125,7 @@ export async function executeUrlFlow({
   const extractionSession = createUrlExtractionSession({
     ctx: flowCtx,
     targetUrl: url,
-    markdown: {
-      convertHtmlToMarkdown: markdown.convertHtmlToMarkdown,
-      effectiveMarkdownMode: markdown.effectiveMarkdownMode,
-      markdownRequested: markdown.markdownRequested,
-    },
+    markdown,
     onProgress:
       websiteProgress || activeHooks.onLinkPreviewProgress
         ? (event) => {
@@ -158,12 +135,11 @@ export async function executeUrlFlow({
         : null,
   });
 
-  const pauseProgressLine = pauseProgress;
-  activeHooks.setClearProgressBeforeStdout(pauseProgressLine);
+  activeHooks.setClearProgressBeforeStdout(pauseProgress);
   let backgroundSlidesPromise: Promise<SlideExtractionResult | null> | null = null;
   try {
     let extracted = await extractionSession.fetchInitialExtract(url);
-    let emittedExtracted = extracted;
+    const initialExtracted = extracted;
     activeHooks.onExtracted?.(extracted);
     ctx.perfTrace?.mark("url:extracted");
     const locale = resolveCliLocaleFromEnv(io.env);
@@ -171,7 +147,7 @@ export async function executeUrlFlow({
     let extractionUi = deriveExtractionUi(extracted, locale);
 
     const formatSummaryProgress = (modelId?: string | null) =>
-      styleLabel(
+      theme.label(
         t("progress.urlSummary", {
           size: extractionUi.contentSizeLabel,
           source: extractionUi.viaSourceLabel,
@@ -185,7 +161,7 @@ export async function executeUrlFlow({
       websiteProgress?.stop?.();
       progressStatus.setSummary(
         flags.extractMode
-          ? styleLabel(
+          ? theme.label(
               t("progress.urlExtracted", {
                 size: extractionUi.contentSizeLabel,
                 source: extractionUi.viaSourceLabel,
@@ -208,22 +184,10 @@ export async function executeUrlFlow({
     });
 
     updateSummaryProgress();
-    logExtractionDiagnostics({
-      extracted,
-      stderr: io.stderr,
-      verbose: flags.verbose,
-      verboseColor: flags.verboseColor,
-      env: io.envForRun,
-    });
+    logExtractionDiagnostics(extracted, log);
     const transcriptCacheStatus = extracted.diagnostics?.transcript?.cacheStatus;
     if (transcriptCacheStatus && transcriptCacheStatus !== "unknown") {
-      writeVerbose(
-        io.stderr,
-        flags.verbose,
-        `cache ${transcriptCacheStatus} transcript`,
-        flags.verboseColor,
-        io.envForRun,
-      );
+      log(`cache ${transcriptCacheStatus} transcript`);
     }
 
     if (
@@ -242,12 +206,12 @@ export async function executeUrlFlow({
       extracted,
       extractionUi,
       isYoutubeUrl,
-      fetchWithCache: (targetUrl) => extractionSession.fetchWithCache(targetUrl),
+      fetchWithCache: extractionSession.fetchWithCache,
       runSlidesExtraction: slidesSession.runSlidesExtraction,
       renderStatus,
       renderStatusWithMeta,
       spinner,
-      styleDim,
+      styleDim: theme.dim,
       updateSummaryProgress,
       accent: theme.accent,
     });
@@ -262,8 +226,7 @@ export async function executeUrlFlow({
     extracted = videoOnlyResult.extracted;
     extractionUi = videoOnlyResult.extractionUi;
     slidesSession.setExtracted(extracted);
-    if (extracted !== emittedExtracted) {
-      emittedExtracted = extracted;
+    if (extracted !== initialExtracted) {
       activeHooks.onExtracted?.(extracted);
     }
     updateSummaryProgress();
@@ -272,13 +235,7 @@ export async function executeUrlFlow({
       backgroundSlidesPromise = slidesSession.runSlidesExtraction().catch((error) => {
         const message = error instanceof Error ? error.message : String(error);
         writeSlidesBackgroundFailureWarning({ ctx, theme, message });
-        writeVerbose(
-          io.stderr,
-          flags.verbose,
-          `slides failed: ${message}`,
-          flags.verboseColor,
-          io.envForRun,
-        );
+        log(`slides failed: ${message}`);
         return null;
       });
     }
@@ -299,19 +256,15 @@ export async function executeUrlFlow({
     });
     ctx.perfTrace?.mark("url:prompt");
 
-    // Whisper transcription costs need to be folded into the finish line totals.
     const transcriptionCostUsd = estimateWhisperTranscriptionCostUsd({
       transcriptionProvider: extracted.transcriptionProvider,
       transcriptSource: extracted.transcriptSource,
       mediaDurationSeconds: extracted.mediaDurationSeconds,
       openaiWhisperUsdPerMinute: model.openaiWhisperUsdPerMinute,
     });
-    const transcriptionCostLabel =
-      typeof transcriptionCostUsd === "number" ? `txcost=${formatUSD(transcriptionCostUsd)}` : null;
-    activeHooks.setTranscriptionCost(transcriptionCostUsd, transcriptionCostLabel);
+    activeHooks.setTranscriptionCost(transcriptionCostUsd);
 
     if (flags.extractMode) {
-      // Apply transcript→markdown conversion if requested
       let extractedForOutput = extracted;
       if (markdown.transcriptMarkdownRequested && markdown.convertTranscriptToMarkdown) {
         if (flags.progressEnabled) {
@@ -378,11 +331,7 @@ export async function executeUrlFlow({
     if (backgroundSlidesPromise) {
       await backgroundSlidesPromise;
     }
-    if (flags.progressEnabled) {
-      process.off("SIGINT", handleSigint);
-      process.off("SIGTERM", handleSigterm);
-    }
-    activeHooks.clearProgressIfCurrent(pauseProgressLine);
+    activeHooks.clearProgressIfCurrent(pauseProgress);
     stopProgress();
     await sharedMediaScope?.cleanup();
   }

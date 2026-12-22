@@ -6,6 +6,12 @@ import {
   message as uiMessage,
   setLocalizedAttribute as setUiAttribute,
 } from "../../lib/i18n";
+import {
+  createViewerRefresh,
+  readViewerLimit,
+  viewerError,
+  type ViewerOptions,
+} from "./viewer-refresh";
 
 type ProcessStatus = "running" | "exited" | "error";
 
@@ -16,24 +22,16 @@ type ProcessListItem = {
   command: string;
   args: string[];
   runId: string | null;
-  source: string | null;
   pid: number | null;
   status: ProcessStatus;
-  exitCode: number | null;
-  signal: string | null;
-  error: string | null;
-  startedAt: number;
-  endedAt: number | null;
   elapsedMs: number;
   progressPercent: number | null;
   progressDetail: string | null;
   statusText: string | null;
-  lastLine: string | null;
 };
 
 type ProcessListResponse = {
   ok: boolean;
-  nowMs: number;
   processes: ProcessListItem[];
 };
 
@@ -42,7 +40,6 @@ type ProcessLogResponse = {
   ok: boolean;
   id: string;
   lines: ProcessLogLine[];
-  truncated: boolean;
 };
 
 export type ProcessesViewerElements = {
@@ -57,22 +54,6 @@ export type ProcessesViewerElements = {
   logsTitleEl: HTMLDivElement;
   logsCopyBtn: HTMLButtonElement;
   logsOutputEl: HTMLPreElement;
-};
-
-export type ProcessesViewer = {
-  refresh: (opts?: { auto?: boolean }) => Promise<void>;
-  startAuto: () => void;
-  stopAuto: () => void;
-  handleTabActivated: () => void;
-  handleTabDeactivated: () => void;
-  handleTokenChanged: () => void;
-};
-
-export type ProcessesViewerOptions = {
-  elements: ProcessesViewerElements;
-  getToken: () => string;
-  isActive: () => boolean;
-  fetchImpl?: typeof fetch;
 };
 
 const STATUS_LABELS: Record<ProcessStatus, LocalizedText> = {
@@ -100,27 +81,14 @@ const formatProgress = (item: ProcessListItem): string => {
   return "";
 };
 
-const normalizeLimit = (value: string) => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return 80;
-  return Math.max(10, Math.min(200, Math.round(parsed)));
-};
-
-const normalizeTail = (value: string) => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return 200;
-  return Math.max(20, Math.min(1000, Math.round(parsed)));
-};
-
 const buildCommandLabel = (item: ProcessListItem): string => {
   const args = item.args.length > 0 ? ` ${item.args.join(" ")}` : "";
   return `${item.command}${args}`.trim();
 };
 
-export function createProcessesViewer(options: ProcessesViewerOptions): ProcessesViewer {
+export function createProcessesViewer(options: ViewerOptions<ProcessesViewerElements>) {
   const { elements, getToken, isActive, fetchImpl } = options;
   const {
-    refreshBtn,
     autoEl,
     showCompletedEl,
     limitEl,
@@ -133,9 +101,6 @@ export function createProcessesViewer(options: ProcessesViewerOptions): Processe
     logsOutputEl,
   } = elements;
 
-  let autoTimer = 0;
-  let refreshInFlight = false;
-  let needsRefresh = false;
   let selectedId: string | null = null;
   let logsRequestId = 0;
   let logsText = "";
@@ -230,8 +195,7 @@ export function createProcessesViewer(options: ProcessesViewerOptions): Processe
       clearLogs();
       return;
     }
-    const tail = normalizeTail(tailEl.value);
-    tailEl.value = String(tail);
+    const tail = readViewerLimit(tailEl, 20, 1000, 200);
     const stream =
       streamEl.value === "stdout" || streamEl.value === "stderr" ? streamEl.value : "merged";
     try {
@@ -264,25 +228,16 @@ export function createProcessesViewer(options: ProcessesViewerOptions): Processe
     }
   };
 
-  const refresh = async (opts: { auto?: boolean } = {}) => {
-    if (refreshInFlight) {
-      needsRefresh = true;
-      return;
-    }
-    if (!isActive()) return;
+  const controls = createViewerRefresh(elements, isActive, async (auto) => {
     const token = getToken().trim();
     if (!token) {
       setMeta(uiMessage("add.token.to.load.processes"));
       renderTable([]);
       clearLogs();
-      needsRefresh = true;
       return;
     }
-    refreshInFlight = true;
-    needsRefresh = false;
-    const limit = normalizeLimit(limitEl.value);
-    limitEl.value = String(limit);
-    if (!opts.auto) {
+    const limit = readViewerLimit(limitEl, 10, 200, 80);
+    if (!auto) {
       setMeta(uiMessage("loading.processes"));
     }
     try {
@@ -294,9 +249,7 @@ export function createProcessesViewer(options: ProcessesViewerOptions): Processe
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        const message = body?.error ? body.error : `${res.status} ${res.statusText}`;
-        setMeta(message);
+        setMeta(await viewerError(res));
         renderTable([]);
         clearLogs();
         return;
@@ -321,49 +274,9 @@ export function createProcessesViewer(options: ProcessesViewerOptions): Processe
       setMeta(message);
       renderTable([]);
       clearLogs();
-    } finally {
-      refreshInFlight = false;
-      if (needsRefresh && isActive()) {
-        needsRefresh = false;
-        void refresh({ auto: true });
-      }
     }
-  };
-
-  const stopAuto = () => {
-    if (autoTimer) window.clearInterval(autoTimer);
-    autoTimer = 0;
-  };
-
-  const startAuto = () => {
-    stopAuto();
-    autoTimer = window.setInterval(() => {
-      if (!isActive()) return;
-      void refresh({ auto: true });
-    }, 2000);
-  };
-
-  const handleTabActivated = () => {
-    void refresh();
-    if (autoEl.checked) startAuto();
-  };
-
-  const handleTabDeactivated = () => {
-    stopAuto();
-  };
-
-  const handleTokenChanged = () => {
-    if (isActive()) {
-      void refresh();
-    } else {
-      needsRefresh = true;
-    }
-  };
-
-  refreshBtn.addEventListener("click", () => {
-    void refresh();
   });
-
+  const { refresh, startAuto, stopAuto } = controls;
   autoEl.addEventListener("change", () => {
     if (autoEl.checked) startAuto();
     else stopAuto();
@@ -420,12 +333,5 @@ export function createProcessesViewer(options: ProcessesViewerOptions): Processe
     void refreshLogs();
   });
 
-  return {
-    refresh,
-    startAuto,
-    stopAuto,
-    handleTabActivated,
-    handleTabDeactivated,
-    handleTokenChanged,
-  };
+  return controls;
 }

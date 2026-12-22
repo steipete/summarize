@@ -1,76 +1,17 @@
 import { isYouTubeUrl } from "@steipete/summarize-core/content/url";
+import { hasFlag } from "../cli-args.js";
+import { loadSummarizeConfig } from "../config.js";
 import {
-  type FirecrawlMode,
-  type DiarizationMode,
-  type LengthArg,
-  type MarkdownMode,
-  type PreprocessMode,
   parseExtractFormat,
   parseDiarizationMode,
   parseMaxExtractCharactersArg,
   parseMetricsMode,
   parseStreamMode,
-  type YoutubeMode,
 } from "../flags.js";
+import { type Transcriber, parseTranscriber } from "./run-settings-parse.js";
 import { resolveCliRunSettings } from "./run-settings.js";
 
-type Transcriber = "auto" | "whisper" | "parakeet" | "canary";
-
-export type RunnerFlagResolution = {
-  videoModeExplicitlySet: boolean;
-  embeddedVideoExplicitlySet: boolean;
-  lengthExplicitlySet: boolean;
-  languageExplicitlySet: boolean;
-  noCacheFlag: boolean;
-  noMediaCacheFlag: boolean;
-  extractMode: boolean;
-  json: boolean;
-  forceSummary: boolean;
-  slidesDebug: boolean;
-  streamMode: ReturnType<typeof parseStreamMode>;
-  plain: boolean;
-  debug: boolean;
-  verbose: boolean;
-  transcriber: Transcriber;
-  diarizationMode: DiarizationMode | null;
-  speakerProfileArg: string | null;
-  speakerAnchorArgs: string[];
-  speakerIdentificationOverride: boolean | null;
-  rememberSpeakers: boolean;
-  maxExtractCharacters: ReturnType<typeof parseMaxExtractCharactersArg>;
-  isYoutubeUrl: boolean;
-  format: ReturnType<typeof parseExtractFormat>;
-  youtubeMode: YoutubeMode;
-  lengthArg: LengthArg;
-  maxOutputTokensArg: number | null;
-  timeoutMs: number;
-  retries: number;
-  preprocessMode: PreprocessMode;
-  requestedFirecrawlMode: FirecrawlMode;
-  markdownMode: MarkdownMode;
-  metricsMode: ReturnType<typeof parseMetricsMode>;
-  metricsEnabled: boolean;
-  metricsDetailed: boolean;
-  shouldComputeReport: boolean;
-  markdownModeExplicitlySet: boolean;
-};
-
-const hasFlag = (normalizedArgv: readonly string[], ...names: readonly string[]) =>
-  normalizedArgv.some((arg) => names.some((name) => arg === name || arg.startsWith(`${name}=`)));
-
-const normalizeTranscriber = (value: unknown): Transcriber | null => {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim().toLowerCase();
-  if (
-    normalized === "auto" ||
-    normalized === "whisper" ||
-    normalized === "parakeet" ||
-    normalized === "canary"
-  ) {
-    return normalized;
-  }
-  return null;
-};
+export type RunnerFlagResolution = ReturnType<typeof resolveRunnerFlags>;
 
 export function resolveRunnerFlags({
   normalizedArgv,
@@ -82,7 +23,11 @@ export function resolveRunnerFlags({
   programOpts: Record<string, unknown>;
   envForRun: Record<string, string | undefined>;
   url: string | null;
-}): RunnerFlagResolution {
+}) {
+  const timeoutExplicitlySet = hasFlag(normalizedArgv, "--timeout");
+  const configTimeout = timeoutExplicitlySet
+    ? null
+    : (loadSummarizeConfig({ env: envForRun }).config?.timeout ?? null);
   const videoModeExplicitlySet = hasFlag(normalizedArgv, "--video-mode");
   const embeddedVideoExplicitlySet = hasFlag(normalizedArgv, "--embedded-video");
   const lengthExplicitlySet = hasFlag(normalizedArgv, "--length");
@@ -101,8 +46,8 @@ export function resolveRunnerFlags({
   const transcriberExplicitlySet = hasFlag(normalizedArgv, "--transcriber");
   const envTranscriber =
     envForRun.SUMMARIZE_TRANSCRIBER ?? process.env.SUMMARIZE_TRANSCRIBER ?? null;
-  const transcriber =
-    normalizeTranscriber(transcriberExplicitlySet ? programOpts.transcriber : envTranscriber) ??
+  const transcriber: Transcriber =
+    parseTranscriber(transcriberExplicitlySet ? programOpts.transcriber : envTranscriber, false) ??
     "auto";
   envForRun.SUMMARIZE_TRANSCRIBER = transcriber;
   const diarizationExplicitlySet = hasFlag(normalizedArgv, "--diarize");
@@ -129,11 +74,7 @@ export function resolveRunnerFlags({
   const rememberSpeakers = Boolean(programOpts.rememberSpeakers);
 
   const maxExtractCharacters = parseMaxExtractCharactersArg(
-    typeof programOpts.maxExtractCharacters === "string"
-      ? programOpts.maxExtractCharacters
-      : programOpts.maxExtractCharacters != null
-        ? String(programOpts.maxExtractCharacters)
-        : undefined,
+    programOpts.maxExtractCharacters == null ? undefined : String(programOpts.maxExtractCharacters),
   );
 
   const isYoutubeUrl = typeof url === "string" ? isYouTubeUrl(url) : false;
@@ -152,14 +93,10 @@ export function resolveRunnerFlags({
     format,
     preprocess: String(programOpts.preprocess),
     youtube: String(programOpts.youtube),
-    timeout: String(programOpts.timeout),
+    timeout: configTimeout ?? String(programOpts.timeout),
     retries: String(programOpts.retries),
     maxOutputTokens:
-      typeof programOpts.maxOutputTokens === "string"
-        ? programOpts.maxOutputTokens
-        : programOpts.maxOutputTokens != null
-          ? String(programOpts.maxOutputTokens)
-          : undefined,
+      programOpts.maxOutputTokens == null ? undefined : String(programOpts.maxOutputTokens),
   });
 
   const metricsExplicitlySet = hasFlag(normalizedArgv, "--metrics");
@@ -182,7 +119,6 @@ export function resolveRunnerFlags({
     slidesDebug,
     streamMode,
     plain,
-    debug,
     verbose,
     transcriber,
     diarizationMode,
@@ -194,17 +130,14 @@ export function resolveRunnerFlags({
     isYoutubeUrl,
     format,
     youtubeMode: runSettings.youtubeMode,
-    lengthArg: runSettings.lengthArg,
     maxOutputTokensArg: runSettings.maxOutputTokensArg,
     timeoutMs: runSettings.timeoutMs,
     retries: runSettings.retries,
     preprocessMode: runSettings.preprocessMode,
     requestedFirecrawlMode: runSettings.firecrawlMode,
     markdownMode: runSettings.markdownMode,
-    metricsMode,
     metricsEnabled,
     metricsDetailed,
-    shouldComputeReport: metricsEnabled,
     markdownModeExplicitlySet: hasFlag(normalizedArgv, "--markdown-mode", "--markdown"),
   };
 }

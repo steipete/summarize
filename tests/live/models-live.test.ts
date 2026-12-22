@@ -136,14 +136,14 @@ function shouldSoftSkipLiveError(message: string): boolean {
   );
 
   it(
-    "Anthropic (sonnet 4.5) returns text",
+    "Anthropic (sonnet 5.5) returns text",
     async ({ skip }) => {
       if (!apiKeys.anthropicApiKey) {
         skip("requires ANTHROPIC_API_KEY");
       }
       try {
         const result = await generateTextWithModelId({
-          modelId: "anthropic/claude-sonnet-4-5",
+          modelId: "anthropic/claude-sonnet-5-5",
           apiKeys,
           prompt: { userText: "Say exactly: ok" },
           maxOutputTokens: 32,

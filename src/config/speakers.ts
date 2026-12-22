@@ -1,4 +1,9 @@
-import { isRecord } from "./parse-helpers.js";
+import {
+  definedFields,
+  isRecord,
+  parseOptionalBoolean,
+  parseOptionalNumber,
+} from "./parse-helpers.js";
 import type {
   SpeakerAnchorConfig,
   SpeakerProfileConfig,
@@ -22,20 +27,11 @@ function parseRequiredString(raw: unknown, path: string, label: string): string 
   return value;
 }
 
-function parseOptionalBoolean(raw: unknown, path: string, label: string): boolean | undefined {
-  if (typeof raw === "undefined") return undefined;
-  if (typeof raw !== "boolean") {
-    throw new Error(`Invalid config file ${path}: "${label}" must be a boolean.`);
-  }
-  return raw;
-}
-
-function parseOptionalConfidence(raw: unknown, path: string, label: string): number | undefined {
-  if (typeof raw === "undefined") return undefined;
-  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 1) {
-    throw new Error(`Invalid config file ${path}: "${label}" must be a number from 0 to 1.`);
-  }
-  return raw;
+function parseOptionalConfidence(raw: unknown, path: string, label: string) {
+  return parseOptionalNumber(raw, path, label, {
+    validate: (value) => value >= 0 && value <= 1,
+    expectation: "a number from 0 to 1",
+  });
 }
 
 function parseKnownSpeakers(raw: unknown, path: string, label: string): string[] | undefined {
@@ -72,14 +68,7 @@ function parseProfile(raw: unknown, path: string, label: string): SpeakerProfile
     `${label}.minimumConfidence`,
   );
   const autoIdentify = parseOptionalBoolean(raw.autoIdentify, path, `${label}.autoIdentify`);
-  return {
-    ...(host ? { host } : {}),
-    ...(knownSpeakers ? { knownSpeakers } : {}),
-    ...(context ? { context } : {}),
-    ...(model ? { model } : {}),
-    ...(typeof minimumConfidence === "number" ? { minimumConfidence } : {}),
-    ...(typeof autoIdentify === "boolean" ? { autoIdentify } : {}),
-  };
+  return definedFields({ host, knownSpeakers, context, model, minimumConfidence, autoIdentify });
 }
 
 function parseAnchors(
@@ -143,12 +132,12 @@ function parseSource(raw: unknown, path: string, label: string): SpeakerSourceCo
       `Invalid config file ${path}: "${label}.transcriptHash" and "${label}.mappings" must be set together.`,
     );
   }
-  return {
-    ...(profile ? { profile } : {}),
-    ...(anchors ? { anchors } : {}),
-    ...(transcriptHash ? { transcriptHash: transcriptHash.toLowerCase() } : {}),
-    ...(mappings ? { mappings } : {}),
-  };
+  return definedFields({
+    profile,
+    anchors,
+    transcriptHash: transcriptHash?.toLowerCase(),
+    mappings,
+  });
 }
 
 function parseRecord<T>(
@@ -206,12 +195,12 @@ export function parseSpeakersConfig(
     }
   }
 
-  return {
-    ...(defaultProfile ? { defaultProfile } : {}),
-    ...(typeof autoIdentify === "boolean" ? { autoIdentify } : {}),
-    ...(model ? { model } : {}),
-    ...(typeof minimumConfidence === "number" ? { minimumConfidence } : {}),
-    ...(profiles ? { profiles } : {}),
-    ...(sources ? { sources } : {}),
-  };
+  return definedFields({
+    defaultProfile,
+    autoIdentify,
+    model,
+    minimumConfidence,
+    profiles,
+    sources,
+  });
 }

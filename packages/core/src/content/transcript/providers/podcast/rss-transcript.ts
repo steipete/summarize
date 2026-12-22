@@ -1,11 +1,6 @@
 import type { TranscriptSegment } from "../../../link-preview/types.js";
 import { createNetworkGuardedFetch, type NetworkLookup } from "../../../network-guard.js";
-import {
-  jsonTranscriptToPlainText,
-  jsonTranscriptToSegments,
-  vttToPlainText,
-  vttToSegments,
-} from "../../parse.js";
+import { parseJsonTranscript, parseVttTranscript } from "../../parse.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import {
@@ -37,6 +32,11 @@ export async function tryFetchTranscriptFromFeedXml({
   transcriptType: string | null;
   segments: TranscriptSegment[] | null;
 } | null> {
+  const fetchTranscript = createNetworkGuardedFetch(fetchImpl, {
+    targetLabel: "RSS transcript URL",
+    lookup,
+    maxRedirects: MAX_TRANSCRIPT_REDIRECTS,
+  });
   const items = extractFeedItems(feedXml);
   const normalizedTarget = episodeTitle ? normalizeLooseTitle(episodeTitle) : null;
   if (episodeTitle !== null && !normalizedTarget) return null;
@@ -57,16 +57,13 @@ export async function tryFetchTranscriptFromFeedXml({
 
     const transcriptUrl = decodeXmlEntities(preferred.url);
     try {
-      const res = await fetchTranscriptUrl(fetchImpl, transcriptUrl, {
-        lookup,
+      const res = await fetchTranscript(transcriptUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
         headers: { accept: "text/vtt,text/plain,application/json;q=0.9,*/*;q=0.8" },
       });
       if (!res.ok) throw new Error(`transcript fetch failed (${res.status})`);
 
-      const contentType =
-        res.headers.get("content-type")?.toLowerCase().split(";")[0]?.trim() ?? null;
-      const effectiveType = preferred.type?.toLowerCase().split(";")[0]?.trim() ?? contentType;
+      const effectiveType = preferred.type ?? mediaType(res.headers.get("content-type"));
       const body = await readTranscriptTextWithLimit(res);
       const parsed = parseTranscriptBody({
         body,
@@ -98,24 +95,8 @@ export async function tryFetchTranscriptFromFeedXml({
   return null;
 }
 
-async function fetchTranscriptUrl(
-  fetchImpl: typeof fetch,
-  rawUrl: string,
-  options: {
-    lookup?: NetworkLookup;
-    signal?: AbortSignal;
-    headers?: HeadersInit;
-  },
-): Promise<Response> {
-  const guardedFetch = createNetworkGuardedFetch(fetchImpl, {
-    targetLabel: "RSS transcript URL",
-    lookup: options.lookup,
-    maxRedirects: MAX_TRANSCRIPT_REDIRECTS,
-  });
-  return await guardedFetch(rawUrl, {
-    headers: options.headers,
-    signal: options.signal,
-  });
+function mediaType(raw: string | null): string | null {
+  return raw?.toLowerCase().split(";")[0]?.trim() ?? null;
 }
 
 function extractPodcastTranscriptCandidatesFromItem(itemXml: string): TranscriptCandidate[] {
@@ -128,7 +109,7 @@ function extractPodcastTranscriptCandidatesFromItem(itemXml: string): Transcript
     const url = match[2]?.trim();
     if (!url) continue;
     const type = tag.match(/\btype\s*=\s*(['"])([^'"]+)\1/i)?.[2]?.trim() ?? null;
-    results.push({ url, type });
+    results.push({ url, type: mediaType(type) });
   }
   return results;
 }
@@ -136,24 +117,18 @@ function extractPodcastTranscriptCandidatesFromItem(itemXml: string): Transcript
 function selectPreferredTranscriptCandidate(
   candidates: TranscriptCandidate[],
 ): TranscriptCandidate | null {
-  if (candidates.length === 0) return null;
-  const normalized = candidates.map((candidate) => ({
-    ...candidate,
-    type: candidate.type?.toLowerCase().split(";")[0]?.trim() ?? null,
-  }));
-
-  const json = normalized.find(
+  const json = candidates.find(
     (candidate) =>
       candidate.type === "application/json" || candidate.url.toLowerCase().endsWith(".json"),
   );
   if (json) return json;
 
-  const vtt = normalized.find(
+  const vtt = candidates.find(
     (candidate) => candidate.type === "text/vtt" || candidate.url.toLowerCase().endsWith(".vtt"),
   );
   if (vtt) return vtt;
 
-  return normalized[0] ?? null;
+  return candidates[0] ?? null;
 }
 
 function parseTranscriptBody(args: {
@@ -164,21 +139,13 @@ function parseTranscriptBody(args: {
   const { body, transcriptUrl, effectiveType } = args;
   if (effectiveType === "application/json" || transcriptUrl.toLowerCase().endsWith(".json")) {
     try {
-      const payload = JSON.parse(body);
-      return {
-        text: jsonTranscriptToPlainText(payload),
-        segments: jsonTranscriptToSegments(payload),
-      };
+      return parseJsonTranscript(JSON.parse(body));
     } catch {
       return { text: null, segments: null };
     }
   }
   if (effectiveType === "text/vtt" || transcriptUrl.toLowerCase().endsWith(".vtt")) {
-    const plain = vttToPlainText(body);
-    return {
-      text: plain.length > 0 ? plain : null,
-      segments: vttToSegments(body),
-    };
+    return parseVttTranscript(body);
   }
   const plain = body.trim();
   return {

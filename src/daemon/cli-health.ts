@@ -16,7 +16,6 @@ export async function waitForHealth({
 }): Promise<void> {
   const url = `http://${DAEMON_HOST}:${port}/health`;
   const startedAt = Date.now();
-  // Simple polling; avoids bringing in extra deps.
   while (Date.now() - startedAt < timeoutMs) {
     try {
       const res = await fetchImpl(url, { method: "GET" });
@@ -29,34 +28,22 @@ export async function waitForHealth({
   throw new CliError("service.healthUnreachable", { address: url });
 }
 
-export async function waitForHealthWithRetries({
-  fetchImpl,
-  port,
-  attempts,
-  timeoutMs,
-  delayMs,
-}: {
-  fetchImpl: typeof fetch;
-  port: number;
-  attempts: number;
-  timeoutMs: number;
-  delayMs: number;
-}): Promise<void> {
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+export async function waitForHealthWithRetries(
+  fetchImpl: typeof fetch,
+  port: number,
+  operation: "install" | "restart",
+): Promise<void> {
+  const attempts = operation === "install" ? 5 : 3;
+  const timeoutMs = operation === "install" ? 5000 : 15000;
+  for (let attempt = 0; ; attempt++) {
     try {
       await waitForHealth({ fetchImpl, port, timeoutMs });
       return;
     } catch (error) {
-      lastError = error;
-      if (attempt < attempts - 1) {
-        await sleep(Math.round(delayMs * 1.6 ** attempt));
-      }
+      if (attempt + 1 === attempts) throw error;
+      await sleep(Math.round(500 * 1.6 ** attempt));
     }
   }
-  throw lastError instanceof Error
-    ? lastError
-    : new CliError("service.healthUnreachable", { address: `${DAEMON_HOST}:${port}` });
 }
 
 export async function checkAuth({
@@ -78,24 +65,14 @@ export async function checkAuth({
   }
 }
 
-export async function checkAuthWithRetries({
-  fetchImpl,
-  token,
-  port,
-  attempts,
-  delayMs,
-}: {
-  fetchImpl: typeof fetch;
-  token: string;
-  port: number;
-  attempts: number;
-  delayMs: number;
-}): Promise<boolean> {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+export async function checkAuthWithRetries(
+  fetchImpl: typeof fetch,
+  port: number,
+  token: string,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt > 0) await sleep(Math.round(400 * 1.4 ** (attempt - 1)));
     if (await checkAuth({ fetchImpl, token, port })) return true;
-    if (attempt < attempts - 1) {
-      await sleep(Math.round(delayMs * 1.4 ** attempt));
-    }
   }
   return false;
 }

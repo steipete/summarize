@@ -61,12 +61,12 @@ export function normalizeStoredMessage(raw: Record<string, unknown>): ChatMessag
     return { ...(raw as Message), role: "user", content, timestamp, id };
   }
 
+  const content = Array.isArray(raw.content)
+    ? raw.content
+    : typeof raw.content === "string"
+      ? [{ type: "text", text: raw.content }]
+      : [];
   if (role === "assistant") {
-    const content = Array.isArray(raw.content)
-      ? raw.content
-      : typeof raw.content === "string"
-        ? [{ type: "text", text: raw.content }]
-        : [];
     return {
       ...(raw as Message),
       role: "assistant",
@@ -85,11 +85,6 @@ export function normalizeStoredMessage(raw: Record<string, unknown>): ChatMessag
   }
 
   if (role === "toolResult") {
-    const content = Array.isArray(raw.content)
-      ? raw.content
-      : typeof raw.content === "string"
-        ? [{ type: "text", text: raw.content }]
-        : [];
     return {
       ...(raw as Message),
       role: "toolResult",
@@ -103,6 +98,14 @@ export function normalizeStoredMessage(raw: Record<string, unknown>): ChatMessag
   }
 
   return null;
+}
+
+export function normalizeChatHistory(messages: unknown[]): ChatMessage[] {
+  return messages.flatMap((message) => {
+    if (!message || typeof message !== "object") return [];
+    const parsed = normalizeStoredMessage(message as Record<string, unknown>);
+    return parsed ? [parsed] : [];
+  });
 }
 
 export function createChatHistoryStore({
@@ -123,7 +126,7 @@ export function createChatHistoryStore({
     try {
       await store.remove(key);
     } catch {
-      // ignore
+      // The in-memory history is already cleared if session storage is unavailable.
     }
   }
 
@@ -137,10 +140,7 @@ export function createChatHistoryStore({
       const res = await store.get(key);
       const raw = res?.[key];
       if (!Array.isArray(raw)) return null;
-      const parsed = raw
-        .filter((msg) => msg && typeof msg === "object")
-        .map((msg) => normalizeStoredMessage(msg as Record<string, unknown>))
-        .filter((msg): msg is ChatMessage => Boolean(msg));
+      const parsed = normalizeChatHistory(raw);
       if (!parsed.length) return null;
       cache.set(key, parsed);
       return parsed;
@@ -164,7 +164,7 @@ export function createChatHistoryStore({
     try {
       await store.set({ [key]: compacted });
     } catch {
-      // ignore
+      // Retain the in-memory copy when session storage is full or unavailable.
     }
     return compacted;
   }

@@ -22,6 +22,38 @@ vi.mock("@earendil-works/pi-ai/compat", () => ({
 }));
 
 describe("llm generate/stream", () => {
+  it.each([false, true])("adapts Sonnet 5.5 SDK payloads (stream=%s)", async (stream) => {
+    const args = {
+      modelId: "anthropic/claude-sonnet-5-5",
+      apiKeys: {
+        anthropicApiKey: "k",
+        openaiApiKey: null,
+        openrouterApiKey: null,
+        googleApiKey: null,
+        xaiApiKey: null,
+      },
+      prompt: { userText: "hi" },
+      timeoutMs: 2000,
+      fetchImpl: globalThis.fetch.bind(globalThis),
+    };
+    if (stream) {
+      const result = await streamTextWithModelId(args);
+      for await (const _ of result.textStream) {
+        /* consume */
+      }
+    } else {
+      await generateTextWithModelId(args);
+    }
+    const calls = stream ? mocks.streamSimple.mock.calls : mocks.completeSimple.mock.calls;
+    const options = calls.at(-1)?.[2] as { onPayload?: (body: unknown) => unknown };
+    expect(
+      options.onPayload?.({
+        model: "claude-sonnet-5-5",
+        temperature: 0.2,
+        thinking: { type: "disabled" },
+      }),
+    ).toEqual({ model: "claude-sonnet-5-5", thinking: { type: "between_tools" } });
+  });
   beforeEach(() => {
     vi.stubEnv("OPENAI_BASE_URL", "https://openai.example.com/v1");
     vi.stubGlobal(
@@ -1389,6 +1421,41 @@ describe("llm generate/stream", () => {
     const rejection = expect(nextPromise).rejects.toThrow(/timed out/i);
     await vi.advanceTimersByTimeAsync(5);
     await rejection;
+  });
+
+  it("keeps a single deadline across chunks when the consumer pauses", async () => {
+    vi.useFakeTimers();
+    const message = makeAssistantMessage({ text: "ready" });
+    mocks.streamSimple.mockImplementationOnce(() => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text_delta", delta: "ready" };
+        await new Promise(() => {});
+      },
+      result: async () => message,
+    }));
+    const result = await streamTextWithModelId({
+      modelId: "openai/gpt-5.2",
+      apiKeys: {
+        openaiApiKey: "k",
+        xaiApiKey: null,
+        googleApiKey: null,
+        anthropicApiKey: null,
+        openrouterApiKey: null,
+      },
+      prompt: { userText: "hi" },
+      timeoutMs: 10,
+      fetchImpl: globalThis.fetch.bind(globalThis),
+    });
+    const iterator = result.textStream[Symbol.asyncIterator]();
+    expect(await iterator.next()).toMatchObject({ value: "ready", done: false });
+    const signal = mocks.streamSimple.mock.calls.at(-1)?.[2].signal;
+    await vi.advanceTimersByTimeAsync(9);
+    expect(signal.aborted).toBe(false);
+    const rejection = expect(iterator.next()).rejects.toThrow("LLM request timed out");
+    await vi.advanceTimersByTimeAsync(1);
+    await rejection;
+    expect(signal.aborted).toBe(true);
+    expect(result.lastError()).toMatchObject({ message: "LLM request timed out" });
   });
 
   it("resolves stream usage as null when stream.result() never settles", async () => {

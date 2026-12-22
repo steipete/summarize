@@ -9,11 +9,49 @@ vi.mock("@steipete/summarize-core/content/youtube", () => ({
   resolveYoutubeAudioWithAndroidVr: mocks.resolveYoutubeAudioWithAndroidVr,
 }));
 
-import { resolveYoutubeDirectAudio } from "../apps/chrome-extension/src/entrypoints/offscreen/youtube-audio";
+import {
+  downloadYoutubeBytesWithRanges,
+  resolveYoutubeDirectAudio,
+} from "../apps/chrome-extension/src/entrypoints/offscreen/youtube-audio";
 
 describe("Chrome YouTube audio fallback", () => {
   beforeEach(() => {
     mocks.resolveYoutubeAudioWithAndroidVr.mockReset();
+  });
+
+  it.each([200, 206])(
+    "accepts a complete range with HTTP %i and checks its length",
+    async (status) => {
+      const fetchImpl = vi.fn(async () => new Response(Uint8Array.of(1, 2, 3), { status }));
+      const url = "https://media.example/audio.mp4";
+      expect(await downloadYoutubeBytesWithRanges({ url, contentLength: 3, fetchImpl })).toEqual(
+        Uint8Array.of(1, 2, 3),
+      );
+      expect(fetchImpl).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({ credentials: "omit", headers: { Range: "bytes=0-2" } }),
+      );
+    },
+  );
+
+  it("retries a short range and reports the final byte count", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn(async () => new Response(Uint8Array.of(1), { status: 206 }));
+      const request = downloadYoutubeBytesWithRanges({
+        url: "https://media.example/audio.mp4",
+        contentLength: 2,
+        fetchImpl,
+      });
+      const rejection = expect(request).rejects.toThrow(
+        "YouTube ranged audio download failed for bytes 0-1: expected 2 bytes, received 1",
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      await rejection;
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses active player audio before making another resolver request", async () => {

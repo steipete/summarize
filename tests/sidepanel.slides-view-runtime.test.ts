@@ -82,8 +82,6 @@ function createHarness(
       syncTextState,
       getDescriptions: vi.fn(() => new Map([[1, "Description"]])),
       getTitles: vi.fn(() => options.titles ?? new Map()),
-      getDescriptionEntries: vi.fn(() => []),
-      getTranscriptTimedText: vi.fn(() => null),
     },
     panelCacheController: { scheduleSync },
     send,
@@ -309,6 +307,31 @@ describe("slides view runtime", () => {
     });
     expect(harness.hideSlideNotice).toHaveBeenCalledOnce();
     expect(harness.scheduleSync).toHaveBeenCalledOnce();
+  });
+
+  it("accepts timing for a new video and preserves it across image updates", () => {
+    const harness = createHarness();
+    const setTranscript = vi.fn();
+    const video = {
+      sourceId: "new-video",
+      sourceUrl: "https://www.youtube.com/watch?v=abcdefghijk",
+    };
+    harness.runtime.applySlidesPayload(
+      createSlidePayload({ ...video, transcriptTimedText: "[00:01] Intro" }),
+      setTranscript,
+    );
+    expect(setTranscript.mock.calls).toEqual([[null], ["[00:01] Intro"]]);
+
+    harness.runtime.applySlidesPayload(
+      createSlidePayload({
+        ...video,
+        slides: [{ index: 1, timestamp: 1, imageUrl: "https://example.com/slide.jpg" }],
+      }),
+      setTranscript,
+    );
+    expect(harness.scheduleSync).toHaveBeenCalledTimes(2);
+    expect(setTranscript).toHaveBeenCalledTimes(2);
+    expect(harness.send).not.toHaveBeenCalled();
   });
 
   it("clears stale transcript state and requests context for a new page-derived source", () => {

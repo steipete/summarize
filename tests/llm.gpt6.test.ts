@@ -4,8 +4,12 @@ import {
   resolveEffectiveTemperature,
 } from "../src/llm/generate-text-shared.js";
 import { generateTextWithModelId, streamTextWithModelId } from "../src/llm/generate-text.js";
-import type { ModelRequestOptions } from "../src/llm/model-options.js";
-import { isOpenAiResponsesTextModelId } from "../src/llm/providers/openai/request-options.js";
+import { parseOpenAiReasoningEffort, type ModelRequestOptions } from "../src/llm/model-options.js";
+import { getOpenAiGpt6Model } from "../src/llm/openai-catalog.js";
+import {
+  isOpenAiResponsesTextModelId,
+  validateOpenAiRequestOptions,
+} from "../src/llm/providers/openai/request-options.js";
 import { buildMinimalPdf } from "./helpers/pdf.js";
 
 const mocks = vi.hoisted(() => ({
@@ -21,7 +25,16 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@earendil-works/pi-ai/compat", () => mocks);
 
-const models = ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"];
+const models = [
+  "gpt-6-astra",
+  "gpt-6-sol",
+  "gpt-6-luna",
+  "gpt-6.1-sol",
+  "gpt-6.1-terra",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+  "gpt-6.3-astra",
+];
 const apiKeys = {
   openaiApiKey: "test-key",
   openrouterApiKey: null,
@@ -66,6 +79,12 @@ it.each([
   ["gpt-6-astra", "GPT-6 Astra", true],
   ["gpt-6.1-sol", "GPT-6.1 Sol", false],
   ["gpt-6.1-sol", "GPT-6.1 Sol", true],
+  ["gpt-6.2-astra", "GPT-6.2 Astra", false],
+  ["gpt-6.2-astra", "GPT-6.2 Astra", true],
+  ["gpt-6.2-sol", "GPT-6.2 Sol", false],
+  ["gpt-6.2-sol", "GPT-6.2 Sol", true],
+  ["gpt-6.3-astra", "GPT-6.3 Astra", false],
+  ["gpt-6.3-astra", "GPT-6.3 Astra", true],
 ] as const)("rejects %s (%s) none (stream=%s)", async (model, name, stream) => {
   const fetchImpl = mockResponse(stream);
   const generate = stream ? streamTextWithModelId : generateTextWithModelId;
@@ -81,6 +100,46 @@ it.each([
   ).rejects.toThrow(`${name} requires reasoning: --thinking none`);
   expect(fetchImpl).not.toHaveBeenCalled();
 });
+
+it("resolves GPT-6.3 Astra with published limits and standard pricing", () => {
+  expect(getOpenAiGpt6Model("gpt-6.3-astra")).toMatchObject({
+    api: "openai-responses",
+    input: ["text", "image"],
+    contextWindow: 1_050_000,
+    maxTokens: 128_000,
+    cost: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  });
+  expect(getOpenAiGpt6Model("gpt-6.1-sol")?.cost.cacheRead).toBe(0.1);
+  expect(() => parseOpenAiReasoningEffort("pro")).toThrow("Unsupported reasoning effort: pro");
+  expect(() =>
+    validateOpenAiRequestOptions(
+      "openai",
+      "gpt-6.3-astra",
+      JSON.parse('{"reasoningEffort":"pro"}'),
+    ),
+  ).toThrow("does not support Pro mode");
+});
+
+it.each(["ultrafast", "pro", "flex"])(
+  "rejects %s for GPT-6.3 Astra before sending",
+  async (serviceTier) => {
+    for (const stream of [false, true]) {
+      const fetchImpl = mockResponse(stream);
+      const generate = stream ? streamTextWithModelId : generateTextWithModelId;
+      await expect(
+        generate({
+          modelId: "openai/gpt-6.3-astra",
+          apiKeys,
+          prompt: { userText: "Summarize" },
+          timeoutMs: 2000,
+          fetchImpl,
+          requestOptions: { serviceTier },
+        }),
+      ).rejects.toThrow(`GPT-6.3 Astra does not support ${serviceTier}`);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  },
+);
 
 it.each(["gpt-5.5", "gpt-4.1", "gpt-6-astra-extra"])(
   "rejects unsupported max for %s before sending a request",
@@ -416,7 +475,7 @@ describe("GPT-6 model boundaries", () => {
       totalTokens: 120,
     });
   });
-  it.each(["gpt-6-sol", "gpt-6-luna"])(
+  it.each(["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"])(
     "preserves temperature for %s with reasoning disabled",
     async (model) => {
       for (const stream of [false, true]) {
@@ -446,7 +505,7 @@ describe("GPT-6 model boundaries", () => {
       }
     },
   );
-  it.each(["gpt-6-astra", "gpt-6.1-sol"])(
+  it.each(["gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"])(
     "never enables %s temperature, including an unsupported none effort",
     (model) => {
       expect(

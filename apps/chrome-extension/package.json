@@ -21,19 +21,19 @@
     "typecheck": "wxt prepare && tsc --noEmit"
   },
   "dependencies": {
-    "@huggingface/transformers": "4.3.1",
+    "@huggingface/transformers": "4.3.2",
     "@mozilla/readability": "0.6.0",
     "@steipete/summarize-core": "workspace:*",
-    "googlevideo": "4.1.1",
-    "markdown-it": "^15.0.2",
-    "mediabunny": "1.61.4",
-    "preact": "11.0.1"
+    "googlevideo": "5.2.0",
+    "markdown-it": "^15.0.3",
+    "mediabunny": "1.66.7",
+    "preact": "11.3.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.0",
-    "@types/chrome": "^0.3.5",
+    "@playwright/test": "1.66.0",
+    "@types/chrome": "^0.3.10",
     "typescript": "^7.0.2",
-    "web-ext": "10.7.0",
-    "wxt": "0.21.4"
+    "web-ext": "10.10.0",
+    "wxt": "0.21.5"
   }
 }

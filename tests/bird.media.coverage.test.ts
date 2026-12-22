@@ -1,7 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { extractMediaFromBirdRaw, extractMediaFromXurlRaw } from "../src/run/bird/media.js";
 
-describe("Bird media parser coverage", () => {
+describe("tweet media", () => {
+  it.each(["bird", "xurl"])(
+    "keeps the last equal-bitrate MP4 and first occurrence of each URL for %s",
+    (client) => {
+      const variants = ["one", "one", "two"].map((name) => ({
+        url: `https://media.test/${name}.mp4`,
+        content_type: "video/mp4",
+        [client === "xurl" ? "bit_rate" : "bitrate"]: 400,
+      }));
+      const result =
+        client === "xurl"
+          ? extractMediaFromXurlRaw({ includes: { media: [{ type: "video", variants }] } })
+          : extractMediaFromBirdRaw({
+              legacy: {
+                extended_entities: { media: [{ type: "video", video_info: { variants } }] },
+              },
+            });
+      expect(result).toEqual({
+        kind: "video",
+        urls: ["https://media.test/one.mp4", "https://media.test/two.mp4"],
+        preferredUrl: "https://media.test/two.mp4",
+        source: client === "xurl" ? "xurl" : "extended_entities",
+      });
+    },
+  );
+
   it("rejects malformed and unsupported Bird payloads", () => {
     for (const raw of [null, [], "bad", {}, { legacy: { extended_entities: { media: [] } } }]) {
       expect(extractMediaFromBirdRaw(raw)).toBeNull();

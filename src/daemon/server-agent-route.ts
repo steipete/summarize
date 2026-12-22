@@ -1,12 +1,10 @@
-import type http from "node:http";
-import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { encodeSseEvent, type SseEvent } from "@steipete/summarize-core/runtime";
 import type { CacheState } from "../cache.js";
 import { describeCliError } from "../locale.js";
 import { runWithProcessContext } from "../processes.js";
 import { type AgentCacheInput, readAgentHistory, writeAgentHistory } from "./agent-cache.js";
-import { completeAgentResponse, streamAgentResponse } from "./agent.js";
-import { json, readJsonBody, wantsJsonResponse } from "./server-http.js";
+import { type AgentReply, completeAgentResponse, streamAgentResponse } from "./agent.js";
+import { type RouteContext, json, readJsonBody, wantsJsonResponse } from "./server-http.js";
 
 export async function handleAgentRoute({
   req,
@@ -16,12 +14,9 @@ export async function handleAgentRoute({
   env,
   cacheState,
   createRunId,
-}: {
-  req: http.IncomingMessage;
-  res: http.ServerResponse;
+}: RouteContext & {
   url: URL;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
+
   cacheState: CacheState;
   createRunId: () => string;
 }) {
@@ -54,8 +49,6 @@ export async function handleAgentRoute({
       : pageContent;
   const messages = obj.messages;
   const modelOverride = typeof obj.model === "string" ? obj.model.trim() : null;
-  const lengthRaw = obj.length;
-  const languageRaw = obj.language;
   const tools = Array.isArray(obj.tools)
     ? obj.tools.filter((tool): tool is string => typeof tool === "string")
     : [];
@@ -70,8 +63,8 @@ export async function handleAgentRoute({
     pageUrl,
     cacheContent,
     model: modelOverride,
-    length: lengthRaw,
-    language: languageRaw,
+    length: obj.length,
+    language: obj.language,
     automationEnabled,
   };
   if (isHistoryRequest) {
@@ -86,21 +79,21 @@ export async function handleAgentRoute({
   const abort = () => controller.abort();
   req.once("aborted", abort);
   res.once("close", abort);
-  const wantsJson = wantsJsonResponse(req, url);
-  if (wantsJson) {
+  const request = {
+    env,
+    pageUrl,
+    pageTitle,
+    pageContent,
+    messages,
+    modelOverride: normalizedModelOverride,
+    tools,
+    automationEnabled,
+    signal: controller.signal,
+  };
+  if (wantsJsonResponse(req, url)) {
     try {
       const assistant = await runWithProcessContext({ runId, source: "agent" }, async () =>
-        completeAgentResponse({
-          env,
-          pageUrl,
-          pageTitle,
-          pageContent,
-          messages,
-          modelOverride: normalizedModelOverride,
-          tools,
-          automationEnabled,
-          signal: controller.signal,
-        }),
+        completeAgentResponse(request),
       );
       writeAgentHistory({ cacheState, cacheInput, messages, assistant });
       json(res, 200, { ok: true, assistant }, cors);
@@ -126,24 +119,16 @@ export async function handleAgentRoute({
     res.write(encodeSseEvent(event));
   };
 
-  let finalAssistant: AssistantMessage | null = null;
+  let finalAssistant: AgentReply | null = null;
   try {
     await runWithProcessContext({ runId, source: "agent" }, async () =>
       streamAgentResponse({
-        env,
-        pageUrl,
-        pageTitle,
-        pageContent,
-        messages: messages as Message[],
-        modelOverride: normalizedModelOverride,
-        tools,
-        automationEnabled,
+        ...request,
         onChunk: (text) => writeEvent({ event: "chunk", data: { text } }),
         onAssistant: (assistant) => {
           finalAssistant = assistant;
           writeEvent({ event: "assistant", data: assistant });
         },
-        signal: controller.signal,
       }),
     );
     if (finalAssistant) {

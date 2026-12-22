@@ -7,14 +7,6 @@ export type Prompt = {
   attachments?: Attachment[];
 };
 
-export function userTextMessage(text: string, timestamp = Date.now()): UserMessage {
-  return { role: "user", content: text, timestamp };
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64");
-}
-
 export function userTextAndImageMessage({
   text,
   imageBytes,
@@ -28,7 +20,7 @@ export function userTextAndImageMessage({
 }): UserMessage {
   const parts: Array<TextContent | ImageContent> = [
     { type: "text", text },
-    { type: "image", data: bytesToBase64(imageBytes), mimeType },
+    { type: "image", data: Buffer.from(imageBytes).toString("base64"), mimeType },
   ];
   return { role: "user", content: parts, timestamp };
 }

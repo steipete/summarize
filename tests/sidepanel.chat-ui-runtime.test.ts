@@ -44,11 +44,9 @@ describe("sidepanel chat ui runtime", () => {
     setScrollMetrics(mainEl, { scrollHeight: 200, clientHeight: 100, scrollTop: 100 });
     chatDockEl.getBoundingClientRect = () => ({ height: 48 }) as DOMRect;
 
-    let chatEnabled = false;
     const clearMetrics = vi.fn();
     const clearQueuedMessages = vi.fn();
     const clearHistory = vi.fn(async () => {});
-    const loadHistory = vi.fn(async () => null);
     const persistHistory = vi.fn(async () => {});
     const restoreHistory = vi.fn(async () => {});
     const resetChatController = vi.fn();
@@ -59,15 +57,13 @@ describe("sidepanel chat ui runtime", () => {
       chatInputEl,
       chatDockEl,
       chatContainerEl,
-      chatDockContainerEl: chatDockEl,
       renderEl,
-      getChatEnabled: () => chatEnabled,
+      getChatEnabled: () => false,
       getActiveTabId: () => 7,
       getSummaryMarkdown: () => "Summary",
       clearMetrics,
       clearQueuedMessages,
       clearHistory,
-      loadHistory,
       persistHistory,
       restoreHistory,
       resetChatController,
@@ -81,7 +77,7 @@ describe("sidepanel chat ui runtime", () => {
     expect(clearMetrics).toHaveBeenCalledOnce();
     expect(resetChatController).toHaveBeenCalledOnce();
     expect(resetChatSession).toHaveBeenCalledOnce();
-    expect(clearQueuedMessages).toHaveBeenCalledTimes(2);
+    expect(clearQueuedMessages).toHaveBeenCalledOnce();
     expect(document.documentElement.style.getPropertyValue("--chat-dock-height")).toBe("48px");
   });
 
@@ -97,7 +93,6 @@ describe("sidepanel chat ui runtime", () => {
 
     const focusSpy = vi.spyOn(chatInputEl, "focus");
     const clearHistory = vi.fn(async () => {});
-    const loadHistory = vi.fn(async () => [{ id: "1" }]);
     const persistHistory = vi.fn(async () => {});
     const restoreHistory = vi.fn(async () => {});
 
@@ -107,7 +102,6 @@ describe("sidepanel chat ui runtime", () => {
       chatInputEl,
       chatDockEl,
       chatContainerEl,
-      chatDockContainerEl: chatDockEl,
       renderEl,
       getChatEnabled: () => true,
       getActiveTabId: () => 9,
@@ -115,7 +109,6 @@ describe("sidepanel chat ui runtime", () => {
       clearMetrics: vi.fn(),
       clearQueuedMessages: vi.fn(),
       clearHistory,
-      loadHistory,
       persistHistory,
       restoreHistory,
       resetChatController: vi.fn(),
@@ -134,11 +127,9 @@ describe("sidepanel chat ui runtime", () => {
     await runtime.clearChatHistoryForActiveTab();
     await runtime.persistChatHistory();
     await runtime.restoreChatHistory();
-    await runtime.loadChatHistory(9);
 
     expect(clearHistory).toHaveBeenCalledWith(9);
     expect(persistHistory).toHaveBeenCalledWith(9, true);
     expect(restoreHistory).toHaveBeenCalledWith(9, "Current summary");
-    expect(loadHistory).toHaveBeenCalledWith(9);
   });
 });

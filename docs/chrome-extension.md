@@ -15,6 +15,7 @@ Quickstart:
 - Build/load extension: `apps/chrome-extension/README.md`
 - Direct mode works immediately without a daemon. Auto uses a configured provider, otherwise Gemini Nano when available with extractive fallback.
 - Configured direct providers support summaries, chat, automation, hover summaries, and public-URL extraction without a daemon. Provider keys stay in extension-local storage.
+- Direct provider stream errors fail the current request with the provider's message, including errors received after partial text or tool-call arguments.
 - Browser/direct automation URL fetches honor the summarize tool's `timeout` argument, then the saved timeout setting, with a two-minute default. Browser YouTube audio downloads also have a two-minute request deadline when content length is unavailable.
 - Browser media provides daemonless transcription, slide extraction, and Gemini Nano per-slide summaries. OCR, process/log tools, CLI fallbacks, and broader native media support require the daemon.
 - Optional: install summarize for daemon-backed media support:
@@ -76,8 +77,8 @@ Dev (repo checkout):
 - “Stream ended unexpectedly” / empty chat response:
   - The daemon likely stopped mid-stream. Restart it, then click “Try again”.
   - `summarize daemon restart`
-- Slide strip/gallery missing after a parallel slide run failure:
-  - Click the slide notice “Try again” button. If the dedicated slide run never started, the extension now requests a fresh summarize+slides run instead of reusing the summary-only run.
+- Slide gallery missing after a parallel slide run failure:
+  - Click the slide notice “Try again” button. If the dedicated slide run never started, the extension requests a fresh summarize+slides run instead of reusing the summary-only run.
 - Tweet video not transcribing / no progress:
   - Ensure `yt-dlp` is available on your PATH (or set `YT_DLP_PATH`) and you have a transcription provider (`whisper.cpp` installed or `GROQ_API_KEY` / `ASSEMBLYAI_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` / `FAL_KEY` / `DEEPGRAM_API_KEY`).
   - Re-run `summarize daemon install --token <TOKEN>` to refresh the daemon env snapshot (launchd won’t inherit your shell PATH).
@@ -143,9 +144,16 @@ When the page contains embedded audio/video, the Summarize button gains a dropdo
 
 See `docs/media.md` for detection and transcript rules.
 
-Bilibili BV video pages use captions from the open browser tab, including AI captions that
-require a logged-in Bilibili session. The extension resolves the selected `p=` part and
-prefers human English captions, then AI English, then Chinese, then other languages.
+Bilibili BV video pages use the selected `p=` part in the active tab. The extension reads
+JSON caption lists from `/x/player/wbi/v2`. Some videos require a signed-in Bilibili session.
+Protobuf-only caption lists are unsupported.
+
+The extension tries all human-written captions before AI captions, including AI translations.
+Within each group it prefers the spoken language, then English, then the remaining tracks
+in Bilibili’s order. It uses the player’s speech language (`asr_language`) or, when absent,
+a single unambiguous language from original AI captions. If neither identifies a language,
+English comes first within each group.
+
 Caption timestamps and language/source diagnostics remain available for summaries and chat.
 Choose Page explicitly to summarize the page text instead. If the session has no usable
 caption tracks, the extension does not substitute the video description for a transcript.
@@ -176,6 +184,7 @@ This browser path does not require yt-dlp or export browser cookies to the daemo
 
 ## Timestamp Links (Chat)
 
+- You can ask questions about an article before generating a summary; chat retrieves its readable page content.
 - In Browser media mode, follow-up chat and chat history reuse the current summary, transcript, and slides without requesting daemon extraction. Generate a summary first if no browser context is available, or select Daemon media mode for fresh server-side extraction.
 - When timed transcripts are available, chat context includes `[mm:ss]` lines.
 - Assistant is prompted to cite timestamps; clicking them seeks the current media (video/audio) while preserving play/pause state.
@@ -210,7 +219,7 @@ This browser path does not require yt-dlp or export browser cookies to the daemo
 - Timeout (e.g. `90s`, `2m`), retries, max output tokens (e.g. `2k`).
 - Process manager: live list of daemon-spawned tools (ffmpeg, yt-dlp, tesseract, etc.) with logs.
 - Extension includes current settings in request; daemon treats them like CLI flags (`--model`, `--length`, `--language`, `--prompt`).
-- Options and the side panel share model-discovery and selection state in `src/lib/model-presets.ts`; each screen supplies its presets, hints, and presentation behavior.
+- Options and the side panel share model-discovery and selection state in `apps/chrome-extension/src/lib/model-presets.ts`; each screen supplies its presets, hints, and presentation behavior.
 - Browser AI keeps reusable Summarizer sessions by request key and length. Prompt API prewarming supplies one session to one request; that request destroys it on completion or cancellation. Replacing a request aborts the previous request for the same key without cancelling the other summary/slide key.
 
 ## Token Pairing / Setup Mode

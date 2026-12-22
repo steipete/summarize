@@ -21,10 +21,10 @@ describe("cli run.ts validation branches", () => {
     ).rejects.toThrow(/--markdown-mode is only supported with --format md/);
   });
 
-  it("rejects --extract for local files", async () => {
+  it("rejects --extract for local binary files without a text conversion", async () => {
     const root = mkdtempSync(join(tmpdir(), "summarize-extract-file-"));
-    const filePath = join(root, "input.txt");
-    writeFileSync(filePath, "hello", "utf8");
+    const filePath = join(root, "blob.bin");
+    writeFileSync(filePath, Buffer.from([0x00, 0x01, 0x02, 0x03, 0xff]));
 
     const stdout = collectStream();
     const stderr = collectStream();
@@ -37,7 +37,7 @@ describe("cli run.ts validation branches", () => {
         stdout: stdout.stream,
         stderr: stderr.stream,
       }),
-    ).rejects.toThrow(/--extract .*only supported/);
+    ).rejects.toThrow(/Unsupported file type: blob\.bin \(application\/octet-stream\)/);
   });
 
   it("rejects unsupported --cli values", async () => {

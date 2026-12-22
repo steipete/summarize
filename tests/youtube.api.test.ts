@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildYoutubeiHeaders,
   extractTranscriptFromTranscriptEndpoint,
@@ -6,6 +6,13 @@ import {
   extractYoutubeiTranscriptConfig,
   fetchTranscriptFromTranscriptEndpoint,
 } from "../packages/core/src/content/transcript/providers/youtube/api.js";
+
+function transcriptResponse(initialSegments: unknown[]) {
+  const body = { transcriptSegmentListRenderer: { initialSegments } };
+  const content = { transcriptSearchPanelRenderer: { body } };
+  const transcriptRenderer = { content };
+  return { actions: [{ updateEngagementPanelAction: { content: { transcriptRenderer } } }] };
+}
 
 describe("YouTube transcript parsing", () => {
   it("keeps optional and player-only metadata out of transcript headers", () => {
@@ -96,42 +103,25 @@ describe("YouTube transcript parsing", () => {
   });
 
   it("extracts transcript lines from youtubei payload", () => {
-    const payload = {
-      actions: [
-        {
-          updateEngagementPanelAction: {
-            content: {
-              transcriptRenderer: {
-                content: {
-                  transcriptSearchPanelRenderer: {
-                    body: {
-                      transcriptSegmentListRenderer: {
-                        initialSegments: [
-                          {
-                            transcriptSegmentRenderer: {
-                              snippet: { runs: [{ text: "Line 1" }] },
-                              startMs: "1000",
-                              durationMs: "2000",
-                            },
-                          },
-                          {
-                            transcriptSegmentRenderer: {
-                              snippet: { runs: [{ text: "Line 2" }] },
-                              startMs: "3000",
-                              durationMs: "1500",
-                            },
-                          },
-                        ],
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
+    const payload = transcriptResponse([
+      null,
+      {},
+      { transcriptSegmentRenderer: { snippet: { runs: null } } },
+      {
+        transcriptSegmentRenderer: {
+          snippet: { runs: [{ text: "Line " }, null, { text: 2 }, { text: "1" }] },
+          startMs: "1000",
+          durationMs: "2000",
         },
-      ],
-    };
+      },
+      {
+        transcriptSegmentRenderer: {
+          snippet: { runs: [{ text: "Line 2" }] },
+          startMs: "3000",
+          durationMs: "1500",
+        },
+      },
+    ]);
 
     const transcript = extractTranscriptFromTranscriptEndpoint(payload);
     expect(transcript?.text).toBe("Line 1\nLine 2");
@@ -142,52 +132,13 @@ describe("YouTube transcript parsing", () => {
   });
 
   it("fetches transcript endpoint and returns null for non-2xx/invalid JSON", async () => {
-    const fetchOk = async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input.url;
-      if (!url.includes("youtubei/v1/get_transcript")) {
-        throw new Error(`Unexpected fetch call: ${url}`);
-      }
-
-      const headers = init?.headers as Record<string, string>;
-      expect(headers["X-Youtube-Client-Name"]).toBe("1");
-      expect(headers["X-Youtube-Client-Version"]).toBe("2.0");
-      expect(headers["X-Goog-Visitor-Id"]).toBe("VISITOR");
-      expect(headers["X-Youtube-Page-CL"]).toBe("99");
-      expect(headers["X-Youtube-Page-Label"]).toBe("label");
-      expect(headers["Accept-Encoding"]).toBeUndefined();
-
-      return Response.json(
-        {
-          actions: [
-            {
-              updateEngagementPanelAction: {
-                content: {
-                  transcriptRenderer: {
-                    content: {
-                      transcriptSearchPanelRenderer: {
-                        body: {
-                          transcriptSegmentListRenderer: {
-                            initialSegments: [
-                              {
-                                transcriptSegmentRenderer: {
-                                  snippet: { runs: [{ text: "Hello" }] },
-                                },
-                              },
-                            ],
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          ],
-        },
-        { status: 200 },
-      );
-    };
-
+    const fetchOk = vi.fn<typeof fetch>(async () =>
+      Response.json(
+        transcriptResponse([
+          { transcriptSegmentRenderer: { snippet: { runs: [{ text: "Hello" }] } } },
+        ]),
+      ),
+    );
     const config = {
       apiKey: "TEST_KEY",
       context: { client: {} },
@@ -199,61 +150,58 @@ describe("YouTube transcript parsing", () => {
       pageLabel: "label",
     };
 
-    const transcript = await fetchTranscriptFromTranscriptEndpoint(
-      fetchOk as unknown as typeof fetch,
-      {
-        config,
-        originalUrl: "https://www.youtube.com/watch?v=abcdefghijk",
-      },
-    );
-    expect(transcript?.text).toBe("Hello");
-
-    const fetchNotOk = async () => new Response("nope", { status: 403 });
-    expect(
-      await fetchTranscriptFromTranscriptEndpoint(fetchNotOk as unknown as typeof fetch, {
-        config,
-        originalUrl: "https://www.youtube.com/watch?v=abcdefghijk",
-      }),
-    ).toBeNull();
-
-    const fetchBadJson = async () => new Response("nope", { status: 200 });
-    expect(
-      await fetchTranscriptFromTranscriptEndpoint(fetchBadJson as unknown as typeof fetch, {
-        config,
-        originalUrl: "https://www.youtube.com/watch?v=abcdefghijk",
-      }),
-    ).toBeNull();
+    const originalUrl = "https://www.youtube.com/watch?v=abcdefghijk";
+    const request = { config, originalUrl };
+    const transcript = await fetchTranscriptFromTranscriptEndpoint(fetchOk, request);
+    expect(transcript).toEqual({ text: "Hello", segments: null });
+    const [url, init] = fetchOk.mock.calls[0];
+    expect(url).toBe("https://www.youtube.com/youtubei/v1/get_transcript?key=TEST_KEY");
+    expect(init?.headers).toMatchObject({
+      "X-Youtube-Client-Name": "1",
+      "X-Youtube-Client-Version": "2.0",
+      "X-Goog-Visitor-Id": "VISITOR",
+      "X-Youtube-Page-CL": "99",
+      "X-Youtube-Page-Label": "label",
+    });
+    expect(init?.headers).not.toHaveProperty("Accept-Encoding");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      context: { client: { originalUrl } },
+      params: "P",
+    });
+    for (const status of [403, 200]) {
+      const invalid = async () => new Response("nope", { status });
+      expect(await fetchTranscriptFromTranscriptEndpoint(invalid, request)).toBeNull();
+    }
   });
 
-  it("adds compression headers for youtube transcript fetches only under Bun", async () => {
-    const originalBun = Object.getOwnPropertyDescriptor(globalThis, "Bun");
-    Object.defineProperty(globalThis, "Bun", {
-      value: {},
-      configurable: true,
-    });
-
+  it("adds compression headers under Bun", () => {
+    vi.stubGlobal("Bun", {});
     try {
-      const fetchOk = async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const headers = init?.headers as Record<string, string>;
-        expect(headers["Accept-Encoding"]).toBe("gzip, deflate");
-        return Response.json({ actions: [] }, { status: 200 });
-      };
-
-      await fetchTranscriptFromTranscriptEndpoint(fetchOk as unknown as typeof fetch, {
-        config: {
-          apiKey: "TEST_KEY",
-          context: { client: {} },
-          params: "P",
-        },
-        originalUrl: "https://www.youtube.com/watch?v=abcdefghijk",
-      });
+      const headers = buildYoutubeiHeaders("https://www.youtube.com/", {});
+      expect(headers["Accept-Encoding"]).toBe("gzip, deflate");
     } finally {
-      if (originalBun) {
-        Object.defineProperty(globalThis, "Bun", originalBun);
-      } else {
-        Reflect.deleteProperty(globalThis, "Bun");
-      }
+      vi.unstubAllGlobals();
     }
+  });
+
+  it("uses the endpoint-specific version and visitor fields", () => {
+    const data = {
+      INNERTUBE_API_KEY: "test",
+      INNERTUBE_CONTEXT: { client: { visitorData: "client" } },
+      VISITOR_DATA: "top",
+      INNERTUBE_CONTEXT_CLIENT_VERSION: "transcript",
+      INNERTUBE_CLIENT_VERSION: "player",
+      XSRF_TOKEN: "player-only",
+    };
+    const html = `<script>ytcfg.set(${JSON.stringify(data)})</script>{"getTranscriptEndpoint":{"params":"P"}}`;
+    const transcript = extractYoutubeiTranscriptConfig(html);
+    expect(transcript).toMatchObject({ visitorData: "top", clientVersion: "transcript" });
+    expect(transcript).not.toHaveProperty("xsrfToken");
+    expect(extractYoutubeiBootstrap(html)).toMatchObject({
+      visitorData: "client",
+      clientVersion: "player",
+      xsrfToken: "player-only",
+    });
   });
 
   it("extracts youtubei bootstrap fields when present and returns null for invalid context", () => {

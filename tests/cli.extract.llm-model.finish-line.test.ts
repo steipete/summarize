@@ -7,10 +7,10 @@ import { captureStream as collectStream } from "./helpers/streams.js";
 
 vi.mock("../src/llm/generate-text.js", () => ({
   generateTextWithModelId: vi.fn(async ({ modelId }: { modelId: string }) => {
-    expect(modelId).toBe("openai/gpt-5-mini");
+    expect(modelId).toBe("openai/gpt-6-luna");
     return {
       provider: "openai",
-      canonicalModelId: "openai/gpt-5-mini",
+      canonicalModelId: "openai/gpt-6-luna",
       usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 },
       text: "# Converted\n\nHello\n",
     };
@@ -70,7 +70,7 @@ describe("cli --extract finish line includes model when LLM ran", () => {
     expect(stdout.getText()).toContain("# Converted");
     const err = stderr.getText();
     expect(err).toContain("markdown via llm");
-    expect(err).toContain("openai/gpt-5-mini");
+    expect(err).toContain("openai/gpt-6-luna");
 
     globalFetchSpy.mockRestore();
   });

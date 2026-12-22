@@ -1,15 +1,10 @@
 import { promises as fs } from "node:fs";
-import http from "node:http";
 import { hasBundledFfmpegWasm } from "@steipete/summarize-core/ffmpeg";
 import type { SummarizeConfig } from "../config.js";
 import type { DaemonLogger } from "../logging/daemon.js";
 import { buildModelPickerOptions } from "./models.js";
-import {
-  buildProcessListResult,
-  buildProcessLogsResult,
-  type ProcessRegistry,
-} from "./process-registry.js";
-import { clampNumber, json } from "./server-http.js";
+import type { ProcessRegistry } from "./process-registry.js";
+import { type RouteContext, type ResolveToolPath, clampNumber, json } from "./server-http.js";
 
 async function readLogTail({
   filePath,
@@ -61,24 +56,17 @@ export async function handleAdminRoutes({
   daemonLogPaths,
   processRegistry,
   resolveToolPath,
-}: {
-  req: http.IncomingMessage;
-  res: http.ServerResponse;
+}: RouteContext & {
   url: URL;
   pathname: string;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
+
   fetchImpl: typeof fetch;
   summarizeConfig: SummarizeConfig | null;
   daemonLogger: DaemonLogger;
   daemonLogFile: string;
   daemonLogPaths: { stdoutPath: string; stderrPath: string };
   processRegistry: ProcessRegistry;
-  resolveToolPath: (
-    binary: string,
-    env: Record<string, string | undefined>,
-    explicitEnvKey?: string,
-  ) => string | null;
+  resolveToolPath: ResolveToolPath;
 }): Promise<boolean> {
   if (req.method === "GET" && pathname === "/v1/ping") {
     json(res, 200, { ok: true }, cors);
@@ -159,7 +147,7 @@ export async function handleAdminRoutes({
     const streamRaw = (url.searchParams.get("stream") ?? "merged").toLowerCase();
     const stream =
       streamRaw === "stdout" || streamRaw === "stderr" ? streamRaw : ("merged" as const);
-    const result = buildProcessLogsResult(processRegistry, id, { tail, stream });
+    const result = processRegistry.getLogs(id, { tail, stream });
     if (!result) {
       json(res, 404, { ok: false, error: "not found" }, cors);
       return true;
@@ -173,14 +161,13 @@ export async function handleAdminRoutes({
       (url.searchParams.get("includeCompleted") ?? "").toLowerCase() === "true" ||
       url.searchParams.get("includeCompleted") === "1";
     const limit = clampNumber(Number(url.searchParams.get("limit") ?? "80"), 10, 200);
-    const result = buildProcessListResult(processRegistry, { includeCompleted, limit });
+    const result = processRegistry.list({ includeCompleted, limit });
     json(res, 200, result, cors);
     return true;
   }
 
   if (req.method === "GET" && pathname === "/v1/models") {
     const result = await buildModelPickerOptions({
-      env,
       envForRun: env,
       configForCli: summarizeConfig,
       fetchImpl,

@@ -110,7 +110,7 @@ function displayCellWidth(grapheme: string): number {
     if (codePoint === 0xfe0f || codePoint === 0x20e3) {
       hasEmojiPresentation = true;
     }
-    if (codePoint === 0 || codePoint < 32 || (codePoint >= 0x7f && codePoint < 0xa0)) {
+    if (codePoint < 32 || (codePoint >= 0x7f && codePoint < 0xa0)) {
       continue;
     }
     if (isEmojiModifierCodePoint(codePoint)) {
@@ -167,11 +167,7 @@ function visualLineCount(text: string, columns: number): number {
 }
 
 function rewindPrintedLines(lines: number): string {
-  let sequence = "\r\u001b[2K";
-  for (let i = 1; i < lines; i += 1) {
-    sequence += "\u001b[1A\r\u001b[2K";
-  }
-  return sequence;
+  return "\r\u001b[2K" + "\u001b[1A\r\u001b[2K".repeat(lines - 1);
 }
 
 export function createStreamOutputGate({
@@ -206,16 +202,11 @@ export function createStreamOutputGate({
     cleared = true;
   };
 
-  const clearBeforeWrite = () => {
+  const flush = (text: string, final = false) => {
     if (restoreDuringStream) clearProgressForStdout();
-  };
-
-  const flush = (text: string) => {
-    clearBeforeWrite();
     stdout.write(text);
-    plainFlushedText += text;
-    if (restoreDuringStream) restoreProgressAfterStdout?.();
-    return true;
+    if (rewriteOnReplacement) plainFlushedText += text;
+    if (final || restoreDuringStream) restoreProgressAfterStdout?.();
   };
 
   const handleChunk = (streamed: string, prevStreamed: string) => {
@@ -232,47 +223,33 @@ export function createStreamOutputGate({
       }
     }
 
-    if (outputMode === "line") {
-      const lastNl = streamed.lastIndexOf("\n");
-      if (lastNl >= 0 && lastNl + 1 > plainFlushedLen) {
-        ensureCleared();
-        flush(streamed.slice(plainFlushedLen, lastNl + 1));
-        plainFlushedLen = lastNl + 1;
-        return true;
-      }
-      return false;
-    }
-
-    const isAppendOnly = streamed.startsWith(prevStreamed);
-    if (streamed.length > plainFlushedLen && isAppendOnly) {
+    if (outputMode === "line" || streamed.startsWith(prevStreamed)) {
+      const end = outputMode === "line" ? streamed.lastIndexOf("\n") + 1 : streamed.length;
+      if (end <= plainFlushedLen) return false;
       ensureCleared();
-      flush(streamed.slice(plainFlushedLen));
-      plainFlushedLen = streamed.length;
+      flush(streamed.slice(plainFlushedLen, end));
+      plainFlushedLen = end;
       return true;
     }
-    if (!isAppendOnly) {
-      ensureCleared();
-      if (rewriteOnReplacement && plainFlushedLen > 0) {
-        const replacement = streamed.slice(plainLeadingSkipLen);
-        const printedLines = visualLineCount(plainFlushedText, columns);
-        if (printedLines > rows) {
-          // Cursor-up cannot reach scrolled-off terminal history; avoid replaying over a partial viewport.
-          pendingFinalReprint = streamed;
-          return false;
-        }
-        if (restoreDuringStream) clearProgressForStdout();
-        stdout.write(`${rewindPrintedLines(printedLines)}${replacement}`);
-        if (restoreDuringStream) restoreProgressAfterStdout?.();
-        plainFlushedLen = streamed.length;
-        plainFlushedText = replacement;
-        return true;
+    ensureCleared();
+    if (rewriteOnReplacement && plainFlushedLen > 0) {
+      const replacement = streamed.slice(plainLeadingSkipLen);
+      const printedLines = visualLineCount(plainFlushedText, columns);
+      if (printedLines > rows) {
+        // Cursor-up cannot reach scrolled-off terminal history.
+        pendingFinalReprint = streamed;
+        return false;
       }
+      if (restoreDuringStream) clearProgressForStdout();
+      stdout.write(`${rewindPrintedLines(printedLines)}${replacement}`);
+      if (restoreDuringStream) restoreProgressAfterStdout?.();
+      plainFlushedText = replacement;
+    } else {
       plainFlushedText = "";
       flush(streamed);
-      plainFlushedLen = streamed.length;
-      return true;
     }
-    return false;
+    plainFlushedLen = streamed.length;
+    return true;
   };
 
   const finalize = (finalText: string) => {
@@ -281,35 +258,19 @@ export function createStreamOutputGate({
       let reprint = plainFlushedText && !plainFlushedText.endsWith("\n") ? "\n" : "";
       reprint += corrected.replace(/^\n+/, "");
       if (!reprint.endsWith("\n")) reprint += "\n";
-      clearBeforeWrite();
-      stdout.write(reprint);
-      restoreProgressAfterStdout?.();
+      flush(reprint, true);
       plainFlushedLen = finalText.length;
-      plainFlushedText += reprint;
       pendingFinalReprint = null;
       return true;
     }
 
-    let emitted = false;
-    const remaining = plainFlushedLen < finalText.length ? finalText.slice(plainFlushedLen) : "";
-    if (remaining) {
-      clearBeforeWrite();
-      stdout.write(remaining);
-      plainFlushedText += remaining;
-      restoreProgressAfterStdout?.();
-      emitted = true;
-    }
+    const remaining = finalText.slice(plainFlushedLen);
+    if (remaining) flush(remaining, true);
     const endedWithNewline = remaining
       ? remaining.endsWith("\n")
       : plainFlushedLen > 0 && finalText[plainFlushedLen - 1] === "\n";
-    if (!endedWithNewline) {
-      clearBeforeWrite();
-      stdout.write("\n");
-      plainFlushedText += "\n";
-      restoreProgressAfterStdout?.();
-      emitted = true;
-    }
-    return emitted;
+    if (!endedWithNewline) flush("\n", true);
+    return Boolean(remaining) || !endedWithNewline;
   };
 
   const reset = () => {
@@ -320,5 +281,5 @@ export function createStreamOutputGate({
     pendingFinalReprint = null;
   };
 
-  return { handleChunk, finalize, reset, getFlushedLen: () => plainFlushedLen };
+  return { handleChunk, finalize, reset };
 }

@@ -70,13 +70,25 @@ test("Bilibili summaries use session captions for the selected part without a da
         code: 0,
         data: {
           cid: 42932375196,
+          asr_language: "cmn",
           subtitle: {
             subtitles: hasSession
               ? [
                   {
                     lan: "ai-en",
                     type: 1,
-                    subtitle_url: "//aisubtitle.hdslb.com/bfs/ai_subtitle/prod/fixture",
+                    ai_type: 1,
+                    subtitle_url: "//aisubtitle.hdslb.com/bfs/ai_subtitle/prod/translation",
+                  },
+                  {
+                    lan: "en",
+                    type: 0,
+                    subtitle_url: "//i0.hdslb.com/bfs/subtitle/english",
+                  },
+                  {
+                    lan: "zh-Hans",
+                    type: 0,
+                    subtitle_url: "//i0.hdslb.com/bfs/subtitle/original",
                   },
                 ]
               : [],
@@ -85,7 +97,9 @@ test("Bilibili summaries use session captions for the selected part without a da
       }),
     });
   });
-  await harness.context.route("https://aisubtitle.hdslb.com/**", async (route) => {
+  const captionRequests: string[] = [];
+  await harness.context.route("https://*.hdslb.com/**", async (route) => {
+    captionRequests.push(new URL(route.request().url()).pathname);
     await route.fulfill({
       headers,
       body: JSON.stringify({
@@ -141,5 +155,6 @@ test("Bilibili summaries use session captions for the selected part without a da
     .poll(() => getPanelSummaryMarkdown(panel))
     .toContain("Caption summary from the second part");
   await expect.poll(() => getPanelSummaryMarkdown(panel)).toContain("9:22");
+  expect(captionRequests).toEqual(["/bfs/subtitle/original"]);
   expect(metadataRequests).toEqual([{ cid: "42932375196", hasSession: true }]);
 });

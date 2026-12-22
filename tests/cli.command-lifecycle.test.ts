@@ -28,7 +28,7 @@ vi.mock("../src/run/cache-state.js", () => ({
 }));
 
 vi.mock("../src/run/cli-summarize-execution.js", () => ({
-  createCliSummarizeExecutor: vi.fn(() => mocks.execute),
+  executeCliSummary: mocks.execute,
 }));
 
 import { runCli } from "../src/run.js";
@@ -43,7 +43,7 @@ describe("CLI summarize command lifecycle", () => {
     await expect(
       runCli(["--markdown-mode", "auto", "https://example.com"], {
         env: {},
-        fetch: vi.fn() as unknown as typeof fetch,
+        fetch: vi.fn<typeof fetch>(),
         stdout: noopStream(),
         stderr: noopStream(),
       }),
@@ -59,7 +59,7 @@ describe("CLI summarize command lifecycle", () => {
     await expect(
       runCli(["--extract", "https://example.com"], {
         env: {},
-        fetch: vi.fn() as unknown as typeof fetch,
+        fetch: vi.fn<typeof fetch>(),
         stdout: noopStream(),
         stderr: noopStream(),
       }),

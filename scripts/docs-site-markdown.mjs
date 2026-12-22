@@ -1,8 +1,3 @@
-// Lightweight Markdown → HTML for the summarize docs site.
-// No deps. Handles headings, paragraphs, lists, fenced code, blockquotes,
-// pipe tables, inline code, bold/italic, links (with .md rewriting), and
-// per-language syntax highlighting consistent with the docs CSS.
-
 export function renderMarkdown(markdown, currentRel, hooks = {}) {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   const html = [];
@@ -31,24 +26,7 @@ export function renderMarkdown(markdown, currentRel, hooks = {}) {
     let trimmed = line.trim();
     if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
     if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
-    const cells = [];
-    let current = "";
-    for (let idx = 0; idx < trimmed.length; idx++) {
-      const char = trimmed[idx];
-      if (char === "\\" && trimmed[idx + 1] === "|") {
-        current += "\\|";
-        idx += 1;
-        continue;
-      }
-      if (char === "|") {
-        cells.push(current.trim().replace(/\\\|/g, "|"));
-        current = "";
-        continue;
-      }
-      current += char;
-    }
-    cells.push(current.trim().replace(/\\\|/g, "|"));
-    return cells;
+    return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
   };
   const isDivider = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line);
 
@@ -61,7 +39,7 @@ export function renderMarkdown(markdown, currentRel, hooks = {}) {
       flushBlockquote();
       if (fence) {
         const body = highlightCode(fence.lines.join("\n"), fence.lang);
-        html.push(`<pre><code class="language-${escapeAttr(fence.lang)}">${body}</code></pre>`);
+        html.push(`<pre><code class="language-${escapeHtml(fence.lang)}">${body}</code></pre>`);
         fence = null;
       } else {
         fence = { lang: fenceMatch[1] || "text", lines: [] };
@@ -126,18 +104,16 @@ export function renderMarkdown(markdown, currentRel, hooks = {}) {
         i += 1;
         rows.push(splitRow(lines[i]));
       }
-      const th = header
-        .map(
-          (c, idx) =>
-            `<th${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${inline(c, currentRel, hooks)}</th>`,
-        )
-        .join("");
-      const tb = rows
-        .map(
-          (r) =>
-            `<tr>${r.map((c, idx) => `<td${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${inline(c, currentRel, hooks)}</td>`).join("")}</tr>`,
-        )
-        .join("");
+      const rowHtml = (row, tag) =>
+        row
+          .map((cell, index) => {
+            const align = aligns[index];
+            const style = align ? ` style="text-align:${align}"` : "";
+            return `<${tag}${style}>${inline(cell, currentRel, hooks)}</${tag}>`;
+          })
+          .join("");
+      const th = rowHtml(header, "th");
+      const tb = rows.map((row) => `<tr>${rowHtml(row, "td")}</tr>`).join("");
       html.push(`<table><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table>`);
       continue;
     }
@@ -179,7 +155,7 @@ export function tocFromHtml(html) {
     .join("")}</nav>`;
 }
 
-export function slug(text) {
+function slug(text) {
   return text
     .toLowerCase()
     .replace(/`/g, "")
@@ -192,10 +168,6 @@ export function escapeHtml(value) {
     /[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char],
   );
-}
-
-export function escapeAttr(value) {
-  return escapeHtml(value);
 }
 
 function inline(text, currentRel, hooks) {
@@ -211,7 +183,7 @@ function inline(text, currentRel, hooks) {
     .replace(
       /\[([^\]]+)\]\(([^)]+)\)/g,
       (_, label, href) =>
-        `<a href="${escapeAttr(rewriteHref(href, currentRel, hooks))}">${label}</a>`,
+        `<a href="${escapeHtml(rewriteHref(href, currentRel, hooks))}">${label}</a>`,
     )
     .replace(/&lt;(https?:\/\/[^\s<>]+)&gt;/g, '<a href="$1">$1</a>');
   out = out.replace(/\\\|/g, "|");
@@ -228,26 +200,10 @@ function rewriteHref(href, currentRel, hooks) {
 
 function highlightCode(code, lang) {
   const language = (lang || "text").toLowerCase();
-  if (
-    language === "bash" ||
-    language === "sh" ||
-    language === "shell" ||
-    language === "zsh" ||
-    language === "console"
-  ) {
-    return highlightShell(code);
-  }
+  if (["bash", "sh", "shell", "zsh", "console"].includes(language)) return highlightShell(code);
   if (language === "json" || language === "json5") return highlightJson(code);
-  if (
-    language === "ts" ||
-    language === "typescript" ||
-    language === "js" ||
-    language === "javascript" ||
-    language === "tsx" ||
-    language === "jsx"
-  ) {
+  if (["ts", "typescript", "js", "javascript", "tsx", "jsx"].includes(language))
     return highlightJs(code);
-  }
   if (language === "go" || language === "golang") return highlightGo(code);
   if (language === "yaml" || language === "yml") return highlightYaml(code);
   return escapeHtml(code);
@@ -370,20 +326,17 @@ function highlightYaml(code) {
 function highlightYamlValue(rest) {
   if (!rest.trim()) return escapeHtml(rest);
   const trimmed = rest.trim();
-  if (/^["'].*["']$/.test(trimmed)) {
-    return (
-      escapeHtml(rest.replace(trimmed, "")) + `<span class="hl-s">${escapeHtml(trimmed)}</span>`
-    );
-  }
-  if (/^(true|false|null|~)$/i.test(trimmed)) {
-    return (
-      escapeHtml(rest.replace(trimmed, "")) + `<span class="hl-m">${escapeHtml(trimmed)}</span>`
-    );
-  }
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-    return (
-      escapeHtml(rest.replace(trimmed, "")) + `<span class="hl-n">${escapeHtml(trimmed)}</span>`
-    );
-  }
-  return escapeHtml(rest);
+  let cls;
+  if (/^["'].*["']$/.test(trimmed)) cls = "hl-s";
+  else if (/^(true|false|null|~)$/i.test(trimmed)) cls = "hl-m";
+  else if (/^-?\d+(\.\d+)?$/.test(trimmed)) cls = "hl-n";
+  else return escapeHtml(rest);
+  return (
+    escapeHtml(rest.replace(trimmed, "")) +
+    '<span class="' +
+    cls +
+    '">' +
+    escapeHtml(trimmed) +
+    "</span>"
+  );
 }

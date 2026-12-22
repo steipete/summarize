@@ -9,8 +9,6 @@ export function createOptionsSaveRuntime(options: {
   const { isInitializing, setStatus, flashStatus, persist } = options;
   let saveTimer: ReturnType<typeof globalThis.setTimeout> | 0 = 0;
   let saveInFlight = false;
-  let saveQueued = false;
-  let saveSequence = 0;
   let queuedResolvers: Array<() => void> = [];
 
   const formatSaveError = (error: unknown) => {
@@ -20,32 +18,22 @@ export function createOptionsSaveRuntime(options: {
 
   const saveNow = async () => {
     if (saveInFlight) {
-      // A save is already running. Queue one follow-up that captures the latest
-      // form state and resolve this call only after that write commits, so
-      // callers awaiting saveNow() observe the persisted result.
-      saveQueued = true;
+      // Resolve callers only after the write containing their changes.
       await new Promise<void>((resolve) => {
         queuedResolvers.push(resolve);
       });
       return;
     }
     saveInFlight = true;
-    saveQueued = false;
-    const currentSeq = ++saveSequence;
     setStatus(uiMessage("settings.saving"));
     try {
       await persist();
-      if (currentSeq === saveSequence) {
-        flashStatus(uiMessage("saved"));
-      }
+      flashStatus(uiMessage("saved"));
     } catch (error) {
-      if (currentSeq === saveSequence) {
-        setStatus(formatSaveError(error));
-      }
+      setStatus(formatSaveError(error));
     } finally {
       saveInFlight = false;
-      if (saveQueued) {
-        saveQueued = false;
+      if (queuedResolvers.length) {
         const resolvers = queuedResolvers;
         queuedResolvers = [];
         void saveNow().finally(() => {

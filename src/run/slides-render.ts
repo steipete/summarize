@@ -9,23 +9,13 @@ export type InlineProtocol = "none" | "kitty" | "iterm";
 
 type RenderSlide = Pick<SlideImage, "imagePath" | "index" | "timestamp">;
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 function parsePngSize(data: Buffer): { width: number; height: number } | null {
-  if (data.length < 24) return null;
-  if (
-    data[0] !== 0x89 ||
-    data[1] !== 0x50 ||
-    data[2] !== 0x4e ||
-    data[3] !== 0x47 ||
-    data[4] !== 0x0d ||
-    data[5] !== 0x0a ||
-    data[6] !== 0x1a ||
-    data[7] !== 0x0a
-  ) {
-    return null;
-  }
+  if (data.length < 24 || !data.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
   const width = data.readUInt32BE(16);
   const height = data.readUInt32BE(20);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  if (width === 0 || height === 0) return null;
   return { width, height };
 }
 
@@ -166,8 +156,14 @@ export async function renderSlidesInline({
   stdout: NodeJS.WritableStream;
   labelForSlide?: ((slide: RenderSlide) => string) | null;
 }): Promise<{ rendered: number; protocol: InlineProtocol }> {
-  const renderer = createSlidesInlineRenderer({ mode, env, stdout });
-  return renderer.renderSlides({ slides, labelForSlide });
+  const { protocol, renderSlide } = createSlidesInlineRenderer({ mode, env, stdout });
+  let rendered = 0;
+  if (protocol !== "none") {
+    for (const slide of slides) {
+      if (await renderSlide(slide, labelForSlide?.(slide))) rendered += 1;
+    }
+  }
+  return { rendered, protocol };
 }
 
 export function createSlidesInlineRenderer({
@@ -181,10 +177,6 @@ export function createSlidesInlineRenderer({
 }): {
   protocol: InlineProtocol;
   renderSlide: (slide: RenderSlide, label?: string | null) => Promise<boolean>;
-  renderSlides: (args: {
-    slides: RenderSlide[];
-    labelForSlide?: ((slide: RenderSlide) => string) | null;
-  }) => Promise<{ rendered: number; protocol: InlineProtocol }>;
 } {
   const protocol = resolveInlineProtocol({ mode, env, stdout });
   const t = createCliTranslator(resolveCliLocaleFromEnv(env));
@@ -216,7 +208,7 @@ export function createSlidesInlineRenderer({
     if (protocol === "kitty") {
       writeKittyImage({ stdout, data, cols, rows, id: nextId });
       nextId += 1;
-    } else if (protocol === "iterm") {
+    } else {
       writeItermImage({
         stdout,
         data,
@@ -230,21 +222,5 @@ export function createSlidesInlineRenderer({
     return true;
   };
 
-  const renderSlides = async ({
-    slides,
-    labelForSlide,
-  }: {
-    slides: RenderSlide[];
-    labelForSlide?: ((slide: RenderSlide) => string) | null;
-  }) => {
-    if (protocol === "none") return { rendered: 0, protocol };
-    let rendered = 0;
-    for (const slide of slides) {
-      const label = labelForSlide?.(slide) ?? null;
-      if (await renderSlide(slide, label)) rendered += 1;
-    }
-    return { rendered, protocol };
-  };
-
-  return { protocol, renderSlide, renderSlides };
+  return { protocol, renderSlide };
 }

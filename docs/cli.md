@@ -10,17 +10,19 @@ read_when:
 
 Summarize can use installed CLIs (Claude, Codex, Gemini, Cursor Agent, OpenClaw, OpenCode, GitHub Copilot, Antigravity, pi, Devin, Grok) as local model backends.
 
+Use each installed CLI’s model-list/help command before pinning a model; API model availability does not imply that a third-party CLI accepts the same ID.
+
 ## Model ids
 
 - `cli/claude/<model>` (e.g. `cli/claude/sonnet`)
-- `cli/codex/<model>` (e.g. `cli/codex/gpt-5.5`)
+- `cli/codex/<model>` (or bare `cli/codex` for the installed default)
 - `cli/gemini/<model>` (e.g. `cli/gemini/flash`)
 - `cli/agent/<model>` (e.g. `cli/agent/auto`)
 - `cli/openclaw/<model>` (e.g. `cli/openclaw/main`)
 - `openclaw/<model>` (alias for the same OpenClaw CLI path)
-- `cli/opencode/<model>` (e.g. `cli/opencode/openai/gpt-5.4`)
+- `cli/opencode/<model>` (or bare `cli/opencode` for the configured default)
 - `cli/opencode` (use the OpenCode runtime default model)
-- `cli/copilot/<model>` (e.g. `cli/copilot/gpt-5.2`)
+- `cli/copilot/<model>` (or bare `cli/copilot` for the installed default)
 - `cli/copilot` (use the Copilot CLI runtime default model)
 - `cli/agy/<model>` (e.g. `cli/agy/gemini-3.8-flash-high`)
 - `cli/agy` (use the Antigravity CLI active session model)
@@ -32,7 +34,7 @@ Summarize can use installed CLIs (Claude, Codex, Gemini, Cursor Agent, OpenClaw,
 - `cli/grok` (use the Grok CLI default model)
 
 Use `--cli [provider]` (case-insensitive) for the provider default, or `--model cli/<provider>/<model>` to pin a model.
-Bare `cli/codex` defaults to GPT-5.5; set `cli.codex.model` to override it.
+Bare `cli/codex` lets the installed Codex CLI choose its supported default model; set `cli.codex.model` or use `cli/codex/<model>` to select one explicitly. The generic `gpt-fast` alias uses that default with the fast service tier; `gpt-5.5-fast` continues to select GPT-5.5 explicitly. Failed Codex turns include the backend reason in the error message.
 Antigravity supports `cli/agy/<model>` or a configured `cli.agy.model` (run `agy models` to list available model slugs), or bare `cli/agy` to use the active session model. pi supports `cli/pi/<model>` or a configured `cli.pi.model`. devin supports `cli/devin/<model>` or a configured `cli.devin.model`; run `devin models list` to see the available model families.
 If `--cli` is provided without a provider, auto selection is used with CLI enabled.
 
@@ -41,7 +43,8 @@ Antigravity model selection requires agy 1.1.5 or newer. Existing `cli.agy.model
 Codex GPT Fast:
 
 - `--model codex-fast` maps to `cli/codex/gpt-fast`.
-- OpenAI fast mode is not a CLI model. Use `--model openai/gpt-5.5 --fast --thinking medium`; see `docs/openai.md`.
+- OpenAI fast mode is not a CLI model. Use `--model openai/gpt-6.2-sol --fast --thinking medium`; see `docs/openai.md`.
+- For GPT-6.3 Astra, use `--model openai/gpt-6.3-astra --thinking high`. Fast is optional; Flex, Pro, and Ultrafast are unavailable.
 
 ## Auto mode
 
@@ -153,7 +156,7 @@ Remote image and binary-file URLs are limited to native providers and CLI backen
       "onlyWhenNoApiKeys": true,
       "order": ["claude", "gemini", "codex", "agent", "openclaw", "opencode", "copilot"]
     },
-    "codex": { "model": "gpt-5.5" },
+    "codex": {},
     "gemini": { "model": "flash", "extraArgs": ["--verbose"] },
     "claude": {
       "model": "sonnet",
@@ -214,37 +217,12 @@ Notes:
 
 ## Quick smoke test (all CLI providers)
 
-Use a tiny local text file and run each provider with a longer timeout (Gemini can be slower):
+Use the name of a signed-in provider from `summarize status`. This sends a synthetic paragraph to the selected CLI. The explicit summary request avoids the short-input shortcut.
 
 ```bash
-printf "Summarize CLI smoke input.\nOne short paragraph. Reply can be brief.\n" >/tmp/summarize-cli-smoke.txt
-
-summarize --cli codex --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli claude --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli gemini --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli agent --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli openclaw --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli opencode --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli copilot --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli agy --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli pi --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli devin --plain --timeout 2m /tmp/summarize-cli-smoke.txt
-summarize --cli grok --plain --timeout 2m /tmp/summarize-cli-smoke.txt
+printf 'The clinic opens at 8. Bring your insurance card.\n' | summarize - --cli codex --force-summary --plain --timeout 2m
 ```
-
-If Agent fails with auth, run `agent login` (interactive) or set `CURSOR_API_KEY`.
 
 ## Generate free preset (OpenRouter)
 
-`summarize` ships with a built-in preset `free`, backed by OpenRouter `:free` models.
-To regenerate the candidate list (and persist it in your config):
-
-```bash
-summarize refresh-free
-```
-
-Options:
-
-- `--runs 2` (default): extra timing runs per selected model (total runs = 1 + runs)
-- `--smart 3` (default): number of “smart-first” picks (rest filled by fastest)
-- `--set-default`: also sets `"model": "free"` in `~/.summarize/config.json`
+Run [`summarize refresh-free`](commands/refresh-free.md) with `OPENROUTER_API_KEY` configured to regenerate the `free` preset. Add `--set-default` to select the preset for subsequent runs.

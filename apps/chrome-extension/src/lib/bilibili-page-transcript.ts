@@ -112,13 +112,20 @@ export async function fetchBilibiliPageTranscript(
     if (metadata?.code !== 0 || data?.cid !== cid || !Array.isArray(subtitle?.subtitles)) {
       return failure("Could not read Bilibili caption tracks in this browser session.");
     }
+    const languageCode = (value: unknown) => {
+      if (typeof value !== "string") return null;
+      try {
+        // The player reports speech as ISO 639-3 (e.g. cmn) and captions as tags (zh-Hans).
+        return new Intl.Locale(value.replace(/^ai-/i, "")).language ?? null;
+      } catch {
+        return null;
+      }
+    };
+    const originalLanguages = new Set<string>();
     const tracks = subtitle.subtitles.flatMap((value) => {
       const track = object(value);
-      if (
-        typeof track?.lan !== "string" ||
-        typeof track.subtitle_url !== "string" ||
-        track.is_lock === true
-      ) {
+      // An editing lock does not prevent playback of a supplied caption URL.
+      if (typeof track?.lan !== "string" || typeof track.subtitle_url !== "string") {
         return [];
       }
       let url: URL;
@@ -127,6 +134,7 @@ export async function fetchBilibiliPageTranscript(
       } catch {
         return [];
       }
+      if (url.protocol === "http:" && !url.port) url.protocol = "https:";
       if (
         url.protocol !== "https:" ||
         url.username ||
@@ -142,22 +150,24 @@ export async function fetchBilibiliPageTranscript(
       ) {
         return [];
       }
-      return [
-        {
-          url: url.href,
-          language: track.lan,
-          generated: track.lan.startsWith("ai-") || track.type === 1,
-        },
-      ];
+      const translated = track.ai_type === 1;
+      const generated = /^ai-/i.test(track.lan) || track.type === 1 || translated;
+      const code = languageCode(track.lan);
+      // ai_type 0 distinguishes original AI captions from translations only on AI tracks.
+      if (generated && track.ai_type === 0 && code) originalLanguages.add(code);
+      return [{ url: url.href, language: track.lan, code, generated, translated }];
     });
+    const spoken =
+      languageCode(data.asr_language) ??
+      (originalLanguages.size === 1 ? [...originalLanguages][0] : null);
     const priority = (track: (typeof tracks)[number]) => {
-      const language = track.language.replace(/^ai-/, "").toLowerCase();
-      return (
-        (/^en(?:-|$)/.test(language) ? 0 : /^zh(?:-|$)/.test(language) ? 2 : 4) +
-        Number(track.generated)
-      );
+      if (spoken && track.code === spoken && !track.translated) return 0;
+      return track.code === "en" ? 1 : 2;
     };
-    tracks.sort((left, right) => priority(left) - priority(right));
+    tracks.sort(
+      (left, right) =>
+        Number(left.generated) - Number(right.generated) || priority(left) - priority(right),
+    );
     if (tracks.length === 0) {
       return failure("No Bilibili caption tracks are available in this browser session.");
     }

@@ -2,68 +2,61 @@ import {
   deleteArtifact,
   getArtifactRecord,
   listArtifacts,
-  parseArtifact,
+  artifactInfo,
+  artifactValue,
   upsertArtifact,
 } from "./artifacts-store";
+import { getActiveTabId } from "./tools/active-tab";
 
-export type ReplArtifactAction = {
-  action: "list" | "get" | "upsert" | "delete";
+export type ArtifactRequest = {
   fileName?: string;
   content?: unknown;
   mimeType?: string;
   asBase64?: boolean;
 };
 
+export type ReplArtifactAction = ArtifactRequest & { action: "list" | "get" | "upsert" | "delete" };
+
 export async function handleReplArtifactAction(payload: ReplArtifactAction): Promise<unknown> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) throw new Error("No active tab");
-  const tabId = tab.id;
+  return runArtifactAction(await getActiveTabId(), payload.action, payload);
+}
 
-  if (payload.action === "list") {
-    const records = await listArtifacts(tabId);
-    return records.map(({ fileName, mimeType, size, updatedAt }) => ({
-      fileName,
-      mimeType,
-      size,
-      updatedAt,
-    }));
-  }
-
-  if (payload.action === "get") {
+export async function runArtifactAction(
+  tabId: number,
+  action: ReplArtifactAction["action"],
+  payload: ArtifactRequest,
+): Promise<unknown> {
+  if (action === "list") return listArtifacts(tabId);
+  if (action === "get") {
     if (!payload.fileName) throw new Error("Missing fileName");
     const record = await getArtifactRecord(tabId, payload.fileName);
     if (!record) throw new Error(`Artifact not found: ${payload.fileName}`);
-    if (payload.asBase64) return record;
-    const isText =
-      record.mimeType.startsWith("text/") ||
-      record.mimeType === "application/json" ||
-      record.fileName.endsWith(".json");
-    return isText ? parseArtifact(record) : record;
+    return artifactValue(record, payload.asBase64);
   }
 
-  if (payload.action === "upsert") {
+  if (action === "upsert") {
     if (!payload.fileName) throw new Error("Missing fileName");
-    const record = await upsertArtifact(tabId, {
-      fileName: payload.fileName,
-      content: payload.content,
-      mimeType: payload.mimeType,
-      contentBase64:
-        typeof payload.content === "object" && payload.content && "contentBase64" in payload.content
-          ? (payload.content as { contentBase64?: string }).contentBase64
-          : undefined,
-    });
-    return {
-      fileName: record.fileName,
-      mimeType: record.mimeType,
-      size: record.size,
-      updatedAt: record.updatedAt,
-    };
+    const content = payload.content;
+    const contentBase64 =
+      typeof content === "object" &&
+      content &&
+      "contentBase64" in content &&
+      typeof content.contentBase64 === "string"
+        ? content.contentBase64
+        : undefined;
+    return artifactInfo(
+      await upsertArtifact(tabId, {
+        fileName: payload.fileName,
+        content,
+        mimeType: payload.mimeType,
+        contentBase64,
+      }),
+    );
   }
 
-  if (payload.action === "delete") {
+  if (action === "delete") {
     if (!payload.fileName) throw new Error("Missing fileName");
     return { ok: await deleteArtifact(tabId, payload.fileName) };
   }
-
-  throw new Error(`Unknown artifact action: ${payload.action}`);
+  throw new Error(`Unknown artifact action: ${action}`);
 }

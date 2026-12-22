@@ -382,7 +382,7 @@ describe("yt-dlp transcript helper", () => {
     );
   });
 
-  it("restricts transcription downloads to audio-capable formats", async () => {
+  it("excludes known video-only formats from transcription downloads", async () => {
     (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
       new Response(JSON.stringify({ text: "OpenAI transcript" }), { status: 200 }),
     );
@@ -400,7 +400,7 @@ describe("yt-dlp transcript helper", () => {
     const formats = String(args[formatIndex + 1] ?? "").split("/");
     expect(args).toEqual(expect.arrayContaining(["-x", "--audio-format", "mp3"]));
     expect(formats[0]).toBe("bestaudio[vcodec=none]");
-    expect(formats.slice(1).every((format) => format.includes("[acodec!=none]"))).toBe(true);
+    expect(formats.slice(1).every((format) => /\[acodec!=\??none\]/u.test(format))).toBe(true);
     expect(formats).not.toContain("best");
   });
 
@@ -419,7 +419,7 @@ describe("yt-dlp transcript helper", () => {
       process.nextTick(() => {
         proc.stdout?.write("progress:1024|7000|0\n");
         proc.stdout?.write("progress:2048|6500|0\n");
-        proc.stdout?.write("progress:3072||6400\n");
+        proc.stdout?.write("progress:3072||6400\nprogress:4096||\nprogress:5120|8100|0");
         proc.stdout?.end();
         proc.emit("close", 0, null);
       });
@@ -444,15 +444,15 @@ describe("yt-dlp transcript helper", () => {
     });
 
     const progress = events.filter((event) => event.kind === "transcript-media-download-progress");
-    expect(progress.length).toBeGreaterThan(0);
-    expect(progress[0]?.downloadedBytes).toBe(1024);
-    expect(progress[0]?.totalBytes).toBe(7000);
     expect(
-      progress.some((event) => event.downloadedBytes === 2048 && event.totalBytes === 7000),
-    ).toBe(true);
-    expect(
-      progress.some((event) => event.downloadedBytes === 3072 && event.totalBytes === 7000),
-    ).toBe(true);
+      progress.map(({ downloadedBytes, totalBytes }) => [downloadedBytes, totalBytes]),
+    ).toEqual([
+      [1024, 7000],
+      [2048, 7000],
+      [3072, 7000],
+      [4096, 7000],
+      [5120, 8100],
+    ]);
   });
 
   it("uses OpenAI when available", async () => {

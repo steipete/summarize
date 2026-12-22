@@ -1,6 +1,5 @@
 import { createCliTranslator } from "../locale.js";
-export const TWITTER_CLI_TIP = createCliTranslator("en")("tip.twitter");
-export const BIRD_TIP = TWITTER_CLI_TIP;
+export const BIRD_TIP = createCliTranslator("en")("tip.twitter");
 export const UVX_TIP = createCliTranslator("en")("tip.uvx");
 export const SUPPORT_URL = "https://github.com/steipete/summarize";
 export const TWITTER_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com"]);

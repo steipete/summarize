@@ -1,3 +1,4 @@
+import { extractSpotifyEpisodeId } from "../../../link-preview/content/podcast-utils.js";
 import type { ProviderResult } from "../../types.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { fetchFeedTranscript } from "./feed-flow.js";
@@ -7,12 +8,8 @@ import {
   resolvePodcastFeedUrlFromItunesSearch,
 } from "./itunes.js";
 import { buildWhisperResult } from "./results.js";
-import { decodeXmlEntities, extractEnclosureForEpisode } from "./rss.js";
-import {
-  extractSpotifyEmbedData,
-  extractSpotifyEpisodeId,
-  fetchSpotifyEmbedHtml,
-} from "./spotify.js";
+import { decodeXmlEntities, extractEnclosureForEpisode } from "./rss-feed.js";
+import { extractSpotifyEmbedData, fetchSpotifyEmbedHtml } from "./spotify.js";
 
 export async function fetchSpotifyTranscript(
   flow: PodcastFlowContext,
@@ -21,11 +18,7 @@ export async function fetchSpotifyTranscript(
   if (!spotifyEpisodeId) return null;
 
   try {
-    // Spotify episode pages frequently trigger bot protection (captcha/recaptcha) and the
-    // episode audio itself is sometimes DRM-protected. So we:
-    // - fetch the lightweight embed page for stable metadata (__NEXT_DATA__),
-    // - first try the embed-provided audio URL (works for many episodes),
-    // - then fall back to resolving the publisher RSS feed via Apple’s iTunes directory.
+    // Publisher RSS can provide the full episode when the embed has a preview or encrypted audio.
     const embedUrl = `https://open.spotify.com/embed/episode/${spotifyEpisodeId}`;
     const { html: embedHtml, via } = await fetchSpotifyEmbedHtml({
       embedUrl,
@@ -38,13 +31,14 @@ export async function fetchSpotifyTranscript(
     if (!embedData) {
       throw new Error("Spotify embed data not found (missing __NEXT_DATA__)");
     }
-    const showTitle = embedData.showTitle;
-    const episodeTitle = embedData.episodeTitle;
-    const embedAudioUrl = embedData.audioUrl;
-    const embedDurationSeconds = embedData.durationSeconds;
-    const embedAudioLooksEncrypted = looksLikeSpotifyEncryptedAudioFormat(embedData.drmFormat);
-
-    if (embedAudioUrl && embedAudioLooksEncrypted) {
+    const {
+      showTitle,
+      episodeTitle,
+      audioUrl: embedAudioUrl,
+      durationSeconds: embedDurationSeconds,
+      drmFormat,
+    } = embedData;
+    if (embedAudioUrl && /(?:^|_)C(?:BCS|ENC)(?:_|$)/i.test(drmFormat ?? "")) {
       flow.notes.push(
         `Spotify embed audio format ${embedData.drmFormat ?? "unknown"} looks encrypted; falling back to iTunes RSS`,
       );
@@ -68,8 +62,7 @@ export async function fetchSpotifyTranscript(
         embedTranscriptChars > 0 &&
         (embedTranscriptChars < 200 ||
           (embedTranscriptChars < 800 &&
-            (embedDurationSeconds == null ||
-              (typeof embedDurationSeconds === "number" && embedDurationSeconds >= 600))));
+            (embedDurationSeconds == null || embedDurationSeconds >= 600)));
 
       if (result.text && !shouldTreatAsPreview) {
         flow.notes.push(
@@ -89,7 +82,7 @@ export async function fetchSpotifyTranscript(
             episodeTitle,
             audioUrl: embedAudioUrl,
             durationSeconds: embedDurationSeconds,
-            drmFormat: embedData.drmFormat,
+            drmFormat,
           },
         });
       }
@@ -208,8 +201,4 @@ export async function fetchSpotifyTranscript(
       },
     };
   }
-}
-
-function looksLikeSpotifyEncryptedAudioFormat(format: string | null): boolean {
-  return /(?:^|_)C(?:BCS|ENC)(?:_|$)/i.test(format ?? "");
 }

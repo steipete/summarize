@@ -43,7 +43,7 @@ If a required tool is missing, summarize prints a clear warning and exits non-ze
 : Alias for `--slides-dir`.
 
 `--slides-scene-threshold <value>`
-: Scene detection threshold, `0.1`–`1.0`. Default `0.3`. Lower values detect more scenes (more slides); higher values are stricter.
+: Set a threshold between `0.1` and `1.0` to disable automatic calibration. Without this flag the starting value is `0.3`. Lower values detect smaller changes.
 
 `--slides-max <count>`
 : Cap on extracted slides. Default `6`.
@@ -61,10 +61,10 @@ If a required tool is missing, summarize prints a clear warning and exits non-ze
 : Per-operation timeout setting. Default `2m`; not an overall wall-clock deadline. yt-dlp downloads and FFmpeg scene detection allow at least `5m`, and individual extraction/probe steps have their own limits.
 
 `--no-cache`
-: Force re-download and re-extraction (bypasses both caches).
+: Re-extract the frames. The media cache can still supply the downloaded video.
 
 `--json`
-: JSON envelope on stdout. Disables inline rendering.
+: Print the slide manifest as JSON. Omit `--render` or use `--render none`. Other render modes conflict with `--json`.
 
 `--verbose` / `--debug`
 : Detailed progress on stderr.
@@ -109,7 +109,7 @@ In `--json` mode, stdout contains an envelope like this (additional extraction m
 
 ## Inline rendering
 
-`--render auto` detects Kitty (`KITTY_WINDOW_ID`) and iTerm (`TERM_PROGRAM=iTerm.app`) and uses the matching image protocol. On unsupported terminals, slides are listed by path instead.
+`--render auto` selects Kitty or iTerm graphics on supported terminals. It requires a TTY. If no graphics protocol is available, the command still prints the slide count and directory. Omit `--render` to list each image path.
 
 ## Examples
 

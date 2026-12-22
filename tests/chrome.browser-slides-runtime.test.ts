@@ -122,6 +122,16 @@ afterEach(() => {
 });
 
 describe("chrome browser slides runtime", () => {
+  it("does not capture slides from a different context-menu target", async () => {
+    const harness = createHarness();
+    await harness.runtime.start(session, {
+      reason: "manual",
+      inputMode: "video",
+      expectedTab: { id: 99, url: defaultTab.url! },
+    });
+    expect(harness.runBrowserSlidesForTab).not.toHaveBeenCalled();
+  });
+
   it("does nothing for page-mode requests", async () => {
     const harness = createHarness();
 

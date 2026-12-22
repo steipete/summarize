@@ -1,10 +1,9 @@
-import type http from "node:http";
 import type { CacheState } from "../cache.js";
 import type { MediaCache } from "../content/index.js";
 import { describeCliError } from "../locale.js";
 import type { DaemonLogger } from "../logging/daemon.js";
 import { refreshCacheStoreIfMissing } from "../run/cache-state.js";
-import { json } from "./server-http.js";
+import { type RouteContext, type ResolveToolPath, json } from "./server-http.js";
 import { buildActiveSummarizeKey, type DaemonRuntime } from "./server-runtime.js";
 import {
   createSession,
@@ -22,12 +21,6 @@ import {
 import { parseSummarizeRequest } from "./server-summarize-request.js";
 import { assertDaemonUrlFetchAllowed, createDaemonUrlFetchGuard } from "./url-fetch-guard.js";
 
-type ResolveToolPath = (
-  binary: string,
-  env: Record<string, string | undefined>,
-  explicitEnvKey?: string,
-) => string | null;
-
 export async function handleSummarizeRoute({
   req,
   res,
@@ -43,12 +36,9 @@ export async function handleSummarizeRoute({
   resolveToolPath,
   createSessionId,
   onSessionEvent,
-}: {
-  req: http.IncomingMessage;
-  res: http.ServerResponse;
+}: RouteContext & {
   pathname: string;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
+
   fetchImpl: typeof fetch;
   cacheState: CacheState;
   mediaCache: MediaCache | null;
@@ -134,17 +124,18 @@ export async function handleSummarizeRoute({
     }
 
     await refreshCacheStoreIfMissing({ cacheState, transcriptNamespace: "yt:auto" });
+    const execution = {
+      request,
+      env,
+      fetchImpl,
+      urlFetchImpl: summarizeUrlFetchImpl,
+      cacheState,
+      mediaCache,
+    };
     if (extractOnly) {
       const extractTask = (async () => {
         try {
-          const { extracted, slides } = await handleExtractOnlySummarizeRequest({
-            request,
-            env,
-            fetchImpl,
-            urlFetchImpl: summarizeUrlFetchImpl,
-            cacheState,
-            mediaCache,
-          });
+          const { extracted, slides } = await handleExtractOnlySummarizeRequest(execution);
           const slidesPayload = toExtractOnlySlidesPayload(slides);
           json(
             res,
@@ -229,12 +220,7 @@ export async function handleSummarizeRoute({
 
     const summaryTask = executeSummarizeSession({
       session: activeSession,
-      request,
-      env,
-      fetchImpl,
-      urlFetchImpl: summarizeUrlFetchImpl,
-      cacheState,
-      mediaCache,
+      ...execution,
       port,
       onSessionEvent,
       requestLogger,

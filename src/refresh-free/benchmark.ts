@@ -1,6 +1,5 @@
-import type { LlmApiKeys } from "../llm/generate-text.js";
-import { generateTextWithModelId } from "../llm/generate-text.js";
-import type { OpenRouterModelEntry } from "./catalog.js";
+import { type LlmApiKeys, generateTextWithModelId } from "../llm/generate-text.js";
+import { compareModelCapacity, type OpenRouterModelEntry } from "./catalog.js";
 
 export type BenchmarkFailureKind =
   | "empty"
@@ -13,41 +12,15 @@ export type BenchmarkFailureKind =
 
 export type BenchmarkFailureCounts = Record<BenchmarkFailureKind, number>;
 
-export type BenchmarkedOpenRouterModel = {
+export type BenchmarkedOpenRouterModel = Omit<OpenRouterModelEntry, "createdAtMs" | "id"> & {
   openrouterModelId: string;
   initialLatencyMs: number;
   medianLatencyMs: number;
   totalLatencyMs: number;
   successCount: number;
-  contextLength: number | null;
-  maxCompletionTokens: number | null;
-  supportedParametersCount: number;
-  modality: string | null;
-  inferredParamB: number | null;
 };
 
 type GenerateModel = typeof generateTextWithModelId;
-
-function classifyOpenRouterRateLimit(message: string): "perMin" | "perDay" | null {
-  const normalized = message.toLowerCase();
-  if (!normalized.includes(/* i18n-ignore: OpenRouter error protocol. */ "rate limit exceeded"))
-    return null;
-  if (
-    normalized.includes("per-day") ||
-    normalized.includes(/* i18n-ignore: OpenRouter rate-limit diagnostic. */ "per day") ||
-    normalized.includes("free-models-per-day")
-  ) {
-    return "perDay";
-  }
-  if (
-    normalized.includes("per-min") ||
-    normalized.includes(/* i18n-ignore: OpenRouter rate-limit diagnostic. */ "per min") ||
-    normalized.includes("free-models-per-min")
-  ) {
-    return "perMin";
-  }
-  return "perMin";
-}
 
 export function classifyBenchmarkFailure(message: string): BenchmarkFailureKind {
   const normalized = message.toLowerCase();
@@ -57,9 +30,13 @@ export function classifyBenchmarkFailure(message: string): BenchmarkFailureKind 
     )
   )
     return "empty";
-  const rateLimit = classifyOpenRouterRateLimit(message);
-  if (rateLimit === "perMin") return "rateLimitMin";
-  if (rateLimit === "perDay") return "rateLimitDay";
+  if (normalized.includes(/* i18n-ignore: OpenRouter error protocol. */ "rate limit exceeded")) {
+    // OpenRouter omits the interval on some per-minute diagnostics.
+    return normalized.includes("per-day") ||
+      normalized.includes(/* i18n-ignore: OpenRouter rate-limit diagnostic. */ "per day")
+      ? "rateLimitDay"
+      : "rateLimitMin";
+  }
   if (
     normalized.includes(
       /* i18n-ignore: OpenRouter provider-availability diagnostic. */ "no allowed providers are available",
@@ -87,7 +64,7 @@ export function classifyBenchmarkFailure(message: string): BenchmarkFailureKind 
 async function mapWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
-  fn: (item: T, index: number) => Promise<R>,
+  fn: (item: T) => Promise<R>,
 ): Promise<R[]> {
   const limit = Math.max(1, Math.floor(concurrency));
   const results: R[] = new Array(items.length);
@@ -95,14 +72,13 @@ async function mapWithConcurrency<T, R>(
 
   const worker = async () => {
     while (true) {
-      const current = nextIndex;
-      nextIndex += 1;
+      const current = nextIndex++;
       if (current >= items.length) return;
-      results[current] = await fn(items[current] as T, current);
+      results[current] = await fn(items[current]);
     }
   };
 
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
 }
 
@@ -233,22 +209,20 @@ export async function benchmarkOpenRouterModels({
   };
 
   const results = await mapWithConcurrency(models, concurrency, async (model) => {
-    const runStartedAt = now();
-    try {
-      await waitForCooldown();
-      await runProbe({
-        modelId: model.id,
-        apiKeys,
-        timeoutMs,
-        fetchImpl,
-        generate,
-      });
-      const latencyMs = now() - runStartedAt;
+    const probe = async (start: number) => {
+      await runProbe({ modelId: model.id, apiKeys, timeoutMs, fetchImpl, generate });
+      const latencyMs = now() - start;
       done += 1;
       okCount += 1;
       reportProgress();
       onSuccess?.({ modelId: model.id, latencyMs });
       return buildModelResult(model, latencyMs);
+    };
+
+    const runStartedAt = now();
+    try {
+      await waitForCooldown();
+      return await probe(runStartedAt);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const kind = classifyBenchmarkFailure(message);
@@ -258,20 +232,7 @@ export async function benchmarkOpenRouterModels({
         cooldownUntilMs = Math.max(cooldownUntilMs, now() + cooldownMs);
         await waitForCooldown();
         try {
-          const retryStartedAt = now();
-          await runProbe({
-            modelId: model.id,
-            apiKeys,
-            timeoutMs,
-            fetchImpl,
-            generate,
-          });
-          const latencyMs = now() - retryStartedAt;
-          done += 1;
-          okCount += 1;
-          reportProgress();
-          onSuccess?.({ modelId: model.id, latencyMs });
-          return buildModelResult(model, latencyMs);
+          return await probe(now());
         } catch {
           // Keep the original rate-limit failure for reporting.
         }
@@ -303,45 +264,23 @@ export function selectBenchmarkCandidates(
     maxCandidates: number;
   },
 ): string[] {
-  const smartFirst = working.slice().sort((a, b) => {
-    const aContext = a.contextLength ?? -1;
-    const bContext = b.contextLength ?? -1;
-    if (aContext !== bContext) return bContext - aContext;
-    const aOut = a.maxCompletionTokens ?? -1;
-    const bOut = b.maxCompletionTokens ?? -1;
-    if (aOut !== bOut) return bOut - aOut;
-    if (a.supportedParametersCount !== b.supportedParametersCount) {
-      return b.supportedParametersCount - a.supportedParametersCount;
-    }
-    if (a.successCount !== b.successCount) return b.successCount - a.successCount;
-    if (a.medianLatencyMs !== b.medianLatencyMs) {
-      return a.medianLatencyMs - b.medianLatencyMs;
-    }
-    return a.openrouterModelId.localeCompare(b.openrouterModelId);
-  });
-  const fastFirst = working.slice().sort((a, b) => {
-    if (a.successCount !== b.successCount) return b.successCount - a.successCount;
-    if (a.medianLatencyMs !== b.medianLatencyMs) {
-      return a.medianLatencyMs - b.medianLatencyMs;
-    }
-    return a.openrouterModelId.localeCompare(b.openrouterModelId);
-  });
+  const bySpeed = (a: BenchmarkedOpenRouterModel, b: BenchmarkedOpenRouterModel) =>
+    b.successCount - a.successCount ||
+    a.medianLatencyMs - b.medianLatencyMs ||
+    a.openrouterModelId.localeCompare(b.openrouterModelId);
   const picked = new Set<string>();
-  const ordered: string[] = [];
-
-  for (const model of smartFirst) {
-    if (ordered.length >= Math.min(smart, maxCandidates)) break;
-    if (picked.has(model.openrouterModelId)) continue;
-    picked.add(model.openrouterModelId);
-    ordered.push(model.openrouterModelId);
-  }
-  for (const model of fastFirst) {
-    if (ordered.length >= maxCandidates) break;
-    if (picked.has(model.openrouterModelId)) continue;
-    picked.add(model.openrouterModelId);
-    ordered.push(model.openrouterModelId);
-  }
-  return ordered;
+  const select = (ranked: BenchmarkedOpenRouterModel[], limit: number) => {
+    for (const model of ranked) {
+      if (picked.size >= limit) break;
+      picked.add(model.openrouterModelId);
+    }
+  };
+  select(
+    working.slice().sort((a, b) => compareModelCapacity(a, b) || bySpeed(a, b)),
+    Math.min(smart, maxCandidates),
+  );
+  select(working.slice().sort(bySpeed), maxCandidates);
+  return [...picked];
 }
 
 export async function refineBenchmarkCandidates({

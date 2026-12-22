@@ -155,17 +155,13 @@ export async function runGrokCli(options: ResolvedCliRunOptions): Promise<CliRun
     if (options.requestedModel) args.push("-m", options.requestedModel);
     let stdout: string;
     try {
-      ({ stdout } = await execCliWithInput({
-        execFileImpl: options.execFileImpl,
-        cmd: options.binary,
+      stdout = await execCliWithInput({
+        ...options,
         args,
-        input: "",
-        timeoutMs: options.timeoutMs,
         env,
         inheritEnv: !isolated,
         cwd: isolated ? cwd : options.cwd,
-        signal: options.signal,
-      }));
+      });
     } catch (error) {
       const failedStdout = (error as { stdout?: unknown } | null)?.stdout;
       const detail = typeof failedStdout === "string" ? extractGrokError(failedStdout) : null;

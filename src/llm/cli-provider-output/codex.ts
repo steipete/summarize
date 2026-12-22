@@ -1,55 +1,32 @@
 import type { LlmTokenUsage } from "../generate-text.js";
-import { toNumber } from "./shared.js";
+import { tokenUsage, toNumber } from "../usage.js";
+import { jsonLineEvents, record } from "./shared.js";
 
 export const parseCodexUsageFromJsonl = (
   output: string,
 ): { usage: LlmTokenUsage | null; costUsd: number | null } => {
-  const lines = output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
   let usage: LlmTokenUsage | null = null;
   let costUsd: number | null = null;
-  for (const line of lines) {
-    if (!line.startsWith("{")) continue;
-    try {
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      const candidates = [
-        parsed.usage,
-        (parsed.response as Record<string, unknown> | undefined)?.usage,
-        (parsed.metrics as Record<string, unknown> | undefined)?.usage,
-      ].filter(Boolean) as Record<string, unknown>[];
-      for (const candidate of candidates) {
-        const input =
+  for (const parsed of jsonLineEvents(output)) {
+    for (const raw of [
+      parsed.usage,
+      record(parsed.response)?.usage,
+      record(parsed.metrics)?.usage,
+    ]) {
+      const candidate = record(raw);
+      if (!candidate) continue;
+      usage =
+        tokenUsage(
           toNumber(candidate.input_tokens) ??
-          toNumber(candidate.prompt_tokens) ??
-          toNumber(candidate.inputTokens) ??
-          null;
-        const outputTokens =
+            toNumber(candidate.prompt_tokens) ??
+            toNumber(candidate.inputTokens),
           toNumber(candidate.output_tokens) ??
-          toNumber(candidate.completion_tokens) ??
-          toNumber(candidate.outputTokens) ??
-          null;
-        const totalTokens =
-          toNumber(candidate.total_tokens) ??
-          toNumber(candidate.totalTokens) ??
-          (typeof input === "number" && typeof outputTokens === "number"
-            ? input + outputTokens
-            : null);
-        if (input !== null || outputTokens !== null || totalTokens !== null) {
-          usage = { promptTokens: input, completionTokens: outputTokens, totalTokens };
-        }
-      }
-      if (costUsd === null) {
-        const costValue =
-          toNumber(parsed.cost_usd) ??
-          toNumber((parsed.usage as Record<string, unknown> | undefined)?.cost_usd) ??
-          null;
-        if (typeof costValue === "number") costUsd = costValue;
-      }
-    } catch {
-      // Ignore malformed JSON lines.
+            toNumber(candidate.completion_tokens) ??
+            toNumber(candidate.outputTokens),
+          toNumber(candidate.total_tokens) ?? toNumber(candidate.totalTokens) ?? undefined,
+        ) ?? usage;
     }
+    costUsd ??= toNumber(parsed.cost_usd) ?? toNumber(record(parsed.usage)?.cost_usd);
   }
   return { usage, costUsd };
 };
@@ -58,17 +35,12 @@ function extractCodexTextFromContentBlocks(blocks: unknown): string | null {
   if (!Array.isArray(blocks)) return null;
   const text = blocks
     .flatMap((block) => {
-      if (!block || typeof block !== "object") return [];
-      const record = block as Record<string, unknown>;
-      if (typeof record.text === "string" && record.text.trim().length > 0) return [record.text];
-      if (!Array.isArray(record.content)) return [];
-      return record.content
-        .map((part) => {
-          if (!part || typeof part !== "object") return "";
-          const partRecord = part as Record<string, unknown>;
-          return typeof partRecord.text === "string" ? partRecord.text : "";
-        })
-        .filter((part) => part.trim().length > 0);
+      const item = record(block);
+      if (typeof item?.text === "string" && item.text.trim()) return [item.text];
+      if (!Array.isArray(item?.content)) return [];
+      return item.content
+        .map((part) => record(part)?.text)
+        .filter((part): part is string => typeof part === "string" && part.trim().length > 0);
     })
     .join("");
   return text.trim().length > 0 ? text.trim() : null;
@@ -94,19 +66,18 @@ function extractCodexTextEvent(parsed: Record<string, unknown>): {
   if (typeof parsed.output_text === "string" && parsed.output_text.trim().length > 0) {
     return { deltaText: null, fullText: parsed.output_text.trim() };
   }
-  const response = parsed.response;
-  if (response && typeof response === "object") {
-    const record = response as Record<string, unknown>;
-    if (typeof record.output_text === "string" && record.output_text.trim().length > 0) {
-      return { deltaText: null, fullText: record.output_text.trim() };
+  const response = record(parsed.response);
+  if (response) {
+    if (typeof response.output_text === "string" && response.output_text.trim()) {
+      return { deltaText: null, fullText: response.output_text.trim() };
     }
-    const output = extractCodexTextFromContentBlocks(record.output);
+    const output = extractCodexTextFromContentBlocks(response.output);
     if (output) return { deltaText: null, fullText: output };
   }
   for (const key of ["message", "item"] as const) {
     const value = parsed[key];
     if (!value || typeof value !== "object") continue;
-    const output = extractCodexTextFromContentBlocks([value as Record<string, unknown>]);
+    const output = extractCodexTextFromContentBlocks([value]);
     if (output) return { deltaText: null, fullText: output };
   }
   return { deltaText: null, fullText: null };
@@ -116,30 +87,31 @@ export function parseCodexOutputFromJsonl(output: string): {
   text: string | null;
   sawStructuredEvent: boolean;
 } {
-  const trimmed = output.trim();
-  if (!trimmed) return { text: null, sawStructuredEvent: false };
-  const lines = trimmed
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
   const deltaParts: string[] = [];
   let fullText: string | null = null;
   let sawStructuredEvent = false;
-  for (const line of lines) {
-    if (!line.startsWith("{")) continue;
-    try {
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      sawStructuredEvent = true;
-      const event = extractCodexTextEvent(parsed);
-      if (typeof event.deltaText === "string" && event.deltaText.length > 0) {
-        deltaParts.push(event.deltaText);
-      } else if (!fullText && typeof event.fullText === "string" && event.fullText.length > 0) {
-        fullText = event.fullText;
-      }
-    } catch {
-      // Ignore malformed JSON lines.
+  for (const parsed of jsonLineEvents(output)) {
+    sawStructuredEvent = true;
+    const event = extractCodexTextEvent(parsed);
+    if (typeof event.deltaText === "string" && event.deltaText.length > 0) {
+      deltaParts.push(event.deltaText);
+    } else if (!fullText && typeof event.fullText === "string" && event.fullText.length > 0) {
+      fullText = event.fullText;
     }
   }
   const deltaText = deltaParts.join("").trim();
   return { text: deltaText || fullText, sawStructuredEvent };
+}
+
+// `turn.failed` carries Codex's terminal reason for a failed turn: the turn error,
+// else the last critical stream error. Top-level `error` events can be transient
+// retry notices and item-level errors are non-fatal, so neither is reported here.
+export function extractCodexTurnFailureFromJsonl(output: string): string | null {
+  let reason: string | null = null;
+  for (const parsed of jsonLineEvents(output)) {
+    if (parsed.type !== "turn.failed") continue;
+    const message = record(parsed.error)?.message;
+    if (typeof message === "string" && message.trim()) reason = message.trim();
+  }
+  return reason;
 }

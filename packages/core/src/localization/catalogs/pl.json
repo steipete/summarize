@@ -155,7 +155,7 @@
   "refresh.begin": "Bezpłatne modele: uruchamianie…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "Z pamięci podręcznej",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Model główny zawiódł. Próba alternatywy…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "Błąd API xurl: {hasMessage, select, true {{message}} other {żądanie nie powiodło się}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl jest zainstalowany, ale nie ma uprawnień do tego żądania. Uruchom „xurl auth status” i skonfiguruj dane uwierzytelniające OAuth lub zainstaluj „bird” jako alternatywę.} other {}}",
   "error.slidesFailedDefault": "Przetwarzanie slajdów nie powiodło się.",
-  "error.extractStdin": "--extract nie obsługuje standardowego wejścia przez potok",
   "error.stdinStreamMissing": "Uruchomienie ze standardowego wejścia wymaga czytelnego strumienia wejściowego",
-  "error.extractLocalFiles": "Dla plików lokalnych --extract obsługuje tylko multimedia (MP3, MP4, WAV itp.) i pliki PDF",
   "error.stdinChunkType": "Nieobsługiwany typ bloku standardowego wejścia: {type}",
   "error.stdinTooLarge": "Zawartość standardowego wejścia przekracza maksymalny rozmiar {maxMb, number, ::.0} MB",
   "error.stdinEmpty": "Standardowe wejście jest puste",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Nieobsługiwana wartość {label}: {raw} (minimum {min, number}{unit, select, chars { {min, plural, one {znak} few {znaki} many {znaków} other {znaku}}} other {}})",
   "error.optionRange": "Nieobsługiwana wartość {label}: {raw} (zakres {min, number}–{max, number})",
   "error.configField": "Nieprawidłowy plik konfiguracji {path}: pole „{field}” {constraint, select, string {musi być ciągiem znaków} other {nie może być puste}}.",
+  "error.configTimeout": "Nieprawidłowy plik konfiguracji {path}: pole „timeout” musi być czasem trwania, np. 30s, 2m lub 5000ms (otrzymano: {value}).",
   "error.modelIdMissing": "Brak identyfikatora modelu{afterPrefix, select, true { po prefiksie dostawcy} other {}}",
   "error.modelProvider": "Nieobsługiwany dostawca modeli „{provider}”. Użyj xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... lub ollama/..."
 }

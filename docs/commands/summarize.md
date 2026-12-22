@@ -11,18 +11,7 @@ summary: "Main command. URL, file, or stdin → clean text → summary."
 summarize [input] [flags]
 ```
 
-Takes a URL, local file path, or `-` for stdin and produces a summary. With `--extract`, prints cleaned content instead of summarizing; stdin is not supported in extract mode.
-
-## Synopsis
-
-```bash
-summarize "https://example.com/article"
-summarize ./report.pdf --model openai/gpt-5-mini
-summarize "https://youtu.be/..." --slides --slides-ocr
-pbpaste | summarize -
-summarize "https://example.com" --extract --format md > clean.md
-summarize "https://example.com" --json --metrics detailed
-```
+Takes a URL, local file path, or `-` for stdin and produces a summary. With `--extract`, prints cleaned content instead of summarizing.
 
 ## Input
 
@@ -30,18 +19,17 @@ summarize "https://example.com" --json --metrics detailed
 - **File path** — PDF, image, audio, video, plain text, Markdown, HTML.
 - **`-`** — read content from stdin (text or binary).
 
-If `[input]` is omitted, summarize prints concise help and exits.
+Without input, `summarize` prints concise help and exits with status `1`. Use `summarize --help` for full help.
 
 ## Flags
 
 ### Extraction
 
 `--extract`
-: Print extracted content and exit. No LLM call. Supports URLs, YouTube/direct media, local audio/video, and local PDFs; `-` stdin is not supported. The `--extract-only` alias is hidden but still works.
-: Extraction can still use configured remote transcription, OCR, or Markdown providers for media/PDF inputs.
+: Print [extracted content](../extract-only.md) and skip summarization. Transcription, document OCR, speaker identification and explicit Markdown conversion can still call remote providers. The hidden alias `--extract-only` remains available.
 
 `--format <format>`
-: `md`/`markdown` or `text`/`txt`/`plain`. Controls website extraction format and whether files are preprocessed to Markdown for model compatibility. Default: `text`. Default in `--extract` mode for URLs: `md`.
+: Choose `md`/`markdown` or `text`/`txt`/`plain`. The default is `text` for summaries and YouTube extraction. Other `--extract` inputs default to `md`.
 
 `--firecrawl <mode>`
 : `off`, `auto`, `always`. `auto` falls back to Firecrawl when local extraction looks blocked or thin. Needs `FIRECRAWL_API_KEY`.
@@ -51,7 +39,7 @@ If `[input]` is omitted, summarize prints concise help and exits.
 : Image-only PDFs can retry through OpenAI vision OCR when `OPENAI_API_KEY` is set. Set `MARKITDOWN_OCR_MODEL` to choose the OCR model, or `MARKITDOWN_OCR_DPI` to tune rendered page size.
 
 `--markdown-mode <mode>`
-: `off`, `auto`, `llm`, `readability`. For websites: HTML → Markdown strategy. For YouTube/transcripts: `llm` formats raw transcripts into clean Markdown with headings. The `--markdown` alias is hidden and deprecated.
+: Requires `--format md`. Websites support `readability` (default), `auto` and `llm`. For YouTube, `llm` formats an untimed transcript and `off` leaves it unconverted. Other URLs reject `off` with `--format md`. For plain text, use `--format text` and omit `--markdown-mode`. Files and stdin accept only `llm` when the mode is explicit. The hidden `--markdown` alias is deprecated.
 
 `--max-extract-characters <count>`
 : Cap printed characters in `--extract` mode. Default: unlimited.
@@ -77,7 +65,7 @@ If `[input]` is omitted, summarize prints concise help and exits.
 : Add speaker labels to YouTube, local audio/video, or direct media URLs. Provider: `auto`, `elevenlabs`, or `openai`.
 
 `--identify-speakers` / `--no-identify-speakers`
-: Resolve generic diarization labels to names, or disable configured resolution for one run. Uses authoritative anchors and OpenAI GPT-5.5 context inference.
+: Resolve generic speaker labels using timestamp anchors, remembered mappings and optional OpenAI inference. Requires `--diarize` to identify speakers. See [speaker identification](../youtube.md#speaker-identification).
 
 `--speaker-profile <name>`
 : Select a reusable profile from `speakers.profiles` in the config file.
@@ -168,7 +156,7 @@ If `[input]` is omitted, summarize prints concise help and exits.
 : Disable ANSI colors.
 
 `--width <columns>`
-: Override terminal width for Markdown rendering. Default: auto-detect, max 120.
+: Set the fallback column count when the terminal does not report its width. Markdown wraps one column early, with a minimum of 20 and a maximum of 120 columns.
 
 `--theme <name>`
 : Pick a CLI theme. Run `summarize --help` for the list. Env: `SUMMARIZE_THEME`.
@@ -209,10 +197,8 @@ See [Cache internals](../cache.md) for what's cached and where.
 ## Examples
 
 ```bash
-# Extracted plain text from a URL.
-summarize "https://example.com" --extract
-
-# Extracted Markdown — prefers Firecrawl when configured.
+# Extract plain text or Markdown.
+summarize "https://example.com" --extract --format text
 summarize "https://example.com" --extract --format md
 
 # YouTube transcript as cleanly-formatted Markdown.
@@ -233,11 +219,11 @@ summarize "https://www.youtube.com/watch?v=..." --slides --extract
 # Hard caps + a specific model.
 summarize "https://example.com" \
   --length 20k --max-output-tokens 2k --timeout 2m \
-  --model openai/gpt-5-mini
+  --model openai/gpt-6-luna
 
 # OpenAI fast tier with reasoning.
 summarize "https://example.com" \
-  --model openai/gpt-5.5 --fast --thinking medium
+  --model openai/gpt-6.2-sol --fast --thinking medium
 
 # Config preset (alias defined in ~/.summarize/config.json).
 summarize "https://example.com" --model mymodel

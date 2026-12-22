@@ -1,12 +1,12 @@
 import { rmSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve as resolvePath, sep as pathSep } from "node:path";
+import { parseCacheJson } from "@steipete/summarize-core/runtime";
 
 function normalizeAbsolutePath(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
-  const resolved = resolvePath(trimmed);
-  return isAbsolute(resolved) ? resolved : null;
+  return resolvePath(trimmed);
 }
 
 export function cleanupSlidesPayload(
@@ -23,33 +23,23 @@ export function cleanupSlidesPayload(
       return false;
     }
   };
-  const safeRemove = (target: string) => {
+  for (const target of paths) {
+    if (options?.preservePaths?.has(target) || shouldPreserveNewer(target)) continue;
     try {
       rmSync(target, { force: true });
     } catch {
-      // ignore
+      // A locked image should not prevent eviction of the other artifacts.
     }
-  };
-  for (const target of paths) {
-    if (options?.preservePaths?.has(target)) continue;
-    if (shouldPreserveNewer(target)) continue;
-    safeRemove(target);
   }
 }
 
 export function collectSlidesPayloadArtifactPaths(raw: string): string[] {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    return [];
-  }
-  if (!payload || typeof payload !== "object") return [];
-  const slidesDir = normalizeAbsolutePath((payload as { slidesDir?: unknown }).slidesDir);
-  const slides = Array.isArray((payload as { slides?: unknown }).slides)
-    ? ((payload as { slides?: unknown }).slides as Array<{ imagePath?: unknown }>)
-    : [];
+  const payload = parseCacheJson<{ slidesDir?: unknown; slides?: Array<{ imagePath?: unknown }> }>(
+    raw,
+  );
+  const slidesDir = normalizeAbsolutePath(payload?.slidesDir);
   if (!slidesDir) return [];
+  const slides = Array.isArray(payload?.slides) ? payload.slides : [];
   const dirPrefix = slidesDir.endsWith(pathSep) ? slidesDir : `${slidesDir}${pathSep}`;
   const paths = new Set<string>();
   for (const slide of slides) {

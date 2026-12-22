@@ -1,9 +1,11 @@
+import type { SpinnerColor } from "./spinner.js";
+
 type Rgb = { r: number; g: number; b: number };
 
 export const CLI_THEME_NAMES = ["aurora", "ember", "moss", "mono"] as const;
 export type CliThemeName = (typeof CLI_THEME_NAMES)[number];
 
-export type ThemeRole =
+type ThemeRole =
   | "heading"
   | "accent"
   | "accentStrong"
@@ -19,7 +21,7 @@ export type ThemeRole =
 type ThemePalette = {
   name: CliThemeName;
   roles: Record<ThemeRole, string>;
-  spinner: "cyan" | "magenta" | "yellow" | "green" | "gray" | "blue";
+  spinner: SpinnerColor;
 };
 
 const THEMES: Record<CliThemeName, ThemePalette> = {
@@ -93,7 +95,7 @@ const THEMES: Record<CliThemeName, ThemePalette> = {
   },
 };
 
-export const DEFAULT_CLI_THEME: CliThemeName = "aurora";
+const DEFAULT_CLI_THEME: CliThemeName = "aurora";
 
 export function listCliThemes(): CliThemeName[] {
   return [...CLI_THEME_NAMES];
@@ -138,20 +140,7 @@ export function resolveTrueColor(env: Record<string, string | undefined>): boole
   const force = env.SUMMARIZE_TRUECOLOR?.trim().toLowerCase();
   if (force === "1" || force === "true" || force === "yes") return true;
   const disabled = env.SUMMARIZE_NO_TRUECOLOR?.trim().toLowerCase();
-  if (disabled === "1" || disabled === "true" || disabled === "yes") return false;
-
-  const colorterm = env.COLORTERM?.toLowerCase() ?? "";
-  if (colorterm.includes("truecolor") || colorterm.includes("24bit")) return true;
-
-  const termProgram = env.TERM_PROGRAM?.toLowerCase() ?? "";
-  if (["iterm.app", "wezterm", "vscode", "apple_terminal", "hyper"].includes(termProgram)) {
-    return true;
-  }
-
-  const term = env.TERM?.toLowerCase() ?? "";
-  if (term.includes("256color") || term.includes("direct")) return true;
-
-  return true;
+  return disabled !== "1" && disabled !== "true" && disabled !== "yes";
 }
 
 const FALLBACK_CODES: Record<ThemeRole, string> = {
@@ -192,11 +181,6 @@ export type ThemeRenderer = {
   code: (text: string) => string;
 };
 
-const ansi = (code: string, input: string, enabled: boolean): string => {
-  if (!enabled) return input;
-  return `\u001b[${code}m${input}\u001b[0m`;
-};
-
 const parseHex = (value: string): Rgb => {
   const hex = value.replace("#", "").trim();
   if (hex.length !== 6) return { r: 255, g: 255, b: 255 };
@@ -207,25 +191,20 @@ const parseHex = (value: string): Rgb => {
   return { r, g, b };
 };
 
-const ansiRgb = (rgb: Rgb, input: string, enabled: boolean, bold = false): string => {
-  if (!enabled) return input;
-  const codes = [bold ? "1" : null, `38;2;${rgb.r};${rgb.g};${rgb.b}`].filter(Boolean).join(";");
-  return `\u001b[${codes}m${input}\u001b[0m`;
-};
-
 export function createThemeRenderer({
   themeName,
   enabled,
   trueColor,
 }: ThemeRendererOptions): ThemeRenderer {
-  const palette = THEMES[themeName] ?? THEMES[DEFAULT_CLI_THEME];
-
+  const palette = resolveThemePalette(themeName);
   const colorize = (role: ThemeRole, text: string, bold = false) => {
     if (!enabled) return text;
+    let code = FALLBACK_CODES[role];
     if (trueColor) {
-      return ansiRgb(parseHex(palette.roles[role]), text, enabled, bold);
+      const { r, g, b } = parseHex(palette.roles[role]);
+      code = `38;2;${r};${g};${b}`;
     }
-    return ansi(bold ? `1;${FALLBACK_CODES[role]}` : FALLBACK_CODES[role], text, enabled);
+    return `\u001b[${bold ? "1;" : ""}${code}m${text}\u001b[0m`;
   };
 
   return {

@@ -1,6 +1,6 @@
 import type { SummarizeConfig } from "../config.js";
 import type { ProviderRuntimeBindings } from "../llm/provider-profile.js";
-import type { EnvState } from "./environment-state.js";
+import type { RunApiStatus } from "../shared/run-api-status.js";
 import { parseBooleanEnv } from "./environment.js";
 
 export function resolveOpenAiUseChatCompletions({
@@ -23,7 +23,7 @@ export function resolveProviderRuntimeBindings({
   configForCli,
 }: {
   env: Record<string, string | undefined>;
-  envState: EnvState;
+  envState: RunApiStatus;
   configForCli: SummarizeConfig | null;
 }): ProviderRuntimeBindings {
   return {

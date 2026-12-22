@@ -28,47 +28,22 @@ import {
   uninstallSystemdService,
 } from "./systemd.js";
 
-type DaemonServiceInstallArgs = {
-  env: Record<string, string | undefined>;
-  stdout: NodeJS.WritableStream;
-  programArguments: string[];
-  workingDirectory?: string;
-};
-
-export type DaemonService = {
-  label: string;
-  loadedText: string;
-  notLoadedText: string;
-  install: (args: DaemonServiceInstallArgs) => Promise<void>;
-  uninstall: (args: {
-    env: Record<string, string | undefined>;
-    stdout: NodeJS.WritableStream;
-  }) => Promise<void>;
-  restart: (args: {
-    env: Record<string, string | undefined>;
-    stdout: NodeJS.WritableStream;
-  }) => Promise<void>;
-  isLoaded: (args: { env: Record<string, string | undefined> }) => Promise<boolean>;
-};
-
 export type DaemonProgram = {
   programArguments: string[];
   workingDirectory?: string;
 };
 
-export function resolveDaemonService(): DaemonService {
+export function resolveDaemonService() {
   if (process.platform === "darwin") {
     return {
       label: "LaunchAgent",
       loadedText: "loaded",
-      // i18n-ignore: Legacy service-state token, rendered through the service-state message.
-      notLoadedText: "not loaded",
-      install: async (args) => {
-        await installLaunchAgent(args);
-      },
+      notLoadedText: "not_loaded",
+      install: installLaunchAgent,
       uninstall: uninstallLaunchAgent,
       restart: restartLaunchAgent,
-      isLoaded: async () => isLaunchAgentLoaded(),
+      isLoaded: isLaunchAgentLoaded,
+      readCommand: readLaunchAgentProgramArguments,
     };
   }
   if (process.platform === "linux") {
@@ -76,12 +51,11 @@ export function resolveDaemonService(): DaemonService {
       label: "systemd",
       loadedText: "enabled",
       notLoadedText: "disabled",
-      install: async (args) => {
-        await installSystemdService(args);
-      },
+      install: installSystemdService,
       uninstall: uninstallSystemdService,
       restart: restartSystemdService,
-      isLoaded: async () => isSystemdServiceEnabled(),
+      isLoaded: isSystemdServiceEnabled,
+      readCommand: readSystemdServiceExecStart,
     };
   }
   if (process.platform === "win32") {
@@ -89,12 +63,11 @@ export function resolveDaemonService(): DaemonService {
       label: "Scheduled Task",
       loadedText: "registered",
       notLoadedText: "missing",
-      install: async (args) => {
-        await installScheduledTask(args);
-      },
+      install: installScheduledTask,
       uninstall: uninstallScheduledTask,
       restart: restartScheduledTask,
-      isLoaded: async () => isScheduledTaskInstalled(),
+      isLoaded: isScheduledTaskInstalled,
+      readCommand: readScheduledTaskCommand,
     };
   }
   throw new CliError("service.unsupportedPlatform", { platform: process.platform });
@@ -108,12 +81,6 @@ function resolveRepoRootForDev(): string {
   const srcIndex = parts.lastIndexOf("src");
   if (srcIndex === -1) throw new CliError("service.devRepoRequired");
   return parts.slice(0, srcIndex).join(path.sep);
-}
-
-async function resolveTypeScriptRegisterPath(repoRoot: string): Promise<string> {
-  const candidate = path.join(repoRoot, "scripts", "register-typescript.mjs");
-  await fs.access(candidate);
-  return candidate;
 }
 
 export async function resolveDaemonProgramArguments({
@@ -143,7 +110,8 @@ export async function resolveDaemonProgramArguments({
     }
   }
   const repoRoot = resolveRepoRootForDev();
-  const registerPath = await resolveTypeScriptRegisterPath(repoRoot);
+  const registerPath = path.join(repoRoot, "scripts", "register-typescript.mjs");
+  await fs.access(registerPath);
   const devCliPath = path.join(repoRoot, "src", "cli.ts");
   await fs.access(devCliPath);
   return {
@@ -161,24 +129,11 @@ export function formatProgramArguments(args: string[]): string {
     .join(" ");
 }
 
-export async function readInstalledDaemonCommand(
-  env: Record<string, string | undefined>,
-): Promise<DaemonProgram | null> {
-  if (process.platform === "darwin") return readLaunchAgentProgramArguments(env);
-  if (process.platform === "linux") return readSystemdServiceExecStart(env);
-  if (process.platform === "win32") return readScheduledTaskCommand(env);
-  return null;
-}
-
 export async function startDetachedContainerDaemon({
   env,
   programArguments,
   workingDirectory,
-}: {
-  env: Record<string, string | undefined>;
-  programArguments: string[];
-  workingDirectory?: string;
-}): Promise<void> {
+}: DaemonProgram & { env: Record<string, string | undefined> }): Promise<void> {
   const { logDir, stdoutPath, stderrPath } = resolveDaemonLogPaths(env);
   await fs.mkdir(logDir, { recursive: true });
 

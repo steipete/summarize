@@ -22,33 +22,23 @@ export function createAppearanceControls(options: {
 
   let autoValue = false;
 
-  const updateAutoToggle = () => {
-    autoToggle.update({
-      id: "sidepanel-auto",
-      label: uiMessage("auto.summarize"),
-      checked: autoValue,
-      onCheckedChange: (checked) => {
-        autoValue = checked;
-        options.sendSetAuto(checked);
-      },
-    });
-  };
-
+  const autoProps = () => ({
+    id: "sidepanel-auto",
+    label: uiMessage("auto.summarize"),
+    checked: autoValue,
+    onCheckedChange: (checked: boolean) => {
+      autoValue = checked;
+      options.sendSetAuto(checked);
+    },
+  });
+  async function saveTheme(patch: { colorScheme: ColorScheme } | { colorMode: ColorMode }) {
+    const next = await options.patchSettings(patch);
+    pickerSettings = { ...pickerSettings, scheme: next.colorScheme, mode: next.colorMode };
+    applyTheme({ scheme: next.colorScheme, mode: next.colorMode });
+  }
   const pickerHandlers = {
-    onSchemeChange: (value: ColorScheme) => {
-      void (async () => {
-        const next = await options.patchSettings({ colorScheme: value });
-        pickerSettings = { ...pickerSettings, scheme: next.colorScheme, mode: next.colorMode };
-        applyTheme({ scheme: next.colorScheme, mode: next.colorMode });
-      })();
-    },
-    onModeChange: (value: ColorMode) => {
-      void (async () => {
-        const next = await options.patchSettings({ colorMode: value });
-        pickerSettings = { ...pickerSettings, scheme: next.colorScheme, mode: next.colorMode };
-        applyTheme({ scheme: next.colorScheme, mode: next.colorMode });
-      })();
-    },
+    onSchemeChange: (colorScheme: ColorScheme) => void saveTheme({ colorScheme }),
+    onModeChange: (colorMode: ColorMode) => void saveTheme({ colorMode }),
     onFontChange: (value: string) => {
       void (async () => {
         const next = await options.patchSettings({ fontFamily: value });
@@ -62,7 +52,7 @@ export function createAppearanceControls(options: {
     },
   };
 
-  const pickers = mountSidepanelPickers(options.pickersRoot, {
+  const pickerProps = () => ({
     scheme: pickerSettings.scheme,
     mode: pickerSettings.mode,
     fontFamily: pickerSettings.fontFamily,
@@ -70,21 +60,13 @@ export function createAppearanceControls(options: {
     onModeChange: pickerHandlers.onModeChange,
     onFontChange: pickerHandlers.onFontChange,
   });
-
-  const lengthPicker = mountSidepanelLengthPicker(options.lengthRoot, {
+  const lengthProps = () => ({
     length: pickerSettings.length,
     onLengthChange: pickerHandlers.onLengthChange,
   });
-
-  const autoToggle = mountCheckbox(options.autoToggleRoot, {
-    id: "sidepanel-auto",
-    label: uiMessage("auto.summarize"),
-    checked: autoValue,
-    onCheckedChange: (checked) => {
-      autoValue = checked;
-      options.sendSetAuto(checked);
-    },
-  });
+  const pickers = mountSidepanelPickers(options.pickersRoot, pickerProps());
+  const lengthPicker = mountSidepanelLengthPicker(options.lengthRoot, lengthProps());
+  const autoToggle = mountCheckbox(options.autoToggleRoot, autoProps());
 
   return {
     getLengthValue: () => pickerSettings.length,
@@ -92,15 +74,12 @@ export function createAppearanceControls(options: {
     setAutoValue: (checked: boolean) => {
       if (autoValue === checked) return;
       autoValue = checked;
-      updateAutoToggle();
+      autoToggle.update(autoProps());
     },
     syncLengthFromState: (length: string) => {
       if (pickerSettings.length === length) return false;
       pickerSettings = { ...pickerSettings, length };
-      lengthPicker.update({
-        length: pickerSettings.length,
-        onLengthChange: pickerHandlers.onLengthChange,
-      });
+      lengthPicker.update(lengthProps());
       return true;
     },
     initializeFromSettings: (
@@ -116,25 +95,15 @@ export function createAppearanceControls(options: {
       >,
     ) => {
       autoValue = settings.autoSummarize;
-      updateAutoToggle();
+      autoToggle.update(autoProps());
       pickerSettings = {
         scheme: settings.colorScheme,
         mode: settings.colorMode,
         fontFamily: settings.fontFamily,
         length: settings.length,
       };
-      pickers.update({
-        scheme: pickerSettings.scheme,
-        mode: pickerSettings.mode,
-        fontFamily: pickerSettings.fontFamily,
-        onSchemeChange: pickerHandlers.onSchemeChange,
-        onModeChange: pickerHandlers.onModeChange,
-        onFontChange: pickerHandlers.onFontChange,
-      });
-      lengthPicker.update({
-        length: pickerSettings.length,
-        onLengthChange: pickerHandlers.onLengthChange,
-      });
+      pickers.update(pickerProps());
+      lengthPicker.update(lengthProps());
       options.applyTypography(settings.fontFamily, settings.fontSize, settings.lineHeight);
       applyTheme({ scheme: settings.colorScheme, mode: settings.colorMode });
     },

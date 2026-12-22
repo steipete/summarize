@@ -1,33 +1,38 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chooseBrowserSlideTimestamps,
+  takeBrowserSlidesPayload,
   runBrowserSlidesForTab,
 } from "../apps/chrome-extension/src/entrypoints/background/browser-slides";
 
-const originalChrome = globalThis.chrome;
-const originalFetch = globalThis.fetch;
-const originalCreateImageBitmap = globalThis.createImageBitmap;
-const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+const tab = { id: 7, url: "https://example.com/video" };
+function stubCapture(nextTab = tab) {
+  const query = vi.fn().mockResolvedValueOnce([tab]).mockResolvedValue([nextTab]);
+  const captureVisibleTab = vi.fn(async () => "data:image/png;base64,abc");
+  vi.stubGlobal("chrome", { tabs: { query, captureVisibleTab } });
+  return captureVisibleTab;
+}
+
+function preparedFrame() {
+  return {
+    ok: true as const,
+    data: {
+      ok: true as const,
+      url: tab.url,
+      title: "Video",
+      durationSeconds: 6,
+      currentTimeSeconds: 3,
+      rect: { x: 0, y: 0, width: 640, height: 360 },
+      devicePixelRatio: 1,
+    },
+  };
+}
 
 describe("chrome browser slide capture", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
-    Object.defineProperty(globalThis, "chrome", {
-      configurable: true,
-      value: originalChrome,
-    });
-    Object.defineProperty(globalThis, "fetch", {
-      configurable: true,
-      value: originalFetch,
-    });
-    Object.defineProperty(globalThis, "createImageBitmap", {
-      configurable: true,
-      value: originalCreateImageBitmap,
-    });
-    Object.defineProperty(globalThis, "OffscreenCanvas", {
-      configurable: true,
-      value: originalOffscreenCanvas,
-    });
+    vi.unstubAllGlobals();
   });
 
   it("samples long videos through the final segment", () => {
@@ -44,29 +49,12 @@ describe("chrome browser slide capture", () => {
   });
 
   it("captures the current frame without seek setup or restore", async () => {
-    const query = vi.fn(async () => [{ id: 7, url: "https://example.com/video" }]);
-    const captureVisibleTab = vi.fn(async () => "data:image/png;base64,abc");
-    Object.defineProperty(globalThis, "chrome", {
-      configurable: true,
-      value: {
-        tabs: { query, captureVisibleTab },
-      },
-    });
-    Object.defineProperty(globalThis, "fetch", {
-      configurable: true,
-      value: vi.fn(async () => ({ blob: async () => new Blob(["image"]) })),
-    });
-    Object.defineProperty(globalThis, "createImageBitmap", {
-      configurable: true,
-      value: vi.fn(async () => ({ width: 640, height: 360 })),
-    });
-    Object.defineProperty(globalThis, "OffscreenCanvas", {
-      configurable: true,
-      value: class {
-        constructor(
-          public width: number,
-          public height: number,
-        ) {}
+    const captureVisibleTab = stubCapture();
+    vi.stubGlobal("fetch", async () => ({ blob: async () => new Blob(["image"]) }));
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 640, height: 360 }));
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
         getContext() {
           return { drawImage: vi.fn() };
         }
@@ -74,36 +62,14 @@ describe("chrome browser slide capture", () => {
           return new Blob(["thumb"], { type: "image/jpeg" });
         }
       },
-    });
-    const beginFrameCapture = vi.fn(async () => ({ ok: true as const, state: null }));
-    const prepareFrame = vi.fn(async () => ({
-      ok: true as const,
-      data: {
-        ok: true as const,
-        url: "https://example.com/video",
-        title: "Video",
-        durationSeconds: 6,
-        currentTimeSeconds: 3,
-        rect: { x: 0, y: 0, width: 640, height: 360 },
-        devicePixelRatio: 1,
-      },
-    }));
-    const prepareCurrentFrame = vi.fn(async () => ({
-      ok: true as const,
-      data: {
-        ok: true as const,
-        url: "https://example.com/video",
-        title: "Video",
-        durationSeconds: 6,
-        currentTimeSeconds: 3,
-        rect: { x: 0, y: 0, width: 640, height: 360 },
-        devicePixelRatio: 1,
-      },
-    }));
+    );
+    const beginFrameCapture = vi.fn();
+    const prepareFrame = vi.fn();
+    const prepareCurrentFrame = vi.fn(async () => preparedFrame());
     const restoreFrame = vi.fn(async () => ({ ok: true as const }));
 
     const result = await runBrowserSlidesForTab({
-      tab: { id: 7, url: "https://example.com/video" },
+      tab,
       windowId: 1,
       captureMode: "current",
       beginFrameCapture,
@@ -118,20 +84,14 @@ describe("chrome browser slide capture", () => {
       expect(result.slides.slides[0]?.timestamp).toBe(3);
     }
     expect(beginFrameCapture).not.toHaveBeenCalled();
+    expect(captureVisibleTab).toHaveBeenCalledWith(1, { format: "png" });
     expect(prepareFrame).not.toHaveBeenCalled();
     expect(prepareCurrentFrame).toHaveBeenCalledWith(7);
     expect(restoreFrame).not.toHaveBeenCalled();
   });
 
   it("prefers MediaBunny for a fetchable video", async () => {
-    const query = vi.fn(async () => [{ id: 7, url: "https://example.com/video" }]);
-    const captureVisibleTab = vi.fn();
-    Object.defineProperty(globalThis, "chrome", {
-      configurable: true,
-      value: {
-        tabs: { query, captureVisibleTab },
-      },
-    });
+    const captureVisibleTab = stubCapture();
     const extractFramesWithMediaBunny = vi.fn(async () => [
       { imageUrl: "data:image/jpeg;base64,AQID", timestamp: 0.4 },
       { imageUrl: "data:image/jpeg;base64,BAUG", timestamp: 3.6 },
@@ -139,7 +99,7 @@ describe("chrome browser slide capture", () => {
     const beginFrameCapture = vi.fn();
 
     const result = await runBrowserSlidesForTab({
-      tab: { id: 7, url: "https://example.com/video" },
+      tab,
       windowId: 1,
       beginFrameCapture,
       prepareFrame: vi.fn(),
@@ -169,81 +129,55 @@ describe("chrome browser slide capture", () => {
     expect(captureVisibleTab).not.toHaveBeenCalled();
   });
 
-  it("cancels before visible-tab capture when the active tab changes and restores the video", async () => {
-    const query = vi
-      .fn()
-      .mockResolvedValueOnce([{ id: 7, url: "https://example.com/video" }])
-      .mockResolvedValueOnce([{ id: 9, url: "https://example.com/other" }]);
-    const captureVisibleTab = vi.fn(async () => "data:image/png;base64,abc");
-    Object.defineProperty(globalThis, "chrome", {
-      configurable: true,
-      value: {
-        tabs: { query, captureVisibleTab },
-      },
-    });
-    const restoreFrame = vi.fn(async () => ({ ok: true as const }));
+  it("keeps the eight newest runs and expires them after five minutes", async () => {
+    vi.useFakeTimers();
+    stubCapture();
+    const ids: string[] = [];
+    for (let index = 0; index < 9; index++) {
+      vi.advanceTimersByTime(1);
+      const result = await runBrowserSlidesForTab({
+        tab,
+        windowId: 1,
+        prepareFrame: vi.fn(),
+        getMediaInfo: async () => ({
+          ok: true,
+          currentTimeSeconds: 1,
+          durationSeconds: 2,
+          mediaSrc: "https://example.com/video.mp4",
+          url: tab.url,
+          title: "Video",
+        }),
+        extractFramesWithMediaBunny: async () => [
+          { timestamp: 1, imageUrl: "data:image/jpeg;base64,AQID" },
+        ],
+      });
+      if (!result.ok) throw new Error(result.error);
+      ids.push(result.runId);
+    }
+    expect(takeBrowserSlidesPayload(ids[0])).toBeNull();
+    for (const id of ids.slice(1)) expect(takeBrowserSlidesPayload(id)?.sourceId).toBe(id);
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    expect(takeBrowserSlidesPayload(ids[8])).toBeNull();
+  });
 
+  it.each([
+    { id: 9, url: tab.url },
+    { id: 7, url: "https://example.com/other" },
+  ])("cancels capture and restores the frame after switching to $id at $url", async (nextTab) => {
+    const captureVisibleTab = stubCapture(nextTab);
+    const restoreFrame = vi.fn(async () => ({ ok: true as const }));
     const result = await runBrowserSlidesForTab({
-      tab: { id: 7, url: "https://example.com/video" },
+      tab,
       windowId: 1,
       maxSlides: 1,
-      prepareFrame: vi.fn(async () => ({
-        ok: true as const,
-        data: {
-          ok: true as const,
-          url: "https://example.com/video",
-          title: "Video",
-          durationSeconds: 6,
-          rect: { x: 0, y: 0, width: 640, height: 360 },
-          devicePixelRatio: 1,
-        },
-      })),
+      prepareFrame: async () => preparedFrame(),
       restoreFrame,
     });
-
     expect(result).toEqual({
       ok: false,
       error: "Slide capture cancelled because the active tab changed.",
     });
     expect(captureVisibleTab).not.toHaveBeenCalled();
     expect(restoreFrame).toHaveBeenCalledWith(7, null);
-  });
-
-  it("cancels before visible-tab capture when the active tab navigates", async () => {
-    const query = vi
-      .fn()
-      .mockResolvedValueOnce([{ id: 7, url: "https://example.com/video" }])
-      .mockResolvedValueOnce([{ id: 7, url: "https://example.com/other" }]);
-    const captureVisibleTab = vi.fn(async () => "data:image/png;base64,abc");
-    Object.defineProperty(globalThis, "chrome", {
-      configurable: true,
-      value: {
-        tabs: { query, captureVisibleTab },
-      },
-    });
-
-    const result = await runBrowserSlidesForTab({
-      tab: { id: 7, url: "https://example.com/video" },
-      windowId: 1,
-      maxSlides: 1,
-      prepareFrame: vi.fn(async () => ({
-        ok: true as const,
-        data: {
-          ok: true as const,
-          url: "https://example.com/video",
-          title: "Video",
-          durationSeconds: 6,
-          rect: { x: 0, y: 0, width: 640, height: 360 },
-          devicePixelRatio: 1,
-        },
-      })),
-      restoreFrame: vi.fn(async () => ({ ok: true as const })),
-    });
-
-    expect(result).toEqual({
-      ok: false,
-      error: "Slide capture cancelled because the active tab changed.",
-    });
-    expect(captureVisibleTab).not.toHaveBeenCalled();
   });
 });

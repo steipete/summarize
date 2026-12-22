@@ -155,7 +155,7 @@
   "refresh.begin": "免费模型：正在启动…",
   "refresh.candidate": "- {model} Δ {latency}（n={count, number}） {metadata}",
   "finish.cached": "来自缓存",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "首选方式失败，正在尝试备用方案…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}；{next}",
   "error.xurlTopLevel": "xurl API 错误：{hasMessage, select, true {{message}} other {请求失败}}{hasStatus, select, true {（{status, number, ::group-off}）} other {}}{unauthorized, select, true {。xurl 已安装，但未获得此请求的授权。请运行“xurl auth status”并配置 OAuth 凭据，或安装“bird”作为替代工具。} other {}}",
   "error.slidesFailedDefault": "幻灯片处理失败。",
-  "error.extractStdin": "--extract 不支持通过管道传入的标准输入",
   "error.stdinStreamMissing": "从标准输入执行需要可读的输入流",
-  "error.extractLocalFiles": "对于本地文件，--extract 仅支持媒体文件（MP3、MP4、WAV 等）和 PDF 文件",
   "error.stdinChunkType": "不支持的标准输入数据块类型：{type}",
   "error.stdinTooLarge": "标准输入内容超过最大大小 {maxMb, number, ::.0} MB",
   "error.stdinEmpty": "标准输入为空",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "不支持的 {label} 值：{raw}（最少 {min, number}{unit, select, chars {{min, plural, other { 个字符}}} other {}}）",
   "error.optionRange": "不支持的 {label} 值：{raw}（范围 {min, number}–{max, number}）",
   "error.configField": "配置文件 {path} 无效：“{field}”{constraint, select, string {必须是字符串} other {不能为空}}。",
+  "error.configTimeout": "配置文件 {path} 无效：“timeout”必须是类似 30s、2m 或 5000ms 的时长（收到：{value}）。",
   "error.modelIdMissing": "{afterPrefix, select, true {服务提供商前缀后缺少模型 ID} other {缺少模型 ID}}",
   "error.modelProvider": "不支持的模型服务提供商“{provider}”。请使用 xai/...、openai/...、google/...、anthropic/...、zai/...、nvidia/...、minimax/...、github-copilot/... 或 ollama/...。"
 }

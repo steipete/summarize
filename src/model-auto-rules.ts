@@ -1,47 +1,25 @@
 import type { AutoRule, AutoRuleKind, SummarizeConfig } from "./config.js";
 
-export const DEFAULT_RULES: AutoRule[] = [
+const standardCandidates = [
+  "google/gemini-3-flash",
+  "openai/gpt-6-luna",
+  "anthropic/claude-sonnet-5-5",
+];
+const longContextModel = "xai/grok-4-fast-non-reasoning";
+const DEFAULT_RULES: AutoRule[] = [
   {
     when: ["video"],
     candidates: ["google/gemini-3-flash", "google/gemini-2.5-flash-lite-preview-09-2025"],
   },
-  {
-    when: ["image"],
-    candidates: ["google/gemini-3-flash", "openai/gpt-5-mini", "anthropic/claude-sonnet-4-5"],
-  },
+  { when: ["image", "file"], candidates: standardCandidates },
   {
     when: ["website", "youtube", "text"],
     bands: [
-      {
-        token: { max: 50_000 },
-        candidates: ["google/gemini-3-flash", "openai/gpt-5-mini", "anthropic/claude-sonnet-4-5"],
-      },
-      {
-        token: { max: 200_000 },
-        candidates: ["google/gemini-3-flash", "openai/gpt-5-mini", "anthropic/claude-sonnet-4-5"],
-      },
-      {
-        candidates: [
-          "xai/grok-4-fast-non-reasoning",
-          "google/gemini-3-flash",
-          "openai/gpt-5-mini",
-          "anthropic/claude-sonnet-4-5",
-        ],
-      },
+      { token: { max: 200_000 }, candidates: standardCandidates },
+      { candidates: [longContextModel, ...standardCandidates] },
     ],
   },
-  {
-    when: ["file"],
-    candidates: ["google/gemini-3-flash", "openai/gpt-5-mini", "anthropic/claude-sonnet-4-5"],
-  },
-  {
-    candidates: [
-      "google/gemini-3-flash",
-      "openai/gpt-5-mini",
-      "anthropic/claude-sonnet-4-5",
-      "xai/grok-4-fast-non-reasoning",
-    ],
-  },
+  { candidates: [...standardCandidates, longContextModel] },
 ];
 
 function tokenMatchesBand({
@@ -70,19 +48,11 @@ export function resolveRuleCandidates({
   promptTokens: number | null;
   config: SummarizeConfig | null;
 }): string[] {
-  const rules = (() => {
-    const model = config?.model;
-    if (
-      model &&
-      "mode" in model &&
-      model.mode === "auto" &&
-      Array.isArray(model.rules) &&
-      model.rules.length > 0
-    ) {
-      return model.rules;
-    }
-    return DEFAULT_RULES;
-  })();
+  const model = config?.model;
+  const rules =
+    model && "mode" in model && model.mode === "auto" && model.rules?.length
+      ? model.rules
+      : DEFAULT_RULES;
 
   for (const rule of rules) {
     const when = rule.when;

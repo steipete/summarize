@@ -1,5 +1,5 @@
 import { normalizeLocaleSetting } from "@steipete/summarize-core/localization";
-import { DEFAULT_DAEMON_PORT, defaultSettings } from "./settings-defaults";
+import { cliProviders, DEFAULT_DAEMON_PORT, defaultSettings } from "./settings-defaults";
 import type {
   Settings,
   DirectProvider,
@@ -31,13 +31,7 @@ function normalizeFontFamily(value: unknown): string {
   return legacyFontFamilyMap.get(trimmed) ?? trimmed;
 }
 
-function normalizeModel(value: unknown, raw?: Record<string, unknown>): string {
-  if (
-    typeof raw?.summaryRuntime === "string" &&
-    raw.summaryRuntime.trim().toLowerCase() === "browser"
-  ) {
-    return "browser/gemini-nano";
-  }
+function normalizeModel(value: unknown): string {
   if (typeof value !== "string") return defaultSettings.model;
   const trimmed = value.trim();
   if (!trimmed) return defaultSettings.model;
@@ -57,23 +51,8 @@ function normalizeLength(value: unknown): string {
   return lowered;
 }
 
-function normalizeLanguage(value: unknown): string {
-  if (typeof value !== "string") return defaultSettings.language;
-  const trimmed = value.trim();
-  if (!trimmed) return defaultSettings.language;
-  return trimmed;
-}
-
-function normalizePromptOverride(value: unknown): string {
-  if (typeof value !== "string") return defaultSettings.promptOverride;
-  return value;
-}
-
-function normalizeHoverPrompt(value: unknown): string {
-  if (typeof value !== "string") return defaultSettings.hoverPrompt;
-  const trimmed = value.trim();
-  if (!trimmed) return defaultSettings.hoverPrompt;
-  return value;
+function storedBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
 }
 
 function normalizeAutoCliOrder(value: unknown): string {
@@ -84,29 +63,10 @@ function normalizeAutoCliOrder(value: unknown): string {
         ? value.filter((entry): entry is string => typeof entry === "string").join(",")
         : defaultSettings.autoCliOrder;
   const items = source
+    .toLowerCase()
     .split(/[,\s]+/)
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean);
-  const out: string[] = [];
-  for (const item of items) {
-    if (
-      item !== "claude" &&
-      item !== "gemini" &&
-      item !== "codex" &&
-      item !== "agent" &&
-      item !== "openclaw" &&
-      item !== "opencode" &&
-      item !== "copilot" &&
-      item !== "agy" &&
-      item !== "pi" &&
-      item !== "devin" &&
-      item !== "grok"
-    ) {
-      continue;
-    }
-    if (!out.includes(item)) out.push(item);
-  }
-  return out.length > 0 ? out.join(",") : defaultSettings.autoCliOrder;
+    .filter((item) => cliProviders.includes(item));
+  return [...new Set(items)].join(",") || defaultSettings.autoCliOrder;
 }
 
 function normalizeSlidesLayout(value: unknown): SlidesLayout {
@@ -117,25 +77,27 @@ function normalizeSlidesLayout(value: unknown): SlidesLayout {
   return defaultSettings.slidesLayout;
 }
 
-function normalizeSlideRuntime(value: unknown, raw?: Record<string, unknown>): SlideRuntime {
+function normalizeSlideRuntime(value: unknown, legacyDaemonlessSlides: unknown): SlideRuntime {
   if (typeof value === "string") {
     const trimmed = value.trim().toLowerCase();
     if (trimmed === "browser" || trimmed === "daemon") return trimmed;
   }
-  const legacyDaemonlessSlides = raw?.daemonlessSlides;
   if (typeof legacyDaemonlessSlides === "boolean") {
     return legacyDaemonlessSlides ? "browser" : "daemon";
   }
   return defaultSettings.slideRuntime;
 }
 
-function normalizeSummaryRuntime(value: unknown, raw?: Record<string, unknown>): SummaryRuntime {
+function normalizeSummaryRuntime(
+  value: unknown,
+  slideRuntime = defaultSettings.slideRuntime,
+): SummaryRuntime {
   if (typeof value === "string") {
     const trimmed = value.trim().toLowerCase();
     if (trimmed === "daemon") return "daemon";
     if (trimmed === "browser" || trimmed === "direct") return "direct";
   }
-  return normalizeSlideRuntime(raw?.slideRuntime, raw) === "daemon" ? "daemon" : "direct";
+  return slideRuntime === "daemon" ? "daemon" : "direct";
 }
 
 const directProviders = new Set<DirectProvider>([
@@ -179,14 +141,13 @@ function normalizeTimeout(value: unknown): string {
   return trimmed;
 }
 
+function numericSetting(value: unknown): number {
+  return typeof value === "number" || typeof value === "string" ? Number(value) : Number.NaN;
+}
+
 function normalizeRetries(value: unknown): number | null {
-  if (value == null || value === "") return defaultSettings.retries;
-  const numeric =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? Number(value.trim())
-        : Number.NaN;
+  if (value === "") return defaultSettings.retries;
+  const numeric = numericSetting(value);
   if (!Number.isFinite(numeric)) return defaultSettings.retries;
   const intValue = Math.trunc(numeric);
   if (intValue < 0 || intValue > 5) return defaultSettings.retries;
@@ -209,12 +170,7 @@ function normalizeMaxOutputTokens(value: unknown): string {
 }
 
 function normalizeMaxChars(value: unknown): number {
-  const numeric =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? Number(value.trim())
-        : Number.NaN;
+  const numeric = numericSetting(value);
   if (!Number.isFinite(numeric)) return defaultSettings.maxChars;
   const intValue = Math.floor(numeric);
   if (intValue < MIN_MAX_CHARS || intValue > MAX_MAX_CHARS) return defaultSettings.maxChars;
@@ -222,12 +178,7 @@ function normalizeMaxChars(value: unknown): number {
 }
 
 function normalizeFontSize(value: unknown): number {
-  const numeric =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? Number(value.trim())
-        : Number.NaN;
+  const numeric = numericSetting(value);
   if (!Number.isFinite(numeric)) return defaultSettings.fontSize;
   const intValue = Math.round(numeric);
   if (intValue < MIN_FONT_SIZE || intValue > MAX_FONT_SIZE) return defaultSettings.fontSize;
@@ -316,10 +267,18 @@ export function normalizeSettings(settings: Settings): Settings {
     providerBaseUrls: normalizeProviderMap(settings.providerBaseUrls),
     model: normalizeModel(settings.model),
     length: normalizeLength(settings.length),
-    language: normalizeLanguage(settings.language),
+    language:
+      (typeof settings.language === "string" && settings.language.trim()) ||
+      defaultSettings.language,
     uiLocale: normalizeLocaleSetting(settings.uiLocale),
-    promptOverride: normalizePromptOverride(settings.promptOverride),
-    hoverPrompt: normalizeHoverPrompt(settings.hoverPrompt),
+    promptOverride:
+      typeof settings.promptOverride === "string"
+        ? settings.promptOverride
+        : defaultSettings.promptOverride,
+    hoverPrompt:
+      typeof settings.hoverPrompt === "string" && settings.hoverPrompt.trim()
+        ? settings.hoverPrompt
+        : defaultSettings.hoverPrompt,
     autoCliOrder: normalizeAutoCliOrder(settings.autoCliOrder),
     slidesLayout: normalizeSlidesLayout(settings.slidesLayout),
     timeout: normalizeTimeout(settings.timeout),
@@ -337,54 +296,35 @@ export function normalizeSettings(settings: Settings): Settings {
 export function normalizeStoredSettings(
   raw: Partial<Settings> & Record<string, unknown>,
 ): Settings {
+  const slideRuntime = normalizeSlideRuntime(raw.slideRuntime, raw.daemonlessSlides);
+  const browserSummary =
+    typeof raw.summaryRuntime === "string" && raw.summaryRuntime.trim().toLowerCase() === "browser";
   return normalizeSettings({
     ...defaultSettings,
     ...raw,
     token: typeof raw.token === "string" ? raw.token : defaultSettings.token,
-    summaryRuntime: normalizeSummaryRuntime(raw.summaryRuntime, raw),
-    daemonHintDismissed:
-      typeof raw.daemonHintDismissed === "boolean"
-        ? raw.daemonHintDismissed
-        : defaultSettings.daemonHintDismissed,
-    model: normalizeModel(raw.model, raw),
-    uiLocale: normalizeLocaleSetting(raw.uiLocale),
-    autoSummarize:
-      typeof raw.autoSummarize === "boolean" ? raw.autoSummarize : defaultSettings.autoSummarize,
-    hoverSummaries:
-      typeof raw.hoverSummaries === "boolean" ? raw.hoverSummaries : defaultSettings.hoverSummaries,
-    chatEnabled:
-      typeof raw.chatEnabled === "boolean" ? raw.chatEnabled : defaultSettings.chatEnabled,
-    automationEnabled:
-      typeof raw.automationEnabled === "boolean"
-        ? raw.automationEnabled
-        : defaultSettings.automationEnabled,
-    slidesEnabled:
-      typeof raw.slidesEnabled === "boolean" ? raw.slidesEnabled : defaultSettings.slidesEnabled,
-    slideRuntime: normalizeSlideRuntime(raw.slideRuntime, raw),
-    slidesParallel:
-      typeof raw.slidesParallel === "boolean" ? raw.slidesParallel : defaultSettings.slidesParallel,
-    slidesOcrEnabled:
-      typeof raw.slidesOcrEnabled === "boolean"
-        ? raw.slidesOcrEnabled
-        : defaultSettings.slidesOcrEnabled,
-    summaryTimestamps:
-      typeof raw.summaryTimestamps === "boolean"
-        ? raw.summaryTimestamps
-        : defaultSettings.summaryTimestamps,
-    extendedLogging:
-      typeof raw.extendedLogging === "boolean"
-        ? raw.extendedLogging
-        : defaultSettings.extendedLogging,
-    autoCliFallback:
-      typeof raw.autoCliFallback === "boolean"
-        ? raw.autoCliFallback
-        : typeof (raw as Record<string, unknown>).magicCliAuto === "boolean"
-          ? ((raw as Record<string, unknown>).magicCliAuto as boolean)
-          : defaultSettings.autoCliFallback,
+    slideRuntime,
+    summaryRuntime: normalizeSummaryRuntime(raw.summaryRuntime, slideRuntime),
+    model: browserSummary ? "browser/gemini-nano" : (raw.model ?? defaultSettings.model),
+    daemonHintDismissed: storedBoolean(
+      raw.daemonHintDismissed,
+      defaultSettings.daemonHintDismissed,
+    ),
+    autoSummarize: storedBoolean(raw.autoSummarize, defaultSettings.autoSummarize),
+    hoverSummaries: storedBoolean(raw.hoverSummaries, defaultSettings.hoverSummaries),
+    chatEnabled: storedBoolean(raw.chatEnabled, defaultSettings.chatEnabled),
+    automationEnabled: storedBoolean(raw.automationEnabled, defaultSettings.automationEnabled),
+    slidesEnabled: storedBoolean(raw.slidesEnabled, defaultSettings.slidesEnabled),
+    slidesParallel: storedBoolean(raw.slidesParallel, defaultSettings.slidesParallel),
+    slidesOcrEnabled: storedBoolean(raw.slidesOcrEnabled, defaultSettings.slidesOcrEnabled),
+    summaryTimestamps: storedBoolean(raw.summaryTimestamps, defaultSettings.summaryTimestamps),
+    extendedLogging: storedBoolean(raw.extendedLogging, defaultSettings.extendedLogging),
+    autoCliFallback: storedBoolean(
+      raw.autoCliFallback,
+      storedBoolean(raw.magicCliAuto, defaultSettings.autoCliFallback),
+    ),
     autoCliOrder: normalizeAutoCliOrder(
-      typeof raw.autoCliOrder !== "undefined"
-        ? raw.autoCliOrder
-        : (raw as Record<string, unknown>).magicCliOrder,
+      raw.autoCliOrder === undefined ? raw.magicCliOrder : raw.autoCliOrder,
     ),
   });
 }

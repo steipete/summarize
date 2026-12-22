@@ -124,6 +124,96 @@ describe("Bilibili captions in the active browser tab", () => {
     expect(String(fetchImpl.mock.calls.at(-1)?.[0])).toBe(`${captionUrl}/en`);
   });
 
+  const choose = async (subtitles: unknown[], asr_language?: string) => {
+    metadata = { code: 0, data: { cid, asr_language, subtitle: { subtitles } } };
+    return extractBilibiliTranscriptInTab(7, 10_000, href);
+  };
+
+  it("keeps human captions ahead of AI English even when the speech is English", async () => {
+    expect(await choose([track("ai-en"), track("ja")], "eng")).toMatchObject({
+      ok: true,
+      language: "ja",
+      generated: false,
+    });
+  });
+
+  it("matches the player speech language to human captions across language codes", async () => {
+    expect(await choose([track("en"), track("zh-Hans"), track("ai-zh")], "cmn")).toMatchObject({
+      ok: true,
+      language: "zh-Hans",
+      generated: false,
+    });
+  });
+
+  it("prefers the original AI track to a translated English track", async () => {
+    expect(
+      await choose([
+        { ...track("ai-en"), ai_type: 1 },
+        { ...track("ai-ja"), ai_type: 0 },
+      ]),
+    ).toMatchObject({ ok: true, language: "ai-ja", generated: true });
+  });
+
+  it("uses an unambiguous original AI language to rank human captions", async () => {
+    expect(
+      await choose([track("en"), track("ja"), { ...track("ja-JP"), type: 1, ai_type: 0 }]),
+    ).toMatchObject({ ok: true, language: "ja", generated: false });
+  });
+
+  it("recognizes AI types and translations even without a language prefix", async () => {
+    expect(
+      await choose(
+        [{ ...track("en"), ai_type: 1 }, { ...track("ja"), type: 1 }, track("fr")],
+        "jpn",
+      ),
+    ).toMatchObject({ ok: true, language: "fr", generated: false });
+  });
+
+  it("uses English when original language evidence conflicts", async () => {
+    expect(
+      await choose([
+        { ...track("ai-zh"), ai_type: 0 },
+        { ...track("ai-ja"), ai_type: 0 },
+        { ...track("ai-en"), ai_type: 1 },
+      ]),
+    ).toMatchObject({ ok: true, language: "ai-en" });
+  });
+
+  it.each(["", "ai-"])(
+    "prefers English then preserves inventory order within %s tracks",
+    async (prefix) => {
+      const other = [track(prefix + "it"), track(prefix + "zh"), track(prefix + "fr")];
+      expect(await choose([...other, track(prefix + "en-US")], "und")).toMatchObject({
+        ok: true,
+        language: prefix + "en-US",
+      });
+      expect(await choose(other, "invalid language")).toMatchObject({
+        ok: true,
+        language: prefix + "it",
+      });
+    },
+  );
+
+  it("exhausts human tracks before trying AI when the first URL has expired", async () => {
+    const normalFetch = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url, options) =>
+      String(url) === captionUrl
+        ? new Response("expired", { status: 403 })
+        : normalFetch(url, options),
+    );
+    expect(
+      await choose([
+        track("ai-en", captionUrl + "/ai"),
+        track("de", captionUrl + "/de"),
+        track("en"),
+      ]),
+    ).toMatchObject({ ok: true, language: "de" });
+    expect(fetchImpl.mock.calls.slice(2).map(([url]) => url)).toEqual([
+      captionUrl,
+      captionUrl + "/de",
+    ]);
+  });
+
   it("tries another track when a signed caption URL has expired", async () => {
     metadata = {
       code: 0,
@@ -194,16 +284,28 @@ describe("Bilibili captions in the active browser tab", () => {
     expect(await extractBilibiliTranscriptInTab(7, 10_000, videoUrl)).toMatchObject({ ok: false });
   });
 
-  it("skips locked, malformed, and untrusted caption URLs", async () => {
+  it("keeps readable edit-locked human tracks and requests legacy URLs only over HTTPS", async () => {
+    expect(
+      await choose([
+        track(),
+        { ...track("ja", "http://i0.hdslb.com/bfs/subtitle/test?part=2"), is_lock: true },
+      ]),
+    ).toMatchObject({ ok: true, language: "ja", generated: false });
+    expect(fetchImpl.mock.calls.at(-1)?.[0]).toBe("https://i0.hdslb.com/bfs/subtitle/test?part=2");
+  });
+
+  it("skips missing, malformed, and untrusted caption URLs", async () => {
     metadata = {
       code: 0,
       data: {
         cid,
         subtitle: {
           subtitles: [
-            { ...track(), is_lock: true },
+            { ...track("en", ""), is_lock: true },
             track("en", "https://evil.example/captions"),
-            track("en", "http://aisubtitle.hdslb.com/captions"),
+            track("en", "http://aisubtitle.hdslb.com:8080/captions"),
+            track("en", "http://evil.example/captions"),
+            track("en", "ftp://i0.hdslb.com/captions"),
             track("en", "https://[invalid"),
             track("ai-zh", "//aisubtitle.hdslb.com/bfs/ai_subtitle/prod/chinese"),
           ],

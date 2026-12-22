@@ -25,17 +25,6 @@ import {
   remoteMediaTooLargeError,
 } from "./media-download.js";
 
-export {
-  downloadCappedBytes,
-  downloadToFile,
-  filenameFromUrl,
-  formatBytes,
-  normalizeHeaderType,
-  parseContentLength,
-  parseContentRangeTotal,
-  probeRemoteMedia,
-} from "./media-download.js";
-
 export type TranscribeRequest = {
   fetchImpl?: typeof fetch;
   url: string;
@@ -53,31 +42,17 @@ export type TranscriptionResult = {
 export async function transcribeMediaUrl({
   fetchImpl,
   transcription,
-  env,
   url,
   filenameHint,
   durationSecondsHint,
-  groqApiKey,
-  assemblyaiApiKey,
-  geminiApiKey,
-  openaiApiKey,
-  falApiKey,
-  deepgramApiKey,
   notes,
   progress,
 }: {
   fetchImpl: typeof fetch;
-  transcription?: Partial<TranscriptionConfig> | null;
-  env?: Record<string, string | undefined>;
+  transcription: TranscriptionConfig;
   url: string;
   filenameHint: string;
   durationSecondsHint: number | null;
-  groqApiKey?: string | null;
-  assemblyaiApiKey?: string | null;
-  geminiApiKey?: string | null;
-  openaiApiKey?: string | null;
-  falApiKey?: string | null;
-  deepgramApiKey?: string | null;
   notes: string[];
   progress: {
     url: string;
@@ -86,23 +61,12 @@ export async function transcribeMediaUrl({
   } | null;
 }): Promise<TranscriptionResult> {
   const canChunk = await isFfmpegAvailable();
-  const effectiveTranscription = resolveTranscriptionConfig({
-    env,
-    transcription,
-    groqApiKey,
-    assemblyaiApiKey,
-    geminiApiKey,
-    openaiApiKey,
-    falApiKey,
-    deepgramApiKey,
-  });
+  const effectiveTranscription = resolveTranscriptionConfig({ transcription });
   const effectiveEnv = effectiveTranscription.env ?? process.env;
   const remoteMediaMaxBytes = effectiveTranscription.remoteMediaMaxBytes ?? MAX_REMOTE_MEDIA_BYTES;
-  const startInfo = await resolveTranscriptionStartInfo({
+  const { providerHint, modelId } = await resolveTranscriptionStartInfo({
     transcription: effectiveTranscription,
   });
-  const providerHint = startInfo.providerHint;
-  const modelId = startInfo.modelId;
 
   const head = await probeRemoteMedia(fetchImpl, url);
   if (head.contentLength !== null && head.contentLength > remoteMediaMaxBytes) {
@@ -143,7 +107,9 @@ export async function transcribeMediaUrl({
     const source: { bytes: Uint8Array } | { filePath: string } = tmpFile
       ? { filePath: tmpFile }
       : {
-          bytes: await downloadCappedMediaBytes(fetchImpl, url, remoteMediaMaxBytes, totalBytes, {
+          bytes: await downloadCappedBytes(fetchImpl, url, MAX_OPENAI_UPLOAD_BYTES, {
+            rejectAboveBytes: remoteMediaMaxBytes,
+            totalBytes,
             onProgress: onDownloadProgress,
           }),
         };
@@ -221,18 +187,4 @@ export async function transcribeMediaUrl({
   } finally {
     if (tmpFile) await fs.unlink(tmpFile).catch(() => {});
   }
-}
-
-async function downloadCappedMediaBytes(
-  fetchImpl: typeof fetch,
-  url: string,
-  remoteMediaMaxBytes: number,
-  totalBytes: number | null,
-  options?: { onProgress?: ((downloadedBytes: number) => void) | null },
-): Promise<Uint8Array> {
-  return await downloadCappedBytes(fetchImpl, url, MAX_OPENAI_UPLOAD_BYTES, {
-    rejectAboveBytes: remoteMediaMaxBytes,
-    totalBytes,
-    onProgress: options?.onProgress,
-  });
 }

@@ -4,9 +4,8 @@ import { resolveInputTarget } from "../content/asset.js";
 import { resolveCliLocaleFromEnv } from "../locale.js";
 import { buildConciseHelp } from "./help.js";
 
-export type InputResolution = {
+type InputResolution = {
   inputTarget: InputTarget;
-  url: string | null;
   cliProviderArgRaw: string | null;
 };
 
@@ -23,25 +22,17 @@ export function resolveRunInput({
   env: Record<string, string | undefined>;
   stdout: NodeJS.WritableStream;
 }): InputResolution {
-  let rawInput = program.args[0];
-  let resolvedCliProviderArgRaw = cliProviderArgRaw;
-  if (!rawInput && cliFlagPresent && resolvedCliProviderArgRaw) {
+  const rawInput = program.args[0];
+  if (rawInput) return { inputTarget: resolveInputTarget(rawInput), cliProviderArgRaw };
+  if (cliFlagPresent && cliProviderArgRaw) {
+    // Commander can consume a positional input as the optional --cli provider.
     try {
-      resolveInputTarget(resolvedCliProviderArgRaw);
-      rawInput = resolvedCliProviderArgRaw;
-      resolvedCliProviderArgRaw = null;
+      return { inputTarget: resolveInputTarget(cliProviderArgRaw), cliProviderArgRaw: null };
     } catch {
-      // keep rawInput as-is
+      // A provider without an input gets the same usage error as an empty command.
     }
   }
-  if (!rawInput) {
-    const help = buildConciseHelp(resolveCliLocaleFromEnv(env));
-    stdout.write(`${help}\n`);
-    throw Object.assign(new Error(help), { exitCode: 1, silent: true });
-  }
-
-  const inputTarget = resolveInputTarget(rawInput);
-  const url = inputTarget.kind === "url" ? inputTarget.url : null;
-
-  return { inputTarget, url, cliProviderArgRaw: resolvedCliProviderArgRaw };
+  const help = buildConciseHelp(resolveCliLocaleFromEnv(env));
+  stdout.write(`${help}\n`);
+  throw Object.assign(new Error(help), { exitCode: 1, silent: true });
 }

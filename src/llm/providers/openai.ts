@@ -1,4 +1,3 @@
-import type { Context } from "@earendil-works/pi-ai";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
 export {
   resolveOpenAiClientConfig,
@@ -13,81 +12,48 @@ import { isApiOpenAiBaseUrl } from "./openai/transport.js";
 import type {
   OpenAiStructuredOutput,
   OpenAiTextCompletionResult,
+  OpenAiTextRequest,
   OpenAiTextStreamResult,
 } from "./openai/types.js";
-import { throwIfAssistantMessageFailed } from "./shared.js";
-import type { OpenAiClientConfig } from "./types.js";
+import { extractText, throwIfAssistantMessageFailed } from "./shared.js";
 
 export { completeOpenAiDocument } from "./openai/responses.js";
 export type { OpenAiStructuredOutput } from "./openai/types.js";
 
+type TextRequest = Omit<OpenAiTextRequest, "fetchImpl"> & { fetchImpl?: typeof fetch };
+
+function textTransport({ openaiConfig, modelId }: OpenAiTextRequest) {
+  if (openaiConfig.isOpenRouter) return "chat";
+  if (!isApiOpenAiBaseUrl(openaiConfig.baseURL)) return "sdk";
+  if (
+    openaiConfig.useChatCompletions &&
+    (openaiConfig.requestOptions || isOpenAiGpt6ModelId(modelId))
+  )
+    return "chat";
+  return isOpenAiResponsesTextModelId(modelId) ? "responses" : "sdk";
+}
+
 export async function completeOpenAiText({
-  modelId,
-  openaiConfig,
-  context,
-  temperature,
-  maxOutputTokens,
-  signal,
-  fetchImpl = globalThis.fetch.bind(globalThis),
   structuredOutput,
-}: {
-  modelId: string;
-  openaiConfig: OpenAiClientConfig;
-  context: Context;
-  temperature?: number;
-  maxOutputTokens?: number;
-  signal: AbortSignal;
-  fetchImpl?: typeof fetch;
+  fetchImpl = globalThis.fetch.bind(globalThis),
+  ...options
+}: TextRequest & {
   structuredOutput?: OpenAiStructuredOutput;
 }): Promise<OpenAiTextCompletionResult> {
+  const request = { ...options, fetchImpl };
+  const { modelId, openaiConfig, context, temperature, maxOutputTokens, signal } = options;
   if (structuredOutput) {
     if (openaiConfig.isOpenRouter) {
       throw new Error(
         "Structured OpenAI Responses output requires an OpenAI-compatible Responses endpoint.",
       );
     }
-    return completeOpenAiResponsesText({
-      modelId,
-      openaiConfig,
-      context,
-      temperature,
-      maxOutputTokens,
-      signal,
-      fetchImpl,
-      structuredOutput,
-    });
+    return completeOpenAiResponsesText({ ...request, structuredOutput });
   }
-  if (
-    openaiConfig.isOpenRouter ||
-    (openaiConfig.useChatCompletions &&
-      (openaiConfig.requestOptions || isOpenAiGpt6ModelId(modelId)) &&
-      isApiOpenAiBaseUrl(openaiConfig.baseURL))
-  ) {
-    return completeOpenAiChatText({
-      modelId,
-      openaiConfig,
-      context,
-      temperature,
-      maxOutputTokens,
-      signal,
-      fetchImpl,
-    });
-  }
-  if (
-    !openaiConfig.isOpenRouter &&
-    isApiOpenAiBaseUrl(openaiConfig.baseURL) &&
-    isOpenAiResponsesTextModelId(modelId)
-  ) {
-    return completeOpenAiResponsesText({
-      modelId,
-      openaiConfig,
-      context,
-      temperature,
-      maxOutputTokens,
-      signal,
-      fetchImpl,
-    });
-  }
+  const transport = textTransport(request);
+  if (transport === "chat") return completeOpenAiChatText(request);
+  if (transport === "responses") return completeOpenAiResponsesText(request);
+
   const model = resolveOpenAiModel({ modelId, context, openaiConfig });
   const result = await completeSimple(model, context, {
     ...(typeof temperature === "number" ? { temperature } : {}),
@@ -96,62 +62,18 @@ export async function completeOpenAiText({
     signal,
   });
   throwIfAssistantMessageFailed(result, `openai/${modelId}`);
-  const text = result.content
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join("")
-    .trim();
+  const text = extractText(result);
   if (!text) throw new Error(`LLM returned an empty summary (model openai/${modelId}).`);
   return { text, usage: normalizeTokenUsage(result.usage) };
 }
 
 export async function streamOpenAiText({
-  modelId,
-  openaiConfig,
-  context,
-  temperature,
-  maxOutputTokens,
-  signal,
   fetchImpl = globalThis.fetch.bind(globalThis),
-}: {
-  modelId: string;
-  openaiConfig: OpenAiClientConfig;
-  context: Context;
-  temperature?: number;
-  maxOutputTokens?: number;
-  signal: AbortSignal;
-  fetchImpl?: typeof fetch;
-}): Promise<OpenAiTextStreamResult | null> {
-  if (
-    openaiConfig.isOpenRouter ||
-    (openaiConfig.useChatCompletions &&
-      (openaiConfig.requestOptions || isOpenAiGpt6ModelId(modelId)) &&
-      isApiOpenAiBaseUrl(openaiConfig.baseURL))
-  ) {
-    return streamOpenAiChatText({
-      modelId,
-      openaiConfig,
-      context,
-      temperature,
-      maxOutputTokens,
-      signal,
-      fetchImpl,
-    });
-  }
-  if (
-    !openaiConfig.isOpenRouter &&
-    isApiOpenAiBaseUrl(openaiConfig.baseURL) &&
-    isOpenAiResponsesTextModelId(modelId)
-  ) {
-    return streamOpenAiResponsesText({
-      modelId,
-      openaiConfig,
-      context,
-      temperature,
-      maxOutputTokens,
-      signal,
-      fetchImpl,
-    });
-  }
+  ...options
+}: TextRequest): Promise<OpenAiTextStreamResult | null> {
+  const request = { ...options, fetchImpl };
+  const transport = textTransport(request);
+  if (transport === "chat") return streamOpenAiChatText(request);
+  if (transport === "responses") return streamOpenAiResponsesText(request);
   return null;
 }

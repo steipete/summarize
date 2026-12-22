@@ -56,27 +56,6 @@ describe("cli --extract with local PDF files", () => {
     }
   });
 
-  it("rejects --extract on a non-PDF local file with a helpful error", async () => {
-    const root = mkdtempSync(join(tmpdir(), "summarize-extract-txt-"));
-    try {
-      const txtPath = join(root, "notes.txt");
-      writeFileSync(txtPath, "Hello world", "utf8");
-
-      await expect(
-        runCli(["--extract", "--plain", txtPath], {
-          env: { HOME: root },
-          fetch: vi.fn(async () => {
-            throw new Error("unexpected fetch");
-          }) as unknown as typeof fetch,
-          stdout: collectStream().stream,
-          stderr: collectStream().stream,
-        }),
-      ).rejects.toThrow(/--extract for local files is only supported for media files/i);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("errors with a helpful message when uvx is not available", async () => {
     const root = mkdtempSync(join(tmpdir(), "summarize-extract-pdf-no-uvx-"));
     try {
@@ -99,6 +78,34 @@ describe("cli --extract with local PDF files", () => {
           stderr: collectStream().stream,
         }),
       ).rejects.toThrow(/uvx|markitdown/i);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("caps local PDF extraction with --max-extract-characters", async () => {
+    const root = mkdtempSync(join(tmpdir(), "summarize-extract-pdf-cap-"));
+    try {
+      const pdfPath = join(root, "test.pdf");
+      writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n", "utf8"));
+
+      const stdout = collectStream();
+      const execFileMock = vi.fn(((_file, _args, _options, callback) => {
+        callback(null, "First sentence stays. Second sentence is cut.\n", "");
+        return { pid: 123 } as unknown as ChildProcess;
+      }) as ExecFileFn);
+
+      await runCli(["--extract", "--plain", "--max-extract-characters", "30", pdfPath], {
+        env: { HOME: root, UVX_PATH: "uvx" },
+        fetch: vi.fn(async () => {
+          throw new Error("unexpected fetch");
+        }) as unknown as typeof fetch,
+        execFile: execFileMock,
+        stdout: stdout.stream,
+        stderr: collectStream().stream,
+      });
+
+      expect(stdout.getText()).toBe("First sentence stays.\n");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
