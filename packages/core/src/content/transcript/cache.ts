@@ -116,7 +116,7 @@ export function isCachedDiarizationCompatible(
   const hasSpeakerLabels = metadata?.speakerLabels === true;
   if (!preference) return !hasSpeakerLabels;
   const provider = metadata?.diarizationProvider;
-  return hasSpeakerLabels && (preference === "auto" || provider === preference);
+  return hasSpeakerLabels && provider === "elevenlabs";
 }
 
 const buildBaseDiagnostics = (cacheMode: CacheMode): TranscriptDiagnostics => ({

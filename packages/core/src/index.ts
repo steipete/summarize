@@ -4,6 +4,7 @@ export {
   normalizeBaseUrl,
   resolveConfiguredBaseUrl,
   resolveOpenAiWhisperBaseUrl,
+  resolveOpenAiTranscription,
 } from "./openai/base-url.js";
 export * from "./prompts/index.js";
 export * from "./runtime/index.js";

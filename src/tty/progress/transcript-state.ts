@@ -213,7 +213,7 @@ function formatProvider(hint: string | null): string {
   if (hint === "groq") return "Whisper/Groq";
   if (hint === "assemblyai") return "AssemblyAI";
   if (hint === "gemini") return "Gemini";
-  if (hint === "openai") return "Whisper/OpenAI";
+  if (hint === "openai") return "OpenAI";
   if (hint === "fal") return "Whisper/FAL";
   return "Whisper";
 }

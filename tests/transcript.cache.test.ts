@@ -136,7 +136,7 @@ describe("transcript cache helpers", () => {
         source: "yt-dlp",
         expired: false,
         metadata: {
-          diarizationProvider: "openai",
+          diarizationProvider: "elevenlabs",
           speakerLabels: true,
           segments: [{ startMs: 1000, endMs: 2000, text: "Hello", speaker: "Speaker A" }],
         },
@@ -399,7 +399,7 @@ describe("transcript cache integration", () => {
         source: "yt-dlp",
         expired: true,
         metadata: {
-          diarizationProvider: "openai",
+          diarizationProvider: "elevenlabs",
           speakerLabels: true,
           segments: [
             { startMs: 1000, endMs: 2000, text: "cached transcript", speaker: "Speaker A" },
@@ -460,7 +460,7 @@ describe("transcript cache integration", () => {
         transcriptCache,
         readTweetWithBird: null,
       },
-      { cacheMode: "default", transcriptDiarization: "openai" },
+      { cacheMode: "default", transcriptDiarization: "elevenlabs" },
     );
 
     expect(result.text).toBeNull();

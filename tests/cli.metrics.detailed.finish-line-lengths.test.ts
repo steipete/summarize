@@ -79,7 +79,7 @@ describe("--metrics detailed", () => {
     expect(stderrText).toMatch(/\btx=/);
   });
 
-  it("includes Whisper/OpenAI transcription cost in total cost output", async () => {
+  it("includes OpenAI transcription cost in total cost output", async () => {
     mocks.resolveTranscriptForLink.mockResolvedValueOnce({
       text: "Hello world\nSecond line",
       source: "whisper",
@@ -131,7 +131,7 @@ describe("--metrics detailed", () => {
       },
     );
 
-    expect(stderrText).toContain("$0.0060");
-    expect(stderrText).toContain("txcost=$0.0060");
+    expect(stderrText).toContain("$0.0045");
+    expect(stderrText).toContain("txcost=$0.0045");
   });
 });

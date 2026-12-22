@@ -6,7 +6,11 @@ import type {
 } from "./types.js";
 
 type MediaMetadata = { mediaType: string; filename: string | null };
-export type TranscriptionBytes = MediaMetadata & { kind: "bytes"; bytes: Uint8Array };
+export type TranscriptionBytes = MediaMetadata & {
+  kind: "bytes";
+  bytes: Uint8Array;
+  isChunk?: boolean;
+};
 export type TranscriptionFile = MediaMetadata & { kind: "file"; filePath: string };
 export type TranscriptionSource = TranscriptionBytes | TranscriptionFile;
 

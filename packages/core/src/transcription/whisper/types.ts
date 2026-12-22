@@ -10,8 +10,15 @@ export type TranscriptionProvider =
   | "onnx-parakeet"
   | "onnx-canary";
 
-export type DiarizationProvider = "elevenlabs" | "openai";
+export type DiarizationProvider = "elevenlabs";
 export type DiarizationPreference = "auto" | DiarizationProvider;
+
+// Older JavaScript callers can still pass a retired provider. Never route it to another service.
+export function assertDiarizationPreference(value: unknown): void {
+  if (value != null && value !== "auto" && value !== "elevenlabs") {
+    throw new Error("Unsupported diarization provider. Use ElevenLabs (auto or elevenlabs).");
+  }
+}
 
 export type TranscriptionSegment = {
   startMs: number;

@@ -1,4 +1,5 @@
 import {
+  MISSING_DIARIZATION_KEY,
   probeMediaDurationSecondsWithFfprobe,
   type DiarizationPreference,
   type TranscriptionProvider,
@@ -108,9 +109,7 @@ export const fetchTranscriptWithYtDlp = async ({
       text: null,
       provider: null,
       error: new Error(
-        diarization
-          ? "Speaker diarization requires ELEVENLABS_API_KEY or OPENAI_API_KEY"
-          : buildMissingTranscriptionProviderMessage(),
+        diarization ? MISSING_DIARIZATION_KEY : buildMissingTranscriptionProviderMessage(),
       ),
       notes,
     };

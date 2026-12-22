@@ -43,7 +43,7 @@ export type UrlFlowFlags = {
   videoMode: "auto" | "transcript" | "understand";
   embeddedVideoMode: "auto" | "off" | "prefer" | "both";
   transcriptTimestamps: boolean;
-  transcriptDiarization: "auto" | "elevenlabs" | "openai" | null;
+  transcriptDiarization: "auto" | "elevenlabs" | null;
   speakerIdentification: SpeakerIdentificationSettings | null;
   outputLanguage: OutputLanguage;
   lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };

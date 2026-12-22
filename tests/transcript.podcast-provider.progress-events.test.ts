@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 
 async function importPodcastProvider({
@@ -21,6 +22,7 @@ async function importPodcastProvider({
   const transcribeMediaFileWithWhisper = vi.fn(async (args: unknown) => {
     const record = args as { onProgress?: ((event: unknown) => void) | null };
     if (transcribePlan === "file") {
+      expect((await stat((args as { filePath: string }).filePath)).size).toBe(40);
       record.onProgress?.({
         partIndex: null,
         parts: 3,
@@ -75,7 +77,7 @@ const baseOptions = {
 };
 
 describe("podcast provider progress events", () => {
-  it("emits download + whisper start events for capped downloads", async () => {
+  it("emits download + whisper start events for full downloads without FFmpeg", async () => {
     const { fetchTranscript } = await importPodcastProvider({ ffmpegAvailable: false });
     const enclosureUrl = "https://example.com/episode.mp3";
     const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
@@ -118,55 +120,58 @@ describe("podcast provider progress events", () => {
     expect(events.some((e) => e.kind === "transcript-whisper-start")).toBe(true);
   });
 
-  it("forwards whisper segment progress during temp-file transcription", async () => {
-    const { fetchTranscript } = await importPodcastProvider({
-      ffmpegAvailable: true,
-      maxUploadBytes: 10,
-      transcribePlan: "file",
-    });
-    const enclosureUrl = "https://example.com/episode.mp3";
-    const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
-
-    const events: Array<{ kind: string }> = [];
-    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof _input === "string"
-          ? _input
-          : _input instanceof URL
-            ? _input.toString()
-            : _input.url;
-      const method = (init?.method ?? "GET").toUpperCase();
-      if (method === "HEAD") {
-        return new Response(null, {
-          status: 200,
-          headers: { "content-type": "audio/mpeg", "content-length": String(50) },
-        });
-      }
-      expect(url).toBe(enclosureUrl);
-      // force the temp-file branch by omitting Range support (and returning a larger body than MAX_OPENAI_UPLOAD_BYTES)
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new Uint8Array(20));
-          controller.enqueue(new Uint8Array(20));
-          controller.close();
-        },
+  it.each([5, 50])(
+    "keeps the full recording and forwards progress despite an inaccurate HEAD size (%i)",
+    async (headBytes) => {
+      const { fetchTranscript } = await importPodcastProvider({
+        ffmpegAvailable: true,
+        maxUploadBytes: 10,
+        transcribePlan: "file",
       });
-      return new Response(stream, { status: 200, headers: { "content-type": "audio/mpeg" } });
-    });
+      const enclosureUrl = "https://example.com/episode.mp3";
+      const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
 
-    const result = await fetchTranscript(
-      { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
-      {
-        ...baseOptions,
-        fetch: fetchImpl as unknown as typeof fetch,
-        onProgress: (e) => events.push(e as { kind: string }),
-      },
-    );
+      const events: Array<{ kind: string }> = [];
+      const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof _input === "string"
+            ? _input
+            : _input instanceof URL
+              ? _input.toString()
+              : _input.url;
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (method === "HEAD") {
+          return new Response(null, {
+            status: 200,
+            headers: { "content-type": "audio/mpeg", "content-length": String(headBytes) },
+          });
+        }
+        expect(url).toBe(enclosureUrl);
+        expect(new Headers(init?.headers).has("range")).toBe(false);
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(20));
+            controller.enqueue(new Uint8Array(20));
+            controller.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-type": "audio/mpeg" } });
+      });
 
-    expect(result.source).toBe("whisper");
-    const progress = events.filter((e) => e.kind === "transcript-whisper-progress");
-    expect(progress.length).toBeGreaterThan(0);
-    expect(progress.some((e) => e.partIndex === 1 && e.parts === 3)).toBe(true);
-    expect(progress.some((e) => e.partIndex === 3 && e.parts === 3)).toBe(true);
-  });
+      const result = await fetchTranscript(
+        { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
+        {
+          ...baseOptions,
+          fetch: fetchImpl as unknown as typeof fetch,
+          onProgress: (e) => events.push(e as { kind: string }),
+        },
+      );
+
+      expect(result.source).toBe("whisper");
+      const progress = events.filter((e) => e.kind === "transcript-whisper-progress");
+      expect(progress.length).toBeGreaterThan(0);
+      expect(progress.some((e) => e.partIndex === 1 && e.parts === 3)).toBe(true);
+      expect(progress.some((e) => e.partIndex === 3 && e.parts === 3)).toBe(true);
+    },
+  );
 });

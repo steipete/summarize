@@ -79,6 +79,14 @@ export async function transcribeChunkedFile({
       });
     }
 
+    if (!parts.length) {
+      return {
+        text: null,
+        provider: usedProvider,
+        error: new Error("No speech found in audio chunks"),
+        notes,
+      };
+    }
     return { text: parts.join("\n\n"), provider: usedProvider, error: null, notes };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});

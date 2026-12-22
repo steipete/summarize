@@ -22,7 +22,7 @@ describe("transcription/whisper cloud providers", () => {
   });
 
   it("formats provider labels for fallback notes", () => {
-    expect(cloudProviderLabel("openai", false)).toBe("Whisper/OpenAI");
+    expect(cloudProviderLabel("openai", false)).toBe("OpenAI");
     expect(formatCloudFallbackTargets(["assemblyai", "gemini", "openai"])).toBe(
       "AssemblyAI/Gemini/OpenAI",
     );
@@ -52,7 +52,7 @@ describe("transcription/whisper cloud providers", () => {
         deepgramModelId: "nova-3",
       }),
     ).toBe(
-      `${ASSEMBLYAI_TRANSCRIPTION_MODEL_ID}->google/gemini-2.5-flash->whisper-1->fal-ai/wizper->deepgram/nova-3`,
+      `${ASSEMBLYAI_TRANSCRIPTION_MODEL_ID}->google/gemini-2.5-flash->gpt-transcribe->fal-ai/wizper->deepgram/nova-3`,
     );
   });
 

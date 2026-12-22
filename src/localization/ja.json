@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "出力言語: auto（元の内容に合わせる）、en、de、english、german など（既定: auto。~/.summarize/config.json の output.language で設定可能）",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "YouTube の文字起こし取得元: auto、web、no-auto（自動字幕を除外）、yt-dlp、apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "ローカル文字起こし: auto（既定）、whisper、parakeet、canary。キーがある場合は引き続き Groq を最初に試します",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "YouTube や直接指定した音声・動画に話者ラベルを追加: auto（ElevenLabs、次に OpenAI）、elevenlabs、openai。",
+  "help.diarize": "ElevenLabs で YouTube や直接指定した音声・動画に話者ラベルを追加します。",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "タイムスタンプの手掛かりと OpenAI のコンテキストを使い、話者ラベルを実名に置き換えます。",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "話者の識別が設定されていても、汎用の話者ラベルを維持します。",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "~/.summarize/config.json の話者プロファイル（--identify-speakers も有効にします）。",

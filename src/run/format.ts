@@ -36,7 +36,12 @@ export function estimateWhisperTranscriptionCostUsd({
   mediaDurationSeconds: number | null;
   openaiWhisperUsdPerMinute: number;
 }): number | null {
-  if (transcriptSource !== "whisper") return null;
+  if (
+    transcriptSource !== "whisper" &&
+    transcriptSource !== "yt-dlp" &&
+    transcriptSource !== "youtube-media"
+  )
+    return null;
   if (!transcriptionProvider || transcriptionProvider.toLowerCase() !== "openai") return null;
   if (
     typeof mediaDurationSeconds !== "number" ||

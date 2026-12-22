@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "Çıktı dili: auto (kaynakla eşleştir), en, de, english, german, ... (varsayılan: auto; ~/.summarize/config.json içindeki output.language ile yapılandırılabilir)",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "YouTube döküm kaynağı: auto, web, no-auto (otomatik oluşturulan altyazıları atla), yt-dlp, apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "Yerel döküm aşaması: auto (varsayılan), whisper, parakeet, canary; anahtar varsa Groq yine önce çalışır",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "YouTube veya doğrudan ses/video için konuşmacı etiketleri ekle: auto (önce ElevenLabs, sonra OpenAI), elevenlabs, openai.",
+  "help.diarize": "ElevenLabs ile YouTube veya doğrudan ses ve video dosyalarına konuşmacı etiketleri ekle.",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "Konuşmacı ayrımı etiketlerini zaman damgası işaretleri ve OpenAI bağlamıyla gerçek adlara dönüştür.",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "Konuşmacı tanımlama yapılandırılmış olsa bile genel konuşmacı ayrımı etiketlerini koru.",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "~/.summarize/config.json içindeki konuşmacı profili (--identify-speakers anlamına gelir).",

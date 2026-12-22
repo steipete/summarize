@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "Lingua di output: auto (come la fonte), en, de, english, german, ... (predefinita: auto; configurabile in ~/.summarize/config.json tramite output.language)",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "Fonte della trascrizione YouTube: auto, web, no-auto (ignora i sottotitoli automatici), yt-dlp, apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "Trascrizione locale: auto (predefinita), whisper, parakeet, canary; Groq viene comunque eseguito per primo se la chiave è impostata",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "Aggiungi etichette dei parlanti a YouTube o ad audio/video diretto: auto (ElevenLabs, poi OpenAI), elevenlabs, openai.",
+  "help.diarize": "Aggiungi etichette dei parlanti a YouTube o ad audio e video diretti con ElevenLabs.",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "Associa le etichette dei parlanti ai nomi reali usando riferimenti temporali e il contesto OpenAI.",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "Mantieni le etichette generiche dei parlanti anche quando l’identificazione è configurata.",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "Profilo dei parlanti da ~/.summarize/config.json (implica --identify-speakers).",

@@ -53,7 +53,7 @@ printf 'video-data' > "$video"
       expect(file.size).toBe(5);
       return new Response(
         JSON.stringify({
-          segments: [{ start: 0, end: 1, speaker: "A", text: "Shared." }],
+          words: [{ start: 0, end: 1, speaker_id: "A", text: "Shared." }],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -67,14 +67,14 @@ printf 'video-data' > "$video"
     try {
       const result = await fetchTranscriptWithYtDlp({
         ytDlpPath,
-        openaiApiKey: "OPENAI",
-        diarization: "openai",
+        elevenlabsApiKey: "ELEVEN",
+        diarization: "elevenlabs",
         downloadVideo: true,
         mediaCache: scope.cache,
         url,
       });
 
-      expect(result.text).toBe("Speaker A: Shared.");
+      expect(result.text).toBe("Speaker 1: Shared.");
       expect(result.notes).toContain("shared slide video cached");
       const cachedVideo = await scope.cache.get({
         url: buildSharedVideoMediaCacheKey(url),

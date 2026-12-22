@@ -87,7 +87,7 @@ describe("url fetch options", () => {
   it("requests shared video only when slides and diarization are combined", () => {
     const diarizationOnly = resolveUrlFetchOptions({
       targetUrl: "https://www.youtube.com/watch?v=abc123def45",
-      flags: { ...baseFlags, transcriptDiarization: "openai" },
+      flags: { ...baseFlags, transcriptDiarization: "elevenlabs" },
       markdown,
       cacheMode: "default",
     });
@@ -96,7 +96,7 @@ describe("url fetch options", () => {
       flags: {
         ...baseFlags,
         slides: { enabled: true },
-        transcriptDiarization: "openai",
+        transcriptDiarization: "elevenlabs",
       },
       markdown,
       cacheMode: "default",

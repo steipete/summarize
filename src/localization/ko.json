@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "출력 언어: auto (원문과 동일), en, de, english, german, ... (기본값: auto, ~/.summarize/config.json의 output.language로 설정 가능)",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "YouTube 녹취록 소스: auto, web, no-auto (자동 생성 자막 제외), yt-dlp, apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "로컬 전사 단계: auto (기본값), whisper, parakeet, canary. 키가 있으면 Groq를 먼저 실행합니다",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "YouTube 또는 직접 오디오/동영상에 화자 라벨 추가: auto (ElevenLabs 다음 OpenAI), elevenlabs, openai.",
+  "help.diarize": "ElevenLabs로 YouTube 또는 직접 지정한 오디오와 동영상에 화자 라벨을 추가합니다.",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "타임스탬프 기준점과 OpenAI 컨텍스트로 화자 라벨을 실제 이름에 연결합니다.",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "화자 식별이 설정되어 있어도 일반 화자 라벨을 유지합니다.",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "~/.summarize/config.json의 화자 프로필 (--identify-speakers 활성화).",

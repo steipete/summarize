@@ -1,3 +1,4 @@
+import { assertDiarizationPreference } from "../../transcription/whisper/types.js";
 import { appendNote } from "../link-preview/content/utils.js";
 import { detectPrimaryVideoDetailsFromHtml } from "../link-preview/content/video.js";
 import type { LinkPreviewDeps } from "../link-preview/deps.js";
@@ -69,6 +70,7 @@ export const resolveTranscriptForLink = async (
     embeddedMediaUrl,
   }: ResolveTranscriptOptions = {},
 ): Promise<TranscriptResolution> => {
+  assertDiarizationPreference(transcriptDiarization);
   const normalizedUrl = url.trim();
   const bilibili = mediaTranscriptMode === "prefer" ? parseBilibiliVideoUrl(normalizedUrl) : null;
   const detectedEmbeddedMediaUrl =

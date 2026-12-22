@@ -1,3 +1,4 @@
+import { resolveOpenAiTranscription } from "@steipete/summarize-core";
 import type { CliProvider, SummarizeConfig } from "../config.js";
 import { loadSummarizeConfig } from "../config.js";
 import { parseEmbeddedVideoMode, parseVideoMode } from "../flags.js";
@@ -69,7 +70,9 @@ export function resolveConfigState({
   );
   const openaiWhisperUsdPerMinute = (() => {
     const value = config?.openai?.whisperUsdPerMinute;
-    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0.006;
+    return typeof value === "number" && Number.isFinite(value) && value > 0
+      ? value
+      : resolveOpenAiTranscription({ env: envForRun }).usdPerMinute;
   })();
   const videoMode = parseVideoMode(
     input.videoModeExplicit ? input.videoModeRaw : (config?.media?.videoMode ?? input.videoModeRaw),

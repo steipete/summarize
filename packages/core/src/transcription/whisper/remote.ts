@@ -15,7 +15,7 @@ import {
   type TranscriptionRun,
 } from "./request.js";
 import type { WhisperTranscriptionResult } from "./types.js";
-import { formatBytes, readFirstBytes } from "./utils.js";
+import { formatBytes } from "./utils.js";
 
 function withMergedNotes(
   result: WhisperTranscriptionResult,
@@ -54,10 +54,9 @@ export async function transcribeWithRemoteFallbacks(
 
   for (const [index, provider] of providers.entries()) {
     const remaining = providers.slice(index + 1);
-    if (run.source.kind === "file" && (provider === "openai" || provider === "fal")) {
+    if (run.source.kind === "file" && provider === "openai") {
       const source = run.source;
-      let partialRead = false;
-      if (provider === "openai" && fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
+      if (fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
         if (await isFfmpegAvailable()) {
           return withMergedNotes(
             await chunking.file(
@@ -68,26 +67,27 @@ export async function transcribeWithRemoteFallbacks(
             notes,
           );
         }
-        notes.push(
-          `Media too large for Whisper upload (${formatBytes(fileSize!)}); install ffmpeg to enable chunked transcription`,
+        const error = new Error(
+          `Media too large for OpenAI upload (${formatBytes(fileSize!)}). Install ffmpeg to enable chunked transcription.`,
         );
-        if (remaining.includes("deepgram")) {
+        notes.push(error.message);
+        lastFailure = { provider, error };
+        const eligible = remaining.filter(
+          (candidate) => candidate !== "fal" || source.mediaType.toLowerCase().startsWith("audio/"),
+        );
+        if (eligible.length) {
           notes.push(
-            `Falling back to ${formatCloudFallbackTargets(remaining)} without truncating the media`,
+            `Falling back to ${formatCloudFallbackTargets(eligible)} without truncating the media`,
           );
-          continue;
         }
-        partialRead = true;
+        continue;
       }
       run.source = {
         kind: "bytes",
-        bytes: partialRead
-          ? await readFirstBytes(source.filePath, MAX_OPENAI_UPLOAD_BYTES)
-          : new Uint8Array(await fs.readFile(source.filePath)),
+        bytes: await fs.readFile(source.filePath),
         mediaType: source.mediaType,
         filename: source.filename,
       };
-      lastFailure = null;
     }
 
     const attempt = await attemptRemoteProvider(
@@ -99,10 +99,7 @@ export async function transcribeWithRemoteFallbacks(
     if (attempt.kind === "skip") continue;
     lastFailure = { provider, error: attempt.error };
     const fallbacks = remaining.filter(
-      (candidate) =>
-        run.source.kind === "file" ||
-        candidate !== "fal" ||
-        run.source.mediaType.toLowerCase().startsWith("audio/"),
+      (candidate) => candidate !== "fal" || run.source.mediaType.toLowerCase().startsWith("audio/"),
     );
     if (fallbacks.length) {
       notes.push(

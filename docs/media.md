@@ -26,7 +26,7 @@ read_when:
 - `--video-mode transcript` prefers transcript-first media handling even when a page has text.
 - Direct media URLs (mp4/webm/m4a/etc) skip HTML and transcribe. Unknown codec metadata is allowed as a final download fallback; formats explicitly marked as having no audio are excluded.
 - Local audio/video files are routed through the same transcript-first pipeline.
-- `--diarize [auto|elevenlabs|openai]` adds speaker labels to local files and direct media URLs; `--identify-speakers`, anchors, profiles, and remembered mappings use the same naming pass as YouTube. Local files do not require `yt-dlp`. Local video is converted once to mono 16 kHz MP3 before upload, then reused if diarization falls back between providers.
+- `--diarize [auto|elevenlabs]` uses ElevenLabs Scribe v2 for speaker labels on local files and direct media URLs. Set `ELEVENLABS_API_KEY`. Speaker naming uses the same anchors, profiles and remembered mappings as YouTube. Local files need no `yt-dlp`. FFmpeg extracts mono 16 kHz MP3 from local video when available.
 - YouTube diarization selects audio-only media. Combined `--slides --diarize` downloads separate video-only and audio-only streams in one yt-dlp run, then shares the video with slide extraction.
 - YouTube still uses the YouTube transcript pipeline (captions → yt-dlp → Android VR direct audio fallback).
 - X/Twitter status URLs with detected video auto-switch to transcript-first (yt-dlp), even in auto mode.
@@ -34,9 +34,28 @@ read_when:
 - Loom share/embed recording URLs use the generic yt-dlp + transcription path. Explicit `--video-mode transcript` requests never fall back to Loom landing-page text; guarded daemon flows enable the external downloader only for strict Loom recording URLs in this explicit mode.
 - Local media files are capped at 2 GB. Remote podcast/media transcription downloads are capped at 512 MB by default and fail closed with `Remote media too large` even when the server omits or under-reports `Content-Length`; other remote media URLs are best-effort via yt-dlp.
 - Operators who accept the disk/DoS tradeoff for larger remote podcast/media files can opt in with `SUMMARIZE_REMOTE_MEDIA_MAX_BYTES=<positive integer byte limit>`. The override must be a finite positive integer byte count; fractional, sub-byte, or otherwise invalid values are ignored and the default 512 MB cap remains in effect.
-- Remote transcription providers: `ASSEMBLYAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` / `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `FAL_KEY`, `DEEPGRAM_API_KEY` (plus `GROQ_API_KEY` before local/remote fallback). Gemini defaults to `gemini-2.5-flash`; override with `SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL`. Deepgram defaults to `nova-3`; override with `SUMMARIZE_DEEPGRAM_TRANSCRIPTION_MODEL`. Diarization uses `ELEVENLABS_API_KEY` or `OPENAI_API_KEY`.
+- Remote transcription providers: `ASSEMBLYAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` / `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `FAL_KEY`, `DEEPGRAM_API_KEY` (plus `GROQ_API_KEY` before local/remote fallback). Gemini defaults to `gemini-2.5-flash`; override with `SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL`. Deepgram defaults to `nova-3`; override with `SUMMARIZE_DEEPGRAM_TRANSCRIPTION_MODEL`.
 - Gemini uses the Files API automatically for larger uploads.
 - FAL uploads and each AssemblyAI upload/submission have a ten-minute deadline that also covers reading response bodies. Their existing ten-minute processing allowance starts after upload (FAL) or submission (AssemblyAI), so uploading does not shorten transcription time.
+
+## OpenAI transcription
+
+OpenAI uses [`gpt-transcribe`](https://developers.openai.com/api/docs/guides/speech-to-text)
+for completed recordings. The API returns plain text and detected languages. Summarize
+uses the text and leaves input language detection automatic. `--language` controls summary
+output. This transcription path produces no speaker labels or timestamp segments.
+Existing timed captions and ElevenLabs speaker segments still work with `--timestamps`.
+
+Each upload is limited to 25 MB. Larger inputs are split into ten-minute MP3 chunks
+with FFmpeg. If splitting is unavailable, Summarize keeps oversized files on disk for
+configured FAL or Deepgram fallbacks, or reports an error. Podcast enclosures use a bounded temporary
+file so the actual recording size determines whether splitting is needed. Silent chunks are skipped. A recording with no
+speech produces an empty-transcript error.
+
+Use `OPENAI_WHISPER_BASE_URL` to select a separate compatible transcription endpoint.
+It takes precedence over `OPENAI_BASE_URL`. Compatible audio endpoints keep `whisper-1`.
+A general OpenRouter URL continues to use OpenAI for transcription. The text gateway
+setting `openai.baseUrl` alone leaves the audio destination unchanged.
 
 ## Bilibili CLI transcripts
 
