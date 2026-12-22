@@ -39,6 +39,39 @@ afterEach(() => {
   for (const home of configHomes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
+describe("parseSummarizeRequest diarization", () => {
+  it("rejects the retired provider before starting an unlabelled extraction", async () => {
+    const res = createResponse();
+    const parsed = await parseSummarizeRequest({
+      req: createJsonRequest({ url: "https://example.com/audio.mp3", diarize: " OpenAI " }),
+      res,
+      cors: {},
+      env: {},
+      resolveToolPath,
+    });
+    expect(parsed).toBeNull();
+    expect(res.writeHead).toHaveBeenCalledWith(400, expect.anything());
+    expect(res.end).toHaveBeenCalledWith(expect.stringMatching(/elevenlabs/i));
+  });
+  it("preserves a supported provider alongside unrelated invalid overrides", async () => {
+    const parsed = await parseSummarizeRequest({
+      req: createJsonRequest({
+        url: "https://example.com/audio.mp3",
+        diarize: "auto",
+        embeddedVideo: "unknown",
+      }),
+      res: createResponse(),
+      cors: {},
+      env: {},
+      resolveToolPath,
+    });
+    expect(parsed?.overrides).toMatchObject({
+      transcriptDiarization: "auto",
+      embeddedVideoMode: null,
+    });
+  });
+});
+
 describe("parseSummarizeRequest slides settings", () => {
   it.each([
     {

@@ -54,13 +54,9 @@ export async function transcribeWithRemoteFallbacks(
 
   for (const [index, provider] of providers.entries()) {
     const remaining = providers.slice(index + 1);
-    if (run.source.kind === "file" && (provider === "openai" || provider === "fal")) {
+    if (run.source.kind === "file" && provider === "openai") {
       const source = run.source;
-      if (provider === "fal" && !source.mediaType.toLowerCase().startsWith("audio/")) {
-        notes.push(`Skipping FAL transcription: unsupported mediaType ${source.mediaType}`);
-        continue;
-      }
-      if (provider === "openai" && fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
+      if (fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
         if (await isFfmpegAvailable()) {
           return withMergedNotes(
             await chunking.file(
@@ -76,16 +72,19 @@ export async function transcribeWithRemoteFallbacks(
         );
         notes.push(error.message);
         lastFailure = { provider, error };
-        if (remaining.length) {
+        const eligible = remaining.filter(
+          (candidate) => candidate !== "fal" || source.mediaType.toLowerCase().startsWith("audio/"),
+        );
+        if (eligible.length) {
           notes.push(
-            `Falling back to ${formatCloudFallbackTargets(remaining)} without truncating the media`,
+            `Falling back to ${formatCloudFallbackTargets(eligible)} without truncating the media`,
           );
         }
         continue;
       }
       run.source = {
         kind: "bytes",
-        bytes: new Uint8Array(await fs.readFile(source.filePath)),
+        bytes: await fs.readFile(source.filePath),
         mediaType: source.mediaType,
         filename: source.filename,
       };
@@ -100,10 +99,7 @@ export async function transcribeWithRemoteFallbacks(
     if (attempt.kind === "skip") continue;
     lastFailure = { provider, error: attempt.error };
     const fallbacks = remaining.filter(
-      (candidate) =>
-        run.source.kind === "file" ||
-        candidate !== "fal" ||
-        run.source.mediaType.toLowerCase().startsWith("audio/"),
+      (candidate) => candidate !== "fal" || run.source.mediaType.toLowerCase().startsWith("audio/"),
     );
     if (fallbacks.length) {
       notes.push(

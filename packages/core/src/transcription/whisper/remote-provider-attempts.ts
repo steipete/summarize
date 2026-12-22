@@ -1,3 +1,4 @@
+import { resolveOpenAiTranscription } from "../../openai/base-url.js";
 import { transcribeWithAssemblyAi, transcribeFileWithAssemblyAi } from "./assemblyai.js";
 import { cloudProviderLabel, type CloudProvider } from "./cloud-providers.js";
 import { MAX_OPENAI_UPLOAD_BYTES } from "./constants.js";
@@ -71,8 +72,11 @@ export async function attemptRemoteProvider(
               env: options.env,
             });
       case "fal":
-        if (source.kind !== "bytes") throw new Error("FAL transcription requires prepared bytes");
-        return transcribeWithFal(source.bytes, source.mediaType, options.falApiKey!);
+        return transcribeWithFal(
+          source.kind === "file" ? { filePath: source.filePath } : source.bytes,
+          source.mediaType,
+          options.falApiKey!,
+        );
     }
   });
 }
@@ -128,6 +132,9 @@ async function attemptOpenAi(
   const attempt = await transcribeWithDecodeRetry({
     source,
     provider: "openai",
+    // Skip silent native chunks without changing fallback for whole files or compatible servers.
+    allowSilence:
+      source.isChunk && resolveOpenAiTranscription({ env: options.env }).model === "gpt-transcribe",
     notes,
     transcribe: (input) =>
       transcribeWithOpenAi(input.bytes, input.mediaType, input.filename, options.openaiApiKey!, {

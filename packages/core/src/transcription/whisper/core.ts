@@ -82,16 +82,11 @@ async function transcribe(
         totalDurationSeconds: settings.totalDurationSeconds,
         onProgress: settings.onProgress,
         transcribeSegment: ({ bytes, filename }) =>
-          transcribeMediaWithWhisper({
-            ...settings,
-            bytes,
-            mediaType: "audio/mpeg",
-            filename,
+          transcribe(
+            { kind: "bytes", bytes, mediaType: "audio/mpeg", filename, isChunk: true },
+            { ...settings, diarization: null, totalDurationSeconds: null, onProgress: undefined },
             skipGroq,
-            diarization: null,
-            totalDurationSeconds: null,
-            onProgress: undefined,
-          }),
+          ),
       }),
     bytes: async (input) => {
       const filePath = join(tmpdir(), `summarize-whisper-${randomUUID()}`);

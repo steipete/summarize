@@ -47,8 +47,9 @@ output. This transcription path produces no speaker labels or timestamp segments
 Existing timed captions and ElevenLabs speaker segments still work with `--timestamps`.
 
 Each upload is limited to 25 MB. Larger inputs are split into ten-minute MP3 chunks
-with FFmpeg. If splitting is unavailable, Summarize tries any remaining providers with
-the full recording or reports an error. Silent chunks are skipped. A recording with no
+with FFmpeg. If splitting is unavailable, Summarize keeps oversized files on disk for
+configured FAL or Deepgram fallbacks, or reports an error. Podcast enclosures use a bounded temporary
+file so the actual recording size determines whether splitting is needed. Silent chunks are skipped. A recording with no
 speech produces an empty-transcript error.
 
 Use `OPENAI_WHISPER_BASE_URL` to select a separate compatible transcription endpoint.

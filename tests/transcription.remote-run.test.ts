@@ -127,6 +127,17 @@ describe("source-aware remote transcription", () => {
     expect(mocks.fal).not.toHaveBeenCalled();
   });
 
+  it("keeps oversized files on disk for FAL after OpenAI cannot split them", async () => {
+    mocks.stat.mockResolvedValue({ size: 512 * 1024 * 1024 });
+    mocks.fal.mockResolvedValue("Full recording.");
+    const run = createRun({ openaiApiKey: "test", falApiKey: "test" });
+    const result = await transcribeWithRemoteFallbacks(run, chunking);
+    expect(mocks.readFile).not.toHaveBeenCalled();
+    expect(mocks.openai).not.toHaveBeenCalled();
+    expect(mocks.fal).toHaveBeenCalledWith({ filePath: "/media.mp3" }, "audio/mpeg", "test");
+    expect(result.text).toBe("Full recording.");
+  });
+
   it("treats a failed chunk result as terminal instead of retrying another provider", async () => {
     mocks.ffmpeg.mockResolvedValue(true);
     const failure = new Error("chunk failed");

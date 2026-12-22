@@ -60,7 +60,6 @@ export async function transcribeMediaUrl({
     onProgress: ProviderFetchOptions["onProgress"] | null;
   } | null;
 }): Promise<TranscriptionResult> {
-  const canChunk = await isFfmpegAvailable();
   const effectiveTranscription = resolveTranscriptionConfig({ transcription });
   const effectiveEnv = effectiveTranscription.env ?? process.env;
   const remoteMediaMaxBytes = effectiveTranscription.remoteMediaMaxBytes ?? MAX_REMOTE_MEDIA_BYTES;
@@ -85,12 +84,12 @@ export async function transcribeMediaUrl({
     mediaKind: "audio",
     totalBytes,
   });
-  const shouldUseDeepgramFileUpload =
-    Boolean(effectiveTranscription.deepgramApiKey) &&
-    (head.contentLength === null || head.contentLength > MAX_OPENAI_UPLOAD_BYTES);
-  const shouldTranscribeInMemory =
-    !shouldUseDeepgramFileUpload &&
-    (!canChunk || (head.contentLength !== null && head.contentLength <= MAX_OPENAI_UPLOAD_BYTES));
+  // A range based on an understated HEAD would silently truncate an OpenAI upload.
+  const smallEnclosure = totalBytes !== null && totalBytes <= MAX_OPENAI_UPLOAD_BYTES;
+  const canChunk = await isFfmpegAvailable();
+  const downloadFullFile =
+    Boolean(effectiveTranscription.openaiApiKey) ||
+    (!smallEnclosure && (canChunk || Boolean(effectiveTranscription.deepgramApiKey)));
   const onDownloadProgress = (downloadedBytes: number) =>
     progress?.onProgress?.({
       kind: "transcript-media-download-progress",
@@ -100,27 +99,29 @@ export async function transcribeMediaUrl({
       totalBytes,
       mediaKind: "audio",
     });
-  const tmpFile = shouldTranscribeInMemory
-    ? null
-    : join(tmpdir(), `summarize-podcast-${randomUUID()}.bin`);
+  const tmpFile = downloadFullFile ? join(tmpdir(), `summarize-podcast-${randomUUID()}.bin`) : null;
   try {
-    const source: { bytes: Uint8Array } | { filePath: string } = tmpFile
-      ? { filePath: tmpFile }
-      : {
-          bytes: await downloadCappedBytes(fetchImpl, url, MAX_OPENAI_UPLOAD_BYTES, {
-            rejectAboveBytes: remoteMediaMaxBytes,
-            totalBytes,
-            onProgress: onDownloadProgress,
-          }),
-        };
-    const downloadedBytes =
-      "bytes" in source
-        ? source.bytes.byteLength
-        : await downloadToFile(fetchImpl, url, source.filePath, {
-            maxBytes: remoteMediaMaxBytes,
-            totalBytes,
-            onProgress: onDownloadProgress,
-          });
+    let source: { bytes: Uint8Array } | { filePath: string };
+    let downloadedBytes: number;
+    if (tmpFile) {
+      downloadedBytes = await downloadToFile(fetchImpl, url, tmpFile, {
+        maxBytes: remoteMediaMaxBytes,
+        totalBytes,
+        onProgress: onDownloadProgress,
+      });
+      source =
+        smallEnclosure && downloadedBytes <= MAX_OPENAI_UPLOAD_BYTES
+          ? { bytes: await fs.readFile(tmpFile) }
+          : { filePath: tmpFile };
+    } else {
+      const bytes = await downloadCappedBytes(fetchImpl, url, MAX_OPENAI_UPLOAD_BYTES, {
+        rejectAboveBytes: remoteMediaMaxBytes,
+        totalBytes,
+        onProgress: onDownloadProgress,
+      });
+      downloadedBytes = bytes.byteLength;
+      source = { bytes };
+    }
     progress?.onProgress?.({
       kind: "transcript-media-download-done",
       url: progress.url,
@@ -142,7 +143,7 @@ export async function transcribeMediaUrl({
       totalDurationSeconds,
       parts: null,
     });
-    if ("bytes" in source && !canChunk) {
+    if (!tmpFile && "bytes" in source && !canChunk) {
       notes.push(
         `Transcribed first ${formatBytes(source.bytes.byteLength)} only (ffmpeg not available)`,
       );

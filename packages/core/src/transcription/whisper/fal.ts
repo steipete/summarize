@@ -1,16 +1,20 @@
+import { openAsBlob } from "node:fs";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { createFalClient } from "./fal-client.js";
 import { toArrayBuffer } from "./utils.js";
 
 export async function transcribeWithFal(
-  bytes: Uint8Array,
+  source: Uint8Array | { filePath: string },
   mediaType: string,
   apiKey: string,
   options?: { fetchImpl?: typeof fetch; timeoutMs?: number },
 ): Promise<string | null> {
   const fal = createFalClient({ credentials: apiKey, fetchImpl: options?.fetchImpl });
   const timeoutMs = options?.timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS;
-  const blob = new Blob([toArrayBuffer(bytes)], { type: mediaType });
+  const blob =
+    "filePath" in source
+      ? await openAsBlob(source.filePath, { type: mediaType })
+      : new Blob([toArrayBuffer(source)], { type: mediaType });
   const audioUrl = await withFalDeadline(timeoutMs, (signal) => fal.storage.upload(blob, signal));
   const result = await withFalDeadline(timeoutMs, (signal) =>
     fal.subscribe("fal-ai/wizper", {

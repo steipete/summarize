@@ -57,7 +57,7 @@ describe("podcast transcript provider - streaming download branches", () => {
     vi.stubEnv("SUMMARIZE_DISABLE_FFMPEG_WASM", "1");
   });
 
-  it("handles downloadCappedBytes stream edge cases (undefined chunks, slice, cancel errors)", async () => {
+  it("rejects oversized streamed audio without FFmpeg despite empty chunks and cancel errors", async () => {
     const { fetchTranscript } = await importPodcastProviderWithFfmpeg("ffmpeg-missing");
     const enclosureUrl = "https://example.com/episode.mp3";
     const xml = `<rss><channel><item><enclosure url="${enclosureUrl}" type="audio/mpeg"/></item></channel></rss>`;
@@ -106,8 +106,9 @@ describe("podcast transcript provider - streaming download branches", () => {
         { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
         { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
       );
-      expect(result.source).toBe("whisper");
-      expect(result.text).toBe("ok");
+      expect(result.text).toBeNull();
+      expect(result.notes).toMatch(/install ffmpeg/i);
+      expect(openaiFetch).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       vi.doUnmock("node:child_process");

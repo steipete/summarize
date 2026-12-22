@@ -128,6 +128,20 @@ export async function parseSummarizeRequest({
   const format: "text" | "markdown" =
     formatRaw === "markdown" || formatRaw === "md" ? "markdown" : "text";
   const overrides = resolveRunOverrides(obj);
+  // A dropped speaker preference would silently start an unlabelled run.
+  if (typeof obj.diarize === "string" && obj.diarize.trim() && !overrides.transcriptDiarization) {
+    json(
+      res,
+      400,
+      {
+        ok: false,
+        error:
+          "Unsupported diarization provider. Use ElevenLabs (auto or elevenlabs) with ELEVENLABS_API_KEY.",
+      },
+      cors,
+    );
+    return null;
+  }
   const diagnostics = parseDiagnostics(obj.diagnostics);
   const hasText = Boolean(textContent.trim());
 

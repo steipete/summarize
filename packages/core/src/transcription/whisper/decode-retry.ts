@@ -2,8 +2,6 @@ import { isFfmpegAvailable, transcodeBytesToMp3 } from "./ffmpeg.js";
 import type { ProviderResult, TranscriptionBytes } from "./request.js";
 import { wrapError } from "./utils.js";
 
-export class EmptyTranscriptError extends Error {}
-
 export function isMediaDecodeError(error: Error): boolean {
   const msg = error.message.toLowerCase();
   return (
@@ -18,15 +16,17 @@ export async function transcribeWithDecodeRetry({
   provider,
   notes,
   transcribe,
+  allowSilence = false,
 }: {
   source: TranscriptionBytes;
   provider: "groq" | "openai";
   notes: string[];
+  allowSilence?: boolean;
   transcribe: (source: TranscriptionBytes) => Promise<string | null>;
 }): Promise<ProviderResult & { source: TranscriptionBytes }> {
   const label = provider === "groq" ? "Groq" : "OpenAI";
   const success = (
-    text: string,
+    text: string | null,
     input = source,
   ): ProviderResult & { source: TranscriptionBytes } => ({
     kind: "result",
@@ -36,8 +36,8 @@ export async function transcribeWithDecodeRetry({
   let failure: Error;
   try {
     const text = await transcribe(source);
-    if (text) return success(text);
-    failure = new EmptyTranscriptError(`${label} transcription returned empty text`);
+    if (text || allowSilence) return success(text);
+    failure = new Error(`${label} transcription returned empty text`);
   } catch (error) {
     failure = wrapError(`${label} transcription failed`, error);
   }
@@ -52,10 +52,8 @@ export async function transcribeWithDecodeRetry({
           filename: "audio.mp3",
         };
         const text = await transcribe(converted);
-        if (text) return success(text, converted);
-        failure = new EmptyTranscriptError(
-          `${label} transcription returned empty text after ffmpeg transcode`,
-        );
+        if (text || allowSilence) return success(text, converted);
+        failure = new Error(`${label} transcription returned empty text after ffmpeg transcode`);
         source = converted;
       } catch (error) {
         notes.push(

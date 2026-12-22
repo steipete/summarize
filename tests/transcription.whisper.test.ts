@@ -481,17 +481,99 @@ describe("transcription/whisper", () => {
           mediaType: "audio/wav",
           filename: "input.wav",
           openaiApiKey: "test",
+          deepgramApiKey: second ? "test" : null,
           groqApiKey: null,
           falApiKey: null,
           env: { SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1" },
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls.every(([url]) => String(url).includes("api.openai.com"))).toBe(
+          true,
+        );
         expect(result.text).toBe(expected);
         if (error) expect(result.error?.message).toContain(error);
         else expect(result.error).toBeNull();
       } finally {
         vi.unstubAllGlobals();
         vi.doUnmock("node:child_process");
+      }
+    },
+  );
+
+  it("retains fallback for empty chunks from compatible servers", async () => {
+    const whisper = await importWhisperWithMockFfmpeg();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("api.deepgram.com"))
+        return Response.json({
+          results: {
+            channels: [{ alternatives: [{ transcript: "Recovered speech." }] }],
+            utterances: [],
+          },
+        });
+      return Response.json({ text: "" });
+    });
+    try {
+      vi.stubGlobal("fetch", fetchMock);
+      const result = await whisper.transcribeMediaWithWhisper({
+        bytes: new Uint8Array(25_000_001),
+        mediaType: "audio/wav",
+        filename: "input.wav",
+        openaiApiKey: "test",
+        deepgramApiKey: "test",
+        groqApiKey: null,
+        falApiKey: null,
+        env: {
+          SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1",
+          OPENAI_WHISPER_BASE_URL: "https://proxy.example/v1",
+        },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(result.text).toBe("Recovered speech.\n\nRecovered speech.");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.doUnmock("node:child_process");
+    }
+  });
+
+  it.each(["bytes", "file"])(
+    "keeps full audio for FAL when OpenAI cannot chunk %s",
+    async (kind) => {
+      const whisper = await importWhisperWithNoFfmpeg();
+      const dir = await mkdtemp(join(tmpdir(), "summarize-fal-"));
+      const path = join(dir, "audio.mp3");
+      const size = whisper.MAX_OPENAI_UPLOAD_BYTES + 1;
+      const upload = vi.fn(async (blob: Blob) => {
+        expect(blob.size).toBe(size);
+        expect(blob.type).toBe("audio/mpeg");
+        expect(new Uint8Array(await blob.slice(-1).arrayBuffer())).toEqual(new Uint8Array([42]));
+        return "https://fal.example/fixture";
+      });
+      falMocks.createFalClient.mockReturnValue({
+        storage: { upload },
+        subscribe: async () => ({ data: { text: "Full audio." } }),
+      });
+      try {
+        const bytes = new Uint8Array(size);
+        bytes[size - 1] = 42;
+        const options = {
+          filename: "audio.mp3",
+          mediaType: "audio/mpeg",
+          openaiApiKey: "test",
+          falApiKey: "test",
+          groqApiKey: null,
+          env: { SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "1" },
+        };
+        if (kind === "file") await writeFile(path, bytes);
+        const result =
+          kind === "file"
+            ? await whisper.transcribeMediaFileWithWhisper({ ...options, filePath: path })
+            : await whisper.transcribeMediaWithWhisper({ ...options, bytes });
+        expect(result.text).toBe("Full audio.");
+        expect(upload).toHaveBeenCalledOnce();
+      } finally {
+        vi.doUnmock("node:child_process");
+        falMocks.createFalClient.mockReset();
+        await rm(dir, { recursive: true, force: true });
       }
     },
   );
