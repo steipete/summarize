@@ -256,6 +256,6 @@
   "service.healthUnreachable": "Daemon not reachable at {address}",
   "error.githubModelsRetired": "The github-copilot provider is retired: GitHub Models shut down on July 30, 2026. Choose another provider in your model setting. GitHub Copilot CLI remains available as cli/copilot.",
   "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Use a CLI provider: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (equivalent to --model cli/<provider>). If omitted, use auto selection with CLI enabled.",
-  "error.optionValue": "{flag} needs a value. Use {option}=value for a leading dash or put -- before a positional argument.",
-  "error.blankArgument": "Supply a nonblank argument. Put -- before a path starting with a dash."
+  "error.optionValue": "{flag} needs a value. Use {option}=value to pass a literal flag.",
+  "error.blankArgument": "Supply a nonblank argument."
 }

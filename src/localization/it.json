@@ -256,6 +256,6 @@
   "service.healthUnreachable": "Daemon non raggiungibile su {address}",
   "error.githubModelsRetired": "Il provider github-copilot è stato ritirato: GitHub Models è stato disattivato il 30 luglio 2026. Scegli un altro provider nelle impostazioni del modello. GitHub Copilot CLI resta disponibile come cli/copilot.",
   "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Usa un fornitore CLI: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (equivale a --model cli/<provider>). Se omesso, selezione automatica con CLI abilitata.",
-  "error.optionValue": "{flag} richiede un valore. Usa {option}=valore se inizia con un trattino o inserisci -- prima di un argomento posizionale.",
-  "error.blankArgument": "Specifica un argomento non vuoto. Inserisci -- prima di un percorso che inizia con un trattino."
+  "error.optionValue": "{flag} richiede un valore. Usa {option}=valore per passare un’opzione come valore letterale.",
+  "error.blankArgument": "Specifica un argomento non vuoto."
 }

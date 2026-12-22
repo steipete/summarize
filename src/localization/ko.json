@@ -256,6 +256,6 @@
   "service.healthUnreachable": "{address}의 데몬에 연결할 수 없습니다",
   "error.githubModelsRetired": "github-copilot 공급자는 종료되었습니다. GitHub Models는 2026년 7월 30일에 종료되었습니다. 모델 설정에서 다른 공급자를 선택하세요. GitHub Copilot CLI는 cli/copilot으로 계속 사용할 수 있습니다.",
   "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "CLI 제공업체 사용: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (--model cli/<provider>와 동일). 생략하면 CLI를 활성화한 자동 선택을 사용합니다.",
-  "error.optionValue": "{flag}에 값이 필요합니다. 하이픈으로 시작하는 값은 {option}=값 형식으로 지정하거나 위치 인수 앞에 -- 를 넣으세요.",
-  "error.blankArgument": "공백이 아닌 인수를 입력하세요. 하이픈으로 시작하는 경로 앞에 -- 를 넣으세요."
+  "error.optionValue": "{flag}에 값이 필요합니다. 플래그를 그대로 값으로 전달하려면 {option}=값 형식을 사용하세요.",
+  "error.blankArgument": "공백이 아닌 인수를 입력하세요."
 }

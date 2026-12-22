@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { isDirectMediaUrl } from "@steipete/summarize-core/content/url";
 import { clearCacheFiles, DEFAULT_CACHE_MAX_MB, resolveCachePath } from "../cache.js";
+import { separateCliValue } from "../cli-args.js";
 import { loadSummarizeConfig } from "../config.js";
 import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import { formatVersionLine } from "../version.js";
@@ -32,7 +33,7 @@ export function stripCliLocaleArgs(argv: readonly string[]): string[] {
       break;
     }
     if (arg === "--locale") {
-      if (argv[index + 1] !== undefined && !argv[index + 1].startsWith("-")) index++;
+      if (separateCliValue(argv[index + 1]) !== undefined) index++;
       continue;
     }
     if (arg.startsWith("--locale=")) continue;

@@ -256,6 +256,6 @@
   "service.healthUnreachable": "Der Hintergrunddienst ist unter {address} nicht erreichbar",
   "error.githubModelsRetired": "Der Anbieter github-copilot wurde eingestellt: GitHub Models wurde am 30. Juli 2026 abgeschaltet. Wähle einen anderen Anbieter in den Modelleinstellungen. GitHub Copilot CLI ist weiterhin als cli/copilot verfügbar.",
   "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "CLI-Anbieter verwenden: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (entspricht --model cli/<provider>). Ohne Anbieterangabe wird automatisch gewählt; CLIs werden dabei berücksichtigt.",
-  "error.optionValue": "{flag} benötigt einen Wert. Verwende {option}=Wert bei einem führenden Bindestrich oder setze -- vor ein Positionsargument.",
-  "error.blankArgument": "Gib ein nicht leeres Argument an. Setze -- vor einen Pfad, der mit einem Bindestrich beginnt."
+  "error.optionValue": "{flag} benötigt einen Wert. Verwende {option}=Wert, um eine Option als Wert zu übergeben.",
+  "error.blankArgument": "Gib ein nicht leeres Argument an."
 }
