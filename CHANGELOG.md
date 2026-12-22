@@ -2,6 +2,7 @@
 
 ## 0.29.3 - Unreleased
 
+- CLI: transcribe Bilibili BV videos with `--video-mode transcript`, including language-prefixed links and the selected `?p=` part (#541, thanks @vincent-peng).
 - YouTube: keep Apify tokens out of request URLs by sending them in the Authorization header (#579, thanks @ofri-peretz).
 
 ## 0.29.2 - 2026-12-21

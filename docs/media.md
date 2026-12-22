@@ -38,6 +38,25 @@ read_when:
 - Gemini uses the Files API automatically for larger uploads.
 - FAL uploads and each AssemblyAI upload/submission have a ten-minute deadline that also covers reading response bodies. Their existing ten-minute processing allowance starts after upload (FAL) or submission (AssemblyAI), so uploading does not shorten transcription time.
 
+## Bilibili CLI transcripts
+
+Use explicit transcript mode for standard Bilibili BV video URLs.
+
+```sh
+summarize "https://www.bilibili.com/video/BV1js411R7qA/" --video-mode transcript
+summarize "https://www.bilibili.com/video/BV1js411R7qA/?p=2" --video-mode transcript --extract --timestamps
+```
+
+Language-prefixed video URLs such as `/en/video/`, `/zh-Hans/video/`, and `/zh-Hant/video/` are normalized to the recording URL. Use a single positive integer for `p` to select a part. Invalid or duplicate values produce an error. This path excludes playlists, short links, and livestreams.
+
+This path downloads audio with `yt-dlp` and uses the configured transcription provider. The minimum tested `yt-dlp` version is **2026.12.12**. You also need `ffmpeg` and a local or cloud transcriber. `YT_DLP_PATH` can select a user-managed downloader. Bilibili downloads use 1 MiB HTTP chunks to handle media CDNs that reject non-ranged requests with HTTP 567.
+
+Cookie access is optional. Public videos may work anonymously. When a session is required, explicitly set `SUMMARIZE_YT_DLP_COOKIES_FROM_BROWSER=chrome` or a yt-dlp browser/profile selector such as `chrome:Profile 1`. `YT_DLP_COOKIES_FROM_BROWSER` is also accepted. No browser is selected automatically.
+
+If the download or transcription fails, explicit transcript mode reports an error without falling back to the page description. Auto mode retains page extraction. This CLI path does not add browser-only subtitle retrieval or enable external downloaders in guarded daemon requests.
+
+If you see `Unable to extract initial state`, upgrade `yt-dlp`. Stock 2026.10.21 failed on the tested videos.
+
 ## Shared helpers
 
 - Transcription normalizes file and byte inputs into one run with shared settings and accumulated notes. Local and remote providers share dispatch and result handling; native-file providers keep lazy file access. Groq/OpenAI share decode retries, while upload limits, chunking, and preservation of full input for later providers remain explicit source-specific policies.
