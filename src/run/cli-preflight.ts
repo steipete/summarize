@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { validateCliValues } from "../cli-args.js";
+import { normalizeCliValues } from "../cli-args.js";
 import { CliError, resolveCliLocaleFromArgs, type CliLocale } from "../locale.js";
 import { refreshFree } from "../refresh-free.js";
 import {
@@ -139,14 +139,14 @@ export function parseCliProgram(ctx: HelpContext): Command | null {
     for (const argument of program.registeredArguments) argument.argOptional();
   });
   // Validate the original order so stripping --locale cannot hide a missing value.
-  validateCliValues(program, normalizedArgv);
+  const parsed = normalizeCliValues(program, normalizedArgv);
   if (nested && !path) {
     if (sub && topic === "transcriber")
       throw new CliError("error.transcriberCommand", { subcommand: sub });
     showHelp(ctx, topic);
     throw Object.assign(new Error(topic), { exitCode: 1, silent: true });
   }
-  program.parse(path ? argv.slice(commandSize) : normalizedArgv, { from: "user" });
+  program.parse(path ? stripCliLocaleArgs(parsed).slice(commandSize) : parsed, { from: "user" });
   return program;
 }
 

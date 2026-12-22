@@ -256,6 +256,6 @@
   "service.healthUnreachable": "Demon niedostępny pod adresem {address}",
   "error.githubModelsRetired": "Dostawca github-copilot został wycofany: GitHub Models zamknięto 30 lipca 2026 r. Wybierz innego dostawcę w ustawieniach modelu. GitHub Copilot CLI pozostaje dostępny jako cli/copilot.",
   "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Użyj dostawcy CLI: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (odpowiednik --model cli/<provider>). Jeśli pominięto: automatyczny wybór z włączonym CLI.",
-  "error.optionValue": "{flag} wymaga wartości. Użyj {option}=wartość, jeśli zaczyna się ona łącznikiem, lub wpisz -- przed argumentem pozycyjnym.",
-  "error.blankArgument": "Podaj niepusty argument. Wpisz -- przed ścieżką zaczynającą się łącznikiem."
+  "error.optionValue": "{flag} wymaga wartości. Użyj {option}=wartość, aby przekazać flagę jako dosłowną wartość.",
+  "error.blankArgument": "Podaj niepusty argument."
 }

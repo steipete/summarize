@@ -8,38 +8,53 @@ export function hasFlag(argv: readonly string[], ...names: string[]): boolean {
 // No CLI option currently documents an empty string as a clearing operation.
 const allowEmpty: ReadonlySet<string> = new Set();
 
-// Commander treats negative numbers and a lone dash as operands, even before --.
-const negativeNumber = /^-(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/i;
+function findOption(program: Command, flag: string) {
+  return program.options.find((option) => option.short === flag || option.long === flag);
+}
 
-export function validateCliValues(program: Command, argv: readonly string[]) {
+export function separateCliValue(token: string | undefined, program?: Command) {
+  if (token === undefined || token === "--" || /^--[A-Za-z][A-Za-z0-9-]*(=.*)?$/.test(token))
+    return undefined;
+  const [name] = token.split("=", 1);
+  if (name === "-h" || name === "--help" || (program && findOption(program, name)))
+    return undefined;
+  return token;
+}
+
+export function normalizeCliValues(program: Command, argv: readonly string[]): string[] {
+  const args: string[] = [];
   let positional = false;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
     if (!arg.trim()) throw new CliError("error.blankArgument");
     if (arg === "--") positional = true;
-    if (positional || !arg.startsWith("-")) continue;
-
-    // Commander accepts both --long=value and attached short values (-odir).
-    const short = !arg.startsWith("--");
-    const flag = short ? arg.slice(0, 2) : arg.split("=", 1)[0];
-    const option = program.options.find((item) => item.short === flag || item.long === flag);
-    if (!option && negativeNumber.test(arg)) throw new CliError("error.blankArgument");
-    if (!option?.required && !option?.optional) continue;
-    const inline = flag !== arg;
-    const value = inline ? arg.slice(flag.length).replace(/^=/, "") : argv[index + 1];
-    const dashValue = value?.startsWith("-") && (!inline || short);
-    if (
-      option.optional &&
-      !inline &&
-      (value === undefined || (dashValue && value !== "-" && !negativeNumber.test(value)))
-    )
+    const flag = arg.startsWith("--") ? arg.split("=", 1)[0] : arg.slice(0, 2);
+    const option = positional ? undefined : findOption(program, flag);
+    if (!option?.required && !option?.optional) {
+      args.push(arg);
       continue;
+    }
+
+    const inline = flag !== arg;
+    const value = inline
+      ? arg.slice(flag.length).replace(/^=/, "")
+      : separateCliValue(argv[index + 1], program);
+    if (value === undefined && option.optional) {
+      args.push(flag);
+      continue;
+    }
     const name = option.long ?? flag;
-    if (value === undefined || dashValue || (!value.trim() && !allowEmpty.has(name))) {
-      if (name === "--locale" && !value?.startsWith("-"))
-        throw new CliError("error.localeRequired");
+    if (value === undefined || (!value.trim() && !allowEmpty.has(name))) {
+      if (name === "--locale") throw new CliError("error.localeRequired");
       throw new CliError("error.optionValue", { flag, option: name });
     }
-    if (!inline) index++;
+    if (inline) {
+      args.push(arg);
+      continue;
+    }
+    // Commander otherwise treats dash-leading text after optional flags as another option.
+    args.push(option.long ? `${option.long}=${value}` : `${flag}${value}`);
+    index++;
   }
+  return args;
 }

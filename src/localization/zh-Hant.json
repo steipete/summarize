@@ -256,6 +256,6 @@
   "service.healthUnreachable": "無法連線至 {address} 的常駐程式",
   "error.githubModelsRetired": "github-copilot 供應商已停用：GitHub Models 已於 2026 年 7 月 30 日關閉。請在模型設定中選擇其他供應商。GitHub Copilot CLI 仍可透過 cli/copilot 使用。",
   "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用 CLI 供應商：claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（相當於 --model cli/<provider>）。省略供應商時，會在包含 CLI 的範圍內自動選擇。",
-  "error.optionValue": "{flag} 需要一個值。如果值以連字號開頭，請使用 {option}=值，或在位置引數前加上 --。",
-  "error.blankArgument": "請提供非空白引數。在以連字號開頭的路徑前加上 --。"
+  "error.optionValue": "{flag} 需要一個值。若要將選項本身當作值傳入，請使用 {option}=值。",
+  "error.blankArgument": "請提供非空白引數。"
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { normalizeCliValues } from "../src/cli-args.js";
 import { captureStream as collectStream } from "./helpers/streams.js";
 
 const refreshFree = vi.hoisted(() => vi.fn<typeof import("../src/refresh-free.js").refreshFree>());
@@ -104,19 +105,42 @@ describe("registered CLI arguments", () => {
           expect(stderr.getText()).toBe("");
         }
       });
-      it.each(options.filter(({ option }) => option.required || option.optional))(
-        "rejects blank $flag values",
+      const valueOptions = options.filter(({ option }) => option.required || option.optional);
+      it.each(valueOptions)(
+        "binds separate dash values to $flag before type validation",
         ({ flag, option }) => {
-          const cases = [[flag, ""], [flag, " \t"], [flag + "="], [flag + "=  "]];
-          if (option.required) cases.push([flag], [flag, "--other"]);
-          for (const values of cases) {
-            expect(
-              () => parseCliProgram(context(...prefix, ...values).ctx),
-              JSON.stringify(values),
-            ).toThrow(flag);
+          for (const value of [
+            "-1.5",
+            "-1001234567",
+            "- first item",
+            "-foo bar",
+            "-5d",
+            "- one\n- two",
+          ]) {
+            expect(normalizeCliValues(program, [flag, value])).toEqual([`${option.long}=${value}`]);
           }
         },
       );
+      it.each(valueOptions)("keeps other flags separate from $flag", ({ flag, option }) => {
+        const names = [...options.map((item) => item.flag), "--help", "-h", "--unknown-flag"];
+        for (const name of names) {
+          for (const next of [name, name + "=value"]) {
+            const parse = () => normalizeCliValues(program, [flag, next, "value"]);
+            if (option.optional) expect(parse()[0]).toBe(flag);
+            else expect(parse, next).toThrow(flag);
+          }
+        }
+      });
+      it.each(valueOptions)("rejects blank $flag values", ({ flag, option }) => {
+        const cases = [[flag, ""], [flag, " \t"], [flag + "="], [flag + "=  "]];
+        if (option.required) cases.push([flag], [flag, "--other"]);
+        for (const values of cases) {
+          expect(
+            () => parseCliProgram(context(...prefix, ...values).ctx),
+            JSON.stringify(values),
+          ).toThrow(flag);
+        }
+      });
       for (const argument of program.registeredArguments) {
         const name = argument.name();
         if (argument.required) {
@@ -139,26 +163,39 @@ describe("registered CLI arguments", () => {
   it("does not look for help in literal targets after an unknown flag", () => {
     expect(() => parseCliProgram(context("--extarct", "--", "--help").ctx)).toThrow("--extarct");
   });
-  it("rejects dash-leading values consumed by Commander", () => {
-    expect(() => parseCliProgram(context("note.txt", "--cli", "-").ctx)).toThrow("--cli=value");
-    expect(() => parseCliProgram(context("note.txt", "--cli", "-1").ctx)).toThrow("--cli=value");
-    expect(() => parseCliProgram(context("slides", "clip.mp4", "-o-archive").ctx)).toThrow(
-      "--output=value",
+  it("distinguishes long option typos from literal text", () => {
+    expect(() => parseCliProgram(context("--prompt", "--jsn", "note.txt").ctx)).toThrow(
+      "--prompt needs a value",
+    );
+    const literal = "--not_a_flag=example";
+    expect(parseCliProgram(context("--prompt", literal, "note.txt").ctx)?.opts().prompt).toBe(
+      literal,
     );
   });
-  it("requires -- for negative numeric targets and preserves stdin", () => {
-    expect(() => parseCliProgram(context("--extract", "-1").ctx)).toThrow("Put --");
-    expect(parseCliProgram(context("--extract", "--", "-1").ctx)?.args).toEqual(["-1"]);
-    expect(parseCliProgram(context("--extract", "-").ctx)?.args).toEqual(["-"]);
-    expect(parseCliProgram(context("--cli", "--", "-").ctx)?.args).toEqual(["-"]);
+  it("passes dash values through Commander for required and optional options", () => {
+    expect(parseCliProgram(context("note.txt", "--cli", "-foo bar").ctx)?.opts().cli).toBe(
+      "-foo bar",
+    );
+    expect(parseCliProgram(context("slides", "clip.mp4", "-o=archive").ctx)?.opts().output).toBe(
+      "=archive",
+    );
+    expect(parseCliProgram(context("slides", "clip.mp4", "-o-archive").ctx)?.opts().output).toBe(
+      "-archive",
+    );
+    expect(
+      parseCliProgram(context("--locale", "-1", "slides", "clip.mp4", "-o", "-archive").ctx)?.opts()
+        .output,
+    ).toBe("-archive");
+    expect(parseCliProgram(context("--prompt", "-o", "note.txt").ctx)?.opts().prompt).toBe("-o");
+    expect(parseCliProgram(context("--prompt", "--two words", "note.txt").ctx)?.opts().prompt).toBe(
+      "--two words",
+    );
+    expect(parseCliProgram(context("--prompt=--json", "note.txt").ctx)?.opts().prompt).toBe(
+      "--json",
+    );
   });
-  it("requires inline syntax for a dash-leading prompt", () => {
-    expect(() => parseCliProgram(context("note.txt", "--prompt", "- List facts").ctx)).toThrow(
-      "--prompt=value",
-    );
-    expect(parseCliProgram(context("note.txt", "--prompt=- List facts").ctx)?.opts().prompt).toBe(
-      "- List facts",
-    );
+  it.each(["-1", "-1.5", "-1001234567", "first item", "-"])("preserves positional %s", (value) => {
+    expect(parseCliProgram(context("--extract", value).ctx)?.args).toEqual([value]);
   });
   it("preserves literal dashes and optional flags", () => {
     const program = parseCliProgram(
