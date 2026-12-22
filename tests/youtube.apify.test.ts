@@ -44,4 +44,15 @@ describe("YouTube Apify transcript provider", () => {
       await fetchTranscriptWithApify(fetchNotArray as unknown as typeof fetch, "TOKEN", "url"),
     ).toBeNull();
   });
+
+  it("sends the token in the Authorization header, not the URL", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json([], { status: 200 }),
+    );
+    await fetchTranscriptWithApify(fetchMock as unknown as typeof fetch, "TOKEN", "url");
+
+    const [input, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(input)).not.toContain("TOKEN");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer TOKEN");
+  });
 });

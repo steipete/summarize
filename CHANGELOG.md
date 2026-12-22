@@ -2,6 +2,8 @@
 
 ## 0.29.3 - Unreleased
 
+- YouTube: keep Apify tokens out of request URLs by sending them in the Authorization header (#579, thanks @ofri-peretz).
+
 ## 0.29.2 - 2026-12-21
 
 **Highlights:** Podcast episodes with published Podcasting 2.0 JSON transcripts now retain speaker names and timestamps without audio transcription. This release also includes two minimatch security fixes for extension tooling.

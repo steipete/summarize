@@ -32,10 +32,13 @@ export const fetchTranscriptWithApify = async (
   try {
     const response = await fetchWithTimeout(
       fetchImpl,
-      `https://api.apify.com/v2/acts/${PINTO_YOUTUBE_TRANSCRIPT_SCRAPER_ACTOR}/run-sync-get-dataset-items?token=${apifyApiToken}`,
+      `https://api.apify.com/v2/acts/${PINTO_YOUTUBE_TRANSCRIPT_SCRAPER_ACTOR}/run-sync-get-dataset-items`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${apifyApiToken}`,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           videoUrl: url,
         }),
