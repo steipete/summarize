@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.29.3 - Unreleased
+## 0.30.1 - Unreleased
+
+## 0.30.0 - 2026-12-22
+
+**Highlights:** OpenAI speaker labels are gone. Switch to ElevenLabs with `--diarize elevenlabs`. OpenAI retires `whisper-1` and `gpt-4o-transcribe-diarize` on 2027-02-26. Custom Whisper-compatible servers keep `whisper-1`. The CLI now transcribes Bilibili videos and selected parts. A security fix keeps Apify tokens out of request URLs.
 
 - **Breaking change:** Removed OpenAI speaker diarization. Use `--diarize auto` or `--diarize elevenlabs` with `ELEVENLABS_API_KEY`. OpenAI text models can still identify speakers (#584).
 - Transcription: use `gpt-transcribe` for OpenAI audio files, keep `whisper-1` for compatible endpoints, and avoid partial transcripts from oversized uploads (#584).
