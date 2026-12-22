@@ -16,7 +16,6 @@ describe("sidepanel chat history runtime", () => {
       chatController,
       chatHistoryStore,
       chatLimits: { maxMessages: 10, maxChars: 100 },
-      normalizeStoredMessage: vi.fn(),
       requestChatHistory: vi.fn(),
       getActiveUrl: vi.fn(() => "https://example.com"),
     });
@@ -48,7 +47,6 @@ describe("sidepanel chat history runtime", () => {
       chatController,
       chatHistoryStore,
       chatLimits: { maxMessages: 10, maxChars: 100 },
-      normalizeStoredMessage: vi.fn(),
       requestChatHistory,
       getActiveUrl: vi.fn(() => "https://example.com"),
     });
@@ -73,17 +71,16 @@ describe("sidepanel chat history runtime", () => {
       .fn()
       .mockResolvedValueOnce({
         ok: true,
-        messages: [{ role: "user", content: "remote", timestamp: 1 }],
+        messages: [{ id: "remote-1", role: "user", content: "remote", timestamp: 1 }],
       })
       .mockResolvedValueOnce({
         ok: true,
-        messages: ["bad"],
+        messages: ["bad", null, { role: "unknown", content: "ignored" }],
       });
     const runtime = createChatHistoryRuntime({
       chatController,
       chatHistoryStore,
       chatLimits: { maxMessages: 10, maxChars: 100 },
-      normalizeStoredMessage: vi.fn((raw) => (raw.role === "user" ? (raw as never) : null)),
       requestChatHistory,
       getActiveUrl: vi.fn(() => "https://example.com"),
     });
@@ -91,12 +88,12 @@ describe("sidepanel chat history runtime", () => {
     await runtime.restore(7, "summary");
     expect(chatHistoryStore.persist).toHaveBeenCalledWith(
       7,
-      [{ role: "user", content: "remote", timestamp: 1 }],
+      [{ id: "remote-1", role: "user", content: "remote", timestamp: 1 }],
       true,
       "https://example.com",
     );
     expect(chatController.setMessages).toHaveBeenCalledWith(
-      [{ role: "user", content: "remote", timestamp: 1 }],
+      [{ id: "remote-1", role: "user", content: "remote", timestamp: 1 }],
       { scroll: false },
     );
 

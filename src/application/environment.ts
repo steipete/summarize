@@ -2,6 +2,7 @@ import { accessSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import type { CliProvider, SummarizeConfig } from "../config.js";
 import { isCliDisabled, resolveCliBinary } from "../llm/cli.js";
+import { CLI_PROVIDERS } from "../llm/provider-registry.js";
 
 function isExecutable(filePath: string): boolean {
   try {
@@ -33,6 +34,15 @@ export function resolveExecutableInPath(
   return null;
 }
 
+export function resolveCliExecutable(
+  provider: CliProvider,
+  env: Record<string, string | undefined>,
+  config: SummarizeConfig | null,
+): string | null {
+  if (isCliDisabled(provider, config?.cli)) return null;
+  return resolveExecutableInPath(resolveCliBinary(provider, config?.cli, env), env);
+}
+
 export function resolveCliAvailability({
   env,
   config,
@@ -40,28 +50,9 @@ export function resolveCliAvailability({
   env: Record<string, string | undefined>;
   config: SummarizeConfig | null;
 }): Partial<Record<CliProvider, boolean>> {
-  const cliConfig = config?.cli ?? null;
-  const providers: CliProvider[] = [
-    "claude",
-    "codex",
-    "gemini",
-    "agent",
-    "openclaw",
-    "opencode",
-    "copilot",
-    "agy",
-    "pi",
-    "devin",
-    "grok",
-  ];
   const availability: Partial<Record<CliProvider, boolean>> = {};
-  for (const provider of providers) {
-    if (isCliDisabled(provider, cliConfig)) {
-      availability[provider] = false;
-      continue;
-    }
-    const binary = resolveCliBinary(provider, cliConfig, env);
-    availability[provider] = resolveExecutableInPath(binary, env) !== null;
+  for (const provider of CLI_PROVIDERS) {
+    availability[provider] = resolveCliExecutable(provider, env, config) !== null;
   }
   return availability;
 }

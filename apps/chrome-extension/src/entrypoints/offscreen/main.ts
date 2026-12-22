@@ -18,24 +18,20 @@ type BrowserMediaRequest = {
 
 chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sendResponse) => {
   if (message.target !== "offscreen") return;
+  const fail = (error: unknown) =>
+    sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
+  const progress =
+    (type: "youtube-local:progress" | "browser-media:progress") => (status: string) => {
+      void chrome.runtime.sendMessage({ type, requestId: message.requestId, status });
+    };
   if (message.type === "youtube-local:transcribe") {
-    if (
-      typeof message.requestId !== "string" ||
-      !message.context ||
-      typeof message.maxChars !== "number"
-    ) {
+    const { context, maxChars } = message;
+    if (typeof message.requestId !== "string" || !context || typeof maxChars !== "number") {
       sendResponse({ ok: false, error: "Invalid local YouTube transcription request." });
       return;
     }
-    const report = (status: string) => {
-      void chrome.runtime.sendMessage({
-        type: "youtube-local:progress",
-        requestId: message.requestId,
-        status,
-      });
-    };
+    const report = progress("youtube-local:progress");
     void (async () => {
-      const context = message.context as BrowserYoutubeMediaContext;
       let mediaSource: "sabr" | "player" | "android-vr";
       let transcript;
       try {
@@ -43,7 +39,7 @@ chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sen
         mediaSource = direct.mediaSource;
         transcript = await transcribeBrowserMediaUrl({
           credentials: "omit",
-          maxChars: message.maxChars as number,
+          maxChars,
           mediaUrl: direct.url,
           onStatus: report,
         });
@@ -57,7 +53,7 @@ chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sen
         mediaSource = downloaded.mediaSource;
         transcript = await transcribeBrowserMediaBytes({
           inputBytes: downloaded.bytes,
-          maxChars: message.maxChars as number,
+          maxChars,
           mimeType: downloaded.mimeType,
           onStatus: report,
         }).catch((bufferedError) => {
@@ -77,11 +73,7 @@ chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sen
         durationSeconds: context.durationSeconds ?? transcript.diagnostics.durationSeconds,
         mediaSource,
       };
-    })().then(
-      (result) => sendResponse(result),
-      (error: unknown) =>
-        sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }),
-    );
+    })().then((result) => sendResponse(result), fail);
     return true;
   }
   if (message.type === "browser-media:transcribe") {
@@ -93,23 +85,13 @@ chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sen
       sendResponse({ ok: false, error: "Invalid browser media transcription request." });
       return;
     }
-    const report = (status: string) => {
-      void chrome.runtime.sendMessage({
-        type: "browser-media:progress",
-        requestId: message.requestId,
-        status,
-      });
-    };
+    const report = progress("browser-media:progress");
     void transcribeBrowserMediaUrl({
       credentials: message.credentials ?? "include",
       maxChars: message.maxChars,
       mediaUrl: message.mediaUrl,
       onStatus: report,
-    }).then(
-      (transcript) => sendResponse({ ok: true, ...transcript }),
-      (error: unknown) =>
-        sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }),
-    );
+    }).then((transcript) => sendResponse({ ok: true, ...transcript }), fail);
     return true;
   }
   if (message.type !== "mediabunny:frames") return;
@@ -120,10 +102,6 @@ chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sen
   void extractBrowserMediaFramesInDocument({
     mediaUrl: message.mediaUrl,
     timestamps: message.timestamps,
-  }).then(
-    (frames) => sendResponse({ ok: true, frames }),
-    (error: unknown) =>
-      sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }),
-  );
+  }).then((frames) => sendResponse({ ok: true, frames }), fail);
   return true;
 });

@@ -44,10 +44,8 @@ const VIDEO_EXTENSIONS = new Set([
   ".webm",
 ]);
 
-type PreparedDiarizationMedia = {
-  filePath: string;
-  mediaType: string;
-  filename: string | null;
+type MediaFile = { filePath: string; mediaType: string; filename: string | null };
+type PreparedDiarizationMedia = MediaFile & {
   cleanupPath: string | null;
   note: string | null;
   optimizedForOpenAi: boolean;
@@ -204,11 +202,7 @@ async function transcribeOpenAiMediaFile({
   totalDurationSeconds: number | null;
   onProgress?: ((event: WhisperProgressEvent) => void) | null;
   alreadyOptimized: boolean;
-  original: {
-    filePath: string;
-    mediaType: string;
-    filename: string | null;
-  };
+  original: MediaFile;
 }): Promise<WhisperTranscriptionResult> {
   const shouldChunk =
     totalDurationSeconds !== null
@@ -306,24 +300,19 @@ async function prepareDiarizationMediaFile({
   providers: DiarizationProvider[];
   totalDurationSeconds: number | null;
 }): Promise<PreparedDiarizationMedia> {
-  if (!isVideoMedia({ filePath, mediaType, filename })) {
-    return {
-      filePath,
-      mediaType,
-      filename,
-      cleanupPath: null,
-      note: null,
-      optimizedForOpenAi: false,
-    };
-  }
+  const original = {
+    filePath,
+    mediaType,
+    filename,
+    cleanupPath: null,
+    note: null,
+    optimizedForOpenAi: false,
+  };
+  if (!isVideoMedia(original)) return original;
   if (!(await isFfmpegAvailable())) {
     return {
-      filePath,
-      mediaType,
-      filename,
-      cleanupPath: null,
+      ...original,
       note: "Diarization: local audio extraction unavailable; uploading the original video",
-      optimizedForOpenAi: false,
     };
   }
 
@@ -350,27 +339,15 @@ async function prepareDiarizationMediaFile({
     };
   } catch (caught) {
     return {
-      filePath,
-      mediaType,
-      filename,
-      cleanupPath: null,
+      ...original,
       note: `Diarization: local audio extraction failed; uploading the original video: ${wrapError("ffmpeg", caught).message}`,
-      optimizedForOpenAi: false,
     };
   } finally {
     if (!handedOff) await fs.unlink(audioPath).catch(() => {});
   }
 }
 
-function isVideoMedia({
-  filePath,
-  mediaType,
-  filename,
-}: {
-  filePath: string;
-  mediaType: string;
-  filename: string | null;
-}): boolean {
+function isVideoMedia({ filePath, mediaType, filename }: MediaFile): boolean {
   const normalizedMediaType = mediaType.trim().toLowerCase();
   if (normalizedMediaType.startsWith("video/")) return true;
   if (normalizedMediaType.startsWith("audio/")) return false;
@@ -390,11 +367,7 @@ async function prepareOpenAiDiarizationFile({
   filename: string | null;
   totalDurationSeconds: number | null;
   alreadyOptimized: boolean;
-  original: {
-    filePath: string;
-    mediaType: string;
-    filename: string | null;
-  };
+  original: MediaFile;
 }): Promise<{
   filePath: string;
   mediaType: string;

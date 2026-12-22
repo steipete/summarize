@@ -1,4 +1,4 @@
-import type { SummaryLength } from "../shared/contracts.js";
+import type { SlidePresentationLength } from "./text-types.js";
 import {
   buildSlideTextFallback,
   coerceSummaryWithSlides,
@@ -7,9 +7,7 @@ import {
   type SlideTimelineEntry,
 } from "./text.js";
 
-export type SlidePresentationLength =
-  | { kind: "preset"; preset: SummaryLength }
-  | { kind: "chars"; maxCharacters: number };
+export type { SlidePresentationLength };
 
 export type SlidePresentationCard = {
   index: number;
@@ -142,7 +140,7 @@ export function createSlidesPresentationStream({
     await onSlide(index, title);
   };
 
-  const appendVisible = async (segment: string, kind: SlidePresentationTextKind = "intro") => {
+  const appendVisible = async (segment: string) => {
     if (!segment) return;
     const sanitized = stripSlideMarkers(segment);
     if (!sanitized) return;
@@ -151,7 +149,7 @@ export function createSlidesPresentationStream({
       await flushPendingSlide(false);
       return;
     }
-    await onText(sanitized, kind);
+    await onText(sanitized, "intro");
   };
 
   const flushPendingSlide = async (force: boolean) => {
@@ -183,34 +181,39 @@ export function createSlidesPresentationStream({
     }
   };
 
-  const flushBuffered = async ({ final }: { final: boolean }) => {
-    while (buffered.length > 0) {
-      const tagMatch = slideTagRegex.exec(buffered);
-      const labelMatch = slideLabelRegex.exec(buffered);
-      const bareTagMatch = bareSlideTagRegex.exec(buffered);
-      const lower = buffered.toLowerCase();
-      const fallbackStart = lower.indexOf("[slide");
-      const fallbackEnd = fallbackStart >= 0 ? buffered.indexOf("]", fallbackStart) : -1;
-      const fallbackMatch =
-        fallbackStart >= 0 && fallbackEnd > fallbackStart
-          ? { start: fallbackStart, end: fallbackEnd }
-          : null;
-      const nextMatch =
-        [
-          tagMatch ? { kind: "tag" as const, index: tagMatch.index ?? 0, match: tagMatch } : null,
-          labelMatch
-            ? { kind: "label" as const, index: labelMatch.index ?? 0, match: labelMatch }
-            : null,
-          bareTagMatch
-            ? { kind: "bare" as const, index: bareTagMatch.index ?? 0, match: bareTagMatch }
-            : null,
-          fallbackMatch
-            ? { kind: "fallback" as const, index: fallbackMatch.start, match: fallbackMatch }
-            : null,
-        ]
-          .filter(Boolean)
-          .sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0))[0] ?? null;
+  function nextMarker(text: string, lower: string) {
+    const matches: { kind: string; start: number; end: number; index: number | null }[] = [];
+    const add = (kind: string, match: RegExpExecArray | null, group = 1) => {
+      if (!match) return;
+      matches.push({
+        kind,
+        start: match.index,
+        end: match.index + match[0].length,
+        index: Number.parseInt(match[group], 10),
+      });
+    };
+    // Equal offsets prefer a structured marker over the permissive fallback.
+    add("tag", slideTagRegex.exec(text));
+    add("label", slideLabelRegex.exec(text), 2);
+    add("bare", bareSlideTagRegex.exec(text));
+    const start = lower.indexOf("[slide");
+    const end = start < 0 ? -1 : text.indexOf("]", start) + 1;
+    if (end > start && start >= 0) {
+      const digits = text.slice(start, end).match(/\d+/);
+      matches.push({
+        kind: "fallback",
+        start,
+        end,
+        index: digits ? Number.parseInt(digits[0], 10) : null,
+      });
+    }
+    return matches.sort((a, b) => a.start - b.start)[0];
+  }
 
+  const flushBuffered = async (final: boolean) => {
+    while (buffered.length > 0) {
+      const lower = buffered.toLowerCase();
+      const nextMatch = nextMarker(buffered, lower);
       if (!nextMatch) {
         if (final) {
           await appendVisible(buffered);
@@ -236,40 +239,16 @@ export function createSlidesPresentationStream({
         return;
       }
 
-      const matchIndex = nextMatch.kind === "fallback" ? nextMatch.match.start : nextMatch.index;
-      const matchLength =
-        nextMatch.kind === "fallback"
-          ? nextMatch.match.end - nextMatch.match.start + 1
-          : nextMatch.match[0].length;
-      const rawTag = buffered.slice(matchIndex, matchIndex + matchLength);
-      const before = buffered.slice(0, matchIndex);
-      const after = buffered.slice(matchIndex + matchLength);
-      if (pendingSlide) {
-        await appendVisible(before);
-        await flushPendingSlide(true);
-      } else {
-        await appendVisible(before);
-      }
-      buffered = after;
-
-      let index: number | null = null;
-      if (nextMatch.kind === "fallback") {
-        const digitMatch = rawTag.match(/(\d+)/);
-        index = digitMatch ? Number.parseInt(digitMatch[1] ?? "", 10) : null;
-      } else {
-        const rawIndex =
-          nextMatch.kind === "tag"
-            ? nextMatch.match[1]
-            : nextMatch.kind === "label"
-              ? (nextMatch.match[2] ?? nextMatch.match[1])
-              : nextMatch.match[1];
-        index = Number.parseInt(rawIndex ?? "", 10);
-      }
+      const { start, end, index } = nextMatch;
+      const rawTag = buffered.slice(start, end);
+      await appendVisible(buffered.slice(0, start));
+      if (pendingSlide) await flushPendingSlide(true);
+      buffered = buffered.slice(end);
       debugWrite?.(
         `slides marker: ${nextMatch.kind} raw=${JSON.stringify(rawTag)} index=${index ?? "null"}\n`,
       );
-      if (Number.isFinite(index) && (index ?? 0) > 0) {
-        pendingSlide = { index: index as number, buffer: "" };
+      if (index !== null && Number.isFinite(index) && index > 0) {
+        pendingSlide = { index, buffer: "" };
       }
     }
   };
@@ -278,10 +257,10 @@ export function createSlidesPresentationStream({
     async push(appended: string) {
       if (!appended) return;
       buffered += appended;
-      await flushBuffered({ final: false });
+      await flushBuffered(false);
     },
     async finish() {
-      await flushBuffered({ final: true });
+      await flushBuffered(true);
       if (pendingSlide) {
         await flushPendingSlide(true);
       }

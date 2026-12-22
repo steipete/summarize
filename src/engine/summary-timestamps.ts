@@ -8,7 +8,10 @@ const MARKDOWN_HEADING_RE = /^\s{0,3}#{1,6}\s+\S/;
 const KEY_MOMENT_LINE_RE =
   /^\s*(?:[-*+]\s+)?(?:\[(\d{1,2}:\d{2}(?::\d{2})?)\]|(\d{1,2}:\d{2}(?::\d{2})?))(?=\s|[-:–—])/;
 const SMALL_OVERSHOOT_TOLERANCE_SECONDS = 5;
-const FALLBACK_KEY_MOMENT_COUNT = 3;
+type TimestampSource = Pick<
+  ExtractedLinkContent,
+  "transcriptSegments" | "transcriptTimedText" | "mediaDurationSeconds"
+>;
 
 function readTranscriptMaxSeconds(
   extracted: Pick<ExtractedLinkContent, "transcriptSegments" | "transcriptTimedText">,
@@ -48,27 +51,6 @@ function trimEdgeBlankLines(lines: string[]): string[] {
   return lines.slice(start, end);
 }
 
-function readLeadingKeyMomentSeconds(line: string): number | null {
-  const match = line.match(KEY_MOMENT_LINE_RE);
-  const raw = match?.[1] ?? match?.[2] ?? null;
-  return raw ? parseTimestampSeconds(raw) : null;
-}
-
-function hasInvalidLeadingKeyMomentTimestamp(line: string): boolean {
-  const match = line.match(KEY_MOMENT_LINE_RE);
-  const raw = match?.[1] ?? match?.[2] ?? null;
-  return Boolean(raw && parseTimestampSeconds(raw) == null);
-}
-
-function clampLeadingKeyMomentTimestamp(line: string, maxSeconds: number): string {
-  const match = line.match(KEY_MOMENT_LINE_RE);
-  if (!match) return line;
-  const raw = match?.[1] ?? match?.[2] ?? null;
-  if (!raw) return line;
-  const replacement = formatTimestamp(maxSeconds);
-  return line.replace(match[1] ? `[${raw}]` : raw, match[1] ? `[${replacement}]` : replacement);
-}
-
 function hasKeyMomentsSection(markdown: string): boolean {
   return markdown.split("\n").some((line) => KEY_MOMENTS_HEADING_RE.test(line.trim()));
 }
@@ -106,58 +88,22 @@ function readTimedTranscriptMoments({
 function pickFallbackKeyMoments(
   moments: { seconds: number; text: string }[],
 ): { seconds: number; text: string }[] {
-  if (moments.length <= FALLBACK_KEY_MOMENT_COUNT) return moments;
-  const indexes = new Set<number>();
-  for (let i = 0; i < FALLBACK_KEY_MOMENT_COUNT; i += 1) {
-    indexes.add(Math.round((i * (moments.length - 1)) / (FALLBACK_KEY_MOMENT_COUNT - 1)));
-  }
-  return Array.from(indexes)
-    .sort((a, b) => a - b)
-    .map((index) => moments[index])
-    .filter((moment): moment is { seconds: number; text: string } => Boolean(moment));
+  if (moments.length <= 3) return moments;
+  const last = moments.length - 1;
+  return [moments[0], moments[Math.round(last / 2)], moments[last]];
 }
 
-export function buildSummaryTimestampLimitInstruction(
-  extracted: Pick<
-    ExtractedLinkContent,
-    "transcriptSegments" | "transcriptTimedText" | "mediaDurationSeconds"
-  >,
-): string | null {
+export function buildSummaryTimestampLimitInstruction(extracted: TimestampSource): string | null {
   const maxSeconds = resolveSummaryTimestampUpperBound(extracted);
   if (maxSeconds == null) return null;
   return `The last available timestamp is ${formatTimestamp(maxSeconds)}. Never use a later timestamp.`;
 }
 
-export function resolveSummaryTimestampUpperBound(
-  extracted: Pick<
-    ExtractedLinkContent,
-    "transcriptSegments" | "transcriptTimedText" | "mediaDurationSeconds"
-  >,
-): number | null {
-  const transcriptMaxSeconds = readTranscriptMaxSeconds(extracted);
-  const durationSeconds =
-    typeof extracted.mediaDurationSeconds === "number" &&
-    Number.isFinite(extracted.mediaDurationSeconds) &&
-    extracted.mediaDurationSeconds > 0
-      ? Math.floor(extracted.mediaDurationSeconds)
-      : null;
-
-  if (durationSeconds != null) return durationSeconds;
-  return transcriptMaxSeconds;
-}
-
-export function shouldSanitizeSummaryKeyMoments({
-  extracted,
-  hasSlides,
-}: {
-  extracted: Pick<
-    ExtractedLinkContent,
-    "transcriptSegments" | "transcriptTimedText" | "mediaDurationSeconds"
-  >;
-  hasSlides: boolean;
-}): boolean {
-  if (hasSlides) return false;
-  return resolveSummaryTimestampUpperBound(extracted) != null;
+export function resolveSummaryTimestampUpperBound(extracted: TimestampSource): number | null {
+  const duration = extracted.mediaDurationSeconds;
+  return typeof duration === "number" && Number.isFinite(duration) && duration > 0
+    ? Math.floor(duration)
+    : readTranscriptMaxSeconds(extracted);
 }
 
 export function sanitizeSummaryKeyMoments({
@@ -187,27 +133,22 @@ export function sanitizeSummaryKeyMoments({
     }
 
     const keptLines: string[] = [];
-    let keptTimestampCount = 0;
+    let hasTimestamp = false;
     for (const sectionLine of lines.slice(index + 1, sectionEnd)) {
-      if (hasInvalidLeadingKeyMomentTimestamp(sectionLine)) continue;
-      const seconds = readLeadingKeyMomentSeconds(sectionLine);
-      if (seconds != null && seconds > maxSeconds) {
-        if (seconds - maxSeconds <= SMALL_OVERSHOOT_TOLERANCE_SECONDS) {
-          keptTimestampCount += 1;
-          keptLines.push(clampLeadingKeyMomentTimestamp(sectionLine, maxSeconds));
-        }
+      const match = sectionLine.match(KEY_MOMENT_LINE_RE);
+      if (!match) {
+        keptLines.push(sectionLine);
         continue;
       }
-      if (seconds != null) keptTimestampCount += 1;
-      keptLines.push(sectionLine);
+      const raw = match[1] ?? match[2];
+      const seconds = parseTimestampSeconds(raw);
+      if (seconds == null || seconds - maxSeconds > SMALL_OVERSHOOT_TOLERANCE_SECONDS) continue;
+      hasTimestamp = true;
+      keptLines.push(
+        seconds > maxSeconds ? sectionLine.replace(raw, formatTimestamp(maxSeconds)) : sectionLine,
+      );
     }
-
-    const normalizedLines = trimEdgeBlankLines(keptLines);
-    if (keptTimestampCount > 0) {
-      output.push(line);
-      output.push(...normalizedLines);
-    }
-
+    if (hasTimestamp) output.push(line, ...trimEdgeBlankLines(keptLines));
     index = sectionEnd - 1;
   }
 

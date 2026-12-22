@@ -40,50 +40,17 @@ export type YoutubePlayerMetadata = {
 };
 
 function extractPlayerMetadata(payload: Record<string, unknown>): YoutubePlayerMetadata {
+  const details = isObjectLike(payload.videoDetails) ? payload.videoDetails : null;
+  const microformat = isObjectLike(payload.microformat)
+    ? payload.microformat.playerMicroformatRenderer
+    : null;
+  const renderer = isObjectLike(microformat) ? microformat : null;
   return {
-    durationSeconds: extractDurationSecondsFromPlayerPayload(payload),
-    viewCount: extractViewCountFromPlayerPayload(payload),
+    durationSeconds:
+      coerceDurationSeconds(details?.lengthSeconds) ??
+      coerceDurationSeconds(renderer?.lengthSeconds),
+    viewCount: coerceCount(details?.viewCount) ?? coerceCount(renderer?.viewCount),
   };
-}
-
-export function extractDurationSecondsFromPlayerPayload(
-  payload: Record<string, unknown>,
-): number | null {
-  const videoDetails = payload.videoDetails;
-  if (isObjectLike(videoDetails)) {
-    const duration = coerceDurationSeconds(videoDetails.lengthSeconds);
-    if (duration) return duration;
-  }
-
-  const microformat = payload.microformat;
-  if (isObjectLike(microformat)) {
-    const renderer = microformat.playerMicroformatRenderer;
-    if (isObjectLike(renderer)) {
-      const duration = coerceDurationSeconds(renderer.lengthSeconds);
-      if (duration) return duration;
-    }
-  }
-
-  return null;
-}
-
-export function extractViewCountFromPlayerPayload(payload: Record<string, unknown>): number | null {
-  const videoDetails = payload.videoDetails;
-  if (isObjectLike(videoDetails)) {
-    const viewCount = coerceCount(videoDetails.viewCount);
-    if (viewCount !== null) return viewCount;
-  }
-
-  const microformat = payload.microformat;
-  if (isObjectLike(microformat)) {
-    const renderer = microformat.playerMicroformatRenderer;
-    if (isObjectLike(renderer)) {
-      const viewCount = coerceCount(renderer.viewCount);
-      if (viewCount !== null) return viewCount;
-    }
-  }
-
-  return null;
 }
 
 export function extractYoutubeDurationSeconds(html: string): number | null {
@@ -97,17 +64,23 @@ export function extractYoutubePlayerMetadata(html: string): YoutubePlayerMetadat
   return playerResponse ? extractPlayerMetadata(playerResponse) : null;
 }
 
-export function extractYoutubeViewCount(html: string): number | null {
-  return extractYoutubePlayerMetadata(html)?.viewCount ?? null;
-}
-
 export function extractInnertubeApiKey(html: string): string | null {
   const match = html.match(INNERTUBE_API_KEY_REGEX);
   const key = match?.[1] ?? match?.[2] ?? null;
   return typeof key === "string" && key.trim().length > 0 ? key.trim() : null;
 }
 
-export async function fetchYoutubePlayerPayload(
+export const androidContext = { client: { clientName: "ANDROID", clientVersion: "20.10.38" } };
+
+export function playerHeaders() {
+  return withBunCompressionHeaders({
+    "Content-Type": "application/json",
+    ...REQUEST_HEADERS,
+    Accept: "application/json",
+  });
+}
+
+async function fetchYoutubePlayerPayload(
   fetchImpl: typeof fetch,
   { html, videoId, timeoutMs }: { html: string; videoId: string; timeoutMs?: number },
 ): Promise<Record<string, unknown> | null> {
@@ -116,38 +89,18 @@ export async function fetchYoutubePlayerPayload(
   if (!apiKey) return null;
 
   const context = bootstrap?.context;
-  const clientContext =
-    isObjectLike(context) && isObjectLike(context.client) ? context.client : null;
-
-  const requestBody: Record<string, unknown> = {
-    context:
-      clientContext && isObjectLike(context)
-        ? context
-        : {
-            client: {
-              clientName: "ANDROID",
-              clientVersion: "20.10.38",
-            },
-          },
+  const requestBody = {
+    context: isObjectLike(context?.client) ? context : androidContext,
     videoId,
   };
 
   try {
-    const userAgent =
-      REQUEST_HEADERS["User-Agent"] ??
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36";
-
     return await fetchWithTimeout(
       fetchImpl,
       `https://www.youtube.com/youtubei/v1/player?key=${apiKey}`,
       {
         method: "POST",
-        headers: withBunCompressionHeaders({
-          "Content-Type": "application/json",
-          "User-Agent": userAgent,
-          "Accept-Language": REQUEST_HEADERS["Accept-Language"] ?? "en-US,en;q=0.9",
-          Accept: "application/json",
-        }),
+        headers: playerHeaders(),
         body: JSON.stringify(requestBody),
       },
       timeoutMs,
@@ -160,15 +113,6 @@ export async function fetchYoutubePlayerPayload(
   } catch {
     return null;
   }
-}
-
-export async function fetchYoutubeDurationSecondsViaPlayer(
-  fetchImpl: typeof fetch,
-  { html, videoId }: { html: string; videoId: string },
-): Promise<number | null> {
-  const payload = await fetchYoutubePlayerPayload(fetchImpl, { html, videoId });
-  if (!payload) return null;
-  return extractDurationSecondsFromPlayerPayload(payload);
 }
 
 export async function fetchYoutubePlayerMetadata(

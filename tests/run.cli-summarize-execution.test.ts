@@ -31,11 +31,14 @@ vi.mock("../src/run/flows/asset/summary.js", () => ({
   presentAssetSummary: mocks.presentAssetSummary,
 }));
 
-import { createCliSummarizeExecutor } from "../src/run/cli-summarize-execution.js";
+import { executeCliSummary } from "../src/run/cli-summarize-execution.js";
 
-function createExecutor(result: SummarizeResult) {
+function createExecutor(
+  result: SummarizeResult,
+  input: SummarizeRequest["input"] = { kind: "file", filePath: "/tmp/input.txt" },
+) {
   const request: SummarizeRequest = {
-    input: { kind: "file", filePath: "/tmp/input.txt" },
+    input,
     modelOverride: null,
     promptOverride: null,
     lengthRaw: null,
@@ -50,7 +53,6 @@ function createExecutor(result: SummarizeResult) {
     urlFlowContext: {} as UrlFlowContext,
     assetSummaryContext: {} as never,
   };
-  const presentationContext = {} as never;
   const extractionOutputContext = { io: {} } as never;
   const progress = {
     handleEvent: vi.fn(),
@@ -61,18 +63,17 @@ function createExecutor(result: SummarizeResult) {
     return result;
   });
   return {
-    execute: createCliSummarizeExecutor({
-      request,
-      runtime,
-      prepared,
-      presentationContext,
-      extractionOutputContext,
-      progress,
-    }),
+    execute: () =>
+      executeCliSummary({
+        request,
+        runtime,
+        prepared,
+        extractionOutputContext,
+        progress,
+      }),
     request,
     runtime,
     prepared,
-    presentationContext,
     extractionOutputContext,
     progress,
   };
@@ -124,7 +125,7 @@ describe("CLI summarize execution", () => {
     await fixture.execute();
 
     expect(mocks.presentAssetSummary).toHaveBeenCalledWith(
-      fixture.presentationContext,
+      fixture.prepared.assetSummaryContext,
       {
         sourceKind: "file",
         sourceLabel: "/tmp/input.png",
@@ -179,7 +180,7 @@ describe("CLI summarize execution", () => {
     await fixture.execute();
 
     expect(mocks.presentAssetSummary).toHaveBeenCalledWith(
-      fixture.presentationContext,
+      fixture.prepared.assetSummaryContext,
       {
         sourceKind: "asset-url",
         sourceLabel: "https://cdn.example.com/video.mp4",
@@ -216,7 +217,7 @@ describe("CLI summarize execution", () => {
 
     expect(mocks.outputExtractedAsset).toHaveBeenCalledWith({
       ...fixture.extractionOutputContext,
-      url: "https://example.com/file.pdf",
+      sourceKind: "asset-url",
       sourceLabel: "https://example.com/file.pdf",
       attachment: result.input,
       extracted,
@@ -242,8 +243,44 @@ describe("CLI summarize execution", () => {
 
     await fixture.execute();
 
-    expect(mocks.presentMediaFileResult).toHaveBeenCalledWith(fixture.presentationContext, details);
+    expect(mocks.presentMediaFileResult).toHaveBeenCalledWith(
+      fixture.prepared.assetSummaryContext,
+      details,
+    );
     expect(fixture.progress.stop).toHaveBeenCalledOnce();
+  });
+
+  it("presents piped media extraction as stdin instead of its temp file", async () => {
+    const extractionArgs = {
+      sourceKind: "file",
+      sourceLabel: "/tmp/summarize-stdin-abc/input.wav",
+      attachment: { kind: "file", mediaType: "audio/mpeg", filename: "input.wav" },
+    } as const;
+    const details = { kind: "extraction", extracted: { content: "Transcript" }, extractionArgs };
+    const fixture = createExecutor(
+      {
+        kind: "asset-media",
+        input: {
+          kind: "asset",
+          sourceKind: "file",
+          source: "/tmp/summarize-stdin-abc/input.wav",
+          mediaType: "audio/mpeg",
+          filename: "input.wav",
+        },
+        details,
+      } as SummarizeResult,
+      { kind: "stdin" },
+    );
+
+    await fixture.execute();
+
+    expect(mocks.presentMediaFileResult).toHaveBeenCalledWith(
+      fixture.prepared.assetSummaryContext,
+      {
+        ...details,
+        extractionArgs: { ...extractionArgs, sourceKind: "stdin", sourceLabel: "-" },
+      },
+    );
   });
 
   it("stops progress when execution fails", async () => {

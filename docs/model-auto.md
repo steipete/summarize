@@ -26,13 +26,15 @@ This is also the built-in default when you don’t specify a model.
 
 Model ids:
 
-- Native: `<provider>/<model>` (e.g. `openai/gpt-5-mini`, `google/gemini-3-flash`)
+- Native: `<provider>/<model>` (e.g. `openai/gpt-6-luna`, `google/gemini-3-flash`)
 - Forced OpenRouter: `openrouter/<author>/<slug>` (e.g. `openrouter/meta-llama/llama-3.3-70b-instruct:free`)
 
 Behavior:
 
 - If you pass an `openrouter/...` model id, the request uses OpenRouter (and requires `OPENROUTER_API_KEY`).
 - If you pass a native model id, the CLI prefers the native provider SDK when its key is available, and can fall back to OpenRouter when no native key exists (and `OPENROUTER_API_KEY` is set).
+
+When a named preset such as `free` fails because no OpenRouter providers are allowed, the CLI prints routing guidance. Each optional provider lookup uses the smaller of `--timeout` and 15 seconds, including response-body reads. Lookup failures leave the routing guidance intact.
 
 ## How selection works
 
@@ -77,7 +79,7 @@ Example:
         "bands": [
           {
             "token": { "max": 8000 },
-            "candidates": ["openai/gpt-5-mini"]
+            "candidates": ["openai/gpt-6-luna"]
           },
           {
             "candidates": ["xai/grok-4-fast-non-reasoning"]
@@ -85,7 +87,7 @@ Example:
         ]
       },
       {
-        "candidates": ["openai/gpt-5-mini", "openrouter/openai/gpt-5-mini"]
+        "candidates": ["openai/gpt-6-luna", "openrouter/openai/gpt-6-luna"]
       }
     ]
   },

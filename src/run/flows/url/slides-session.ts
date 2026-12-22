@@ -15,7 +15,7 @@ import { buildIntervalTimestamps } from "../../../slides/scene-detection.js";
 import { writeVerbose } from "../../logging.js";
 import { resolveUrlFlowYtDlpPath } from "./external-media.js";
 import { createSlidesTerminalOutput, type SlidesTerminalOutput } from "./slides-output.js";
-import { composeUrlFlowHooks, type UrlFlowContext } from "./types.js";
+import type { UrlFlowContext } from "./types.js";
 
 type ProgressStatusLike = {
   clearSlides: () => void;
@@ -23,28 +23,17 @@ type ProgressStatusLike = {
 };
 
 function resolvePlannedTimelineDurationSeconds(extracted: ExtractedLinkContent): number | null {
-  const exact =
-    typeof extracted.mediaDurationSeconds === "number" &&
-    Number.isFinite(extracted.mediaDurationSeconds) &&
-    extracted.mediaDurationSeconds > 0
-      ? extracted.mediaDurationSeconds
-      : null;
-  if (exact != null) return exact;
-
-  const segmentEnds = (extracted.transcriptSegments ?? [])
-    .map((segment) => {
-      const endMs =
-        typeof segment.endMs === "number" && Number.isFinite(segment.endMs)
-          ? segment.endMs
-          : segment.startMs;
-      return typeof endMs === "number" && Number.isFinite(endMs) ? endMs / 1000 : null;
-    })
-    .filter((value): value is number => value != null && value > 0);
-  const segmentDuration = segmentEnds.length > 0 ? Math.max(...segmentEnds) : null;
-  if (segmentDuration != null && Number.isFinite(segmentDuration) && segmentDuration > 0) {
-    return segmentDuration;
+  const exact = extracted.mediaDurationSeconds;
+  if (typeof exact === "number" && Number.isFinite(exact) && exact > 0) return exact;
+  let latestEnd = 0;
+  for (const segment of extracted.transcriptSegments ?? []) {
+    const end =
+      typeof segment.endMs === "number" && Number.isFinite(segment.endMs)
+        ? segment.endMs
+        : segment.startMs;
+    if (Number.isFinite(end)) latestEnd = Math.max(latestEnd, end / 1000);
   }
-
+  if (latestEnd > 0) return latestEnd;
   const timedSegments = parseTranscriptTimedText(extracted.transcriptTimedText);
   const lastTimedSegment = timedSegments.at(-1);
   if (lastTimedSegment && Number.isFinite(lastTimedSegment.startSeconds)) {
@@ -127,10 +116,11 @@ export function createUrlSlidesSession({
   updateSummaryProgress: () => void;
 }): UrlSlidesSession {
   const { io, flags, model, cache: cacheState, hooks } = ctx;
+  const log = (message: string) =>
+    writeVerbose(io.stderr, flags.verbose, message, flags.verboseColor, io.envForRun);
   let extracted = initialExtracted;
   let slidesExtracted: SlideExtractionResult | null = null;
   let slidesDone = false;
-  let slidesTimelineResolved = false;
   let resolveSlidesTimeline: ((value: SlideExtractionResult | null) => void) | null = null;
   const slidesTimelinePromise = flags.slides
     ? new Promise<SlideExtractionResult | null>((resolve) => {
@@ -139,9 +129,8 @@ export function createUrlSlidesSession({
     : null;
 
   const resolveTimeline = (value: SlideExtractionResult | null) => {
-    if (slidesTimelineResolved) return;
-    slidesTimelineResolved = true;
     resolveSlidesTimeline?.(value);
+    resolveSlidesTimeline = null;
   };
 
   const slidesOutputEnabled =
@@ -160,8 +149,9 @@ export function createUrlSlidesSession({
       : null,
   });
 
-  const sessionHooks = slidesOutput
-    ? composeUrlFlowHooks(hooks, {
+  const sessionHooks: UrlFlowContext["hooks"] = slidesOutput
+    ? {
+        ...hooks,
         onSlidesExtracted: (value) => {
           hooks.onSlidesExtracted?.(value);
           slidesOutput.onSlidesExtracted(value);
@@ -175,7 +165,7 @@ export function createUrlSlidesSession({
           hooks.onSlideChunk?.(chunk);
           slidesOutput.onSlideChunk(chunk);
         },
-      })
+      }
     : hooks;
 
   const markSlidesDone = (result: { ok: boolean; error?: string | null }) => {
@@ -186,12 +176,11 @@ export function createUrlSlidesSession({
   };
 
   const emitPlannedSlidesTimeline = () => {
-    if (!flags.slides || slidesTimelineResolved) return null;
+    if (!flags.slides || !resolveSlidesTimeline) return;
     const planned = buildPlannedSlidesTimeline({ url, extracted, settings: flags.slides });
-    if (!planned) return null;
+    if (!planned) return;
     resolveTimeline(planned);
     sessionHooks.onSlidesExtracted?.(planned);
-    return planned;
   };
 
   emitPlannedSlidesTimeline();
@@ -199,7 +188,7 @@ export function createUrlSlidesSession({
   const runSlidesExtraction = async (): Promise<SlideExtractionResult | null> => {
     if (!flags.slides) return null;
     if (slidesExtracted) {
-      if (!slidesDone) markSlidesDone({ ok: true });
+      markSlidesDone({ ok: true });
       return slidesExtracted;
     }
     let errorMessage: string | null = null;
@@ -218,13 +207,7 @@ export function createUrlSlidesSession({
           ? await validateSlidesCache({ cached, source, settings: flags.slides })
           : null;
         if (validated) {
-          writeVerbose(
-            io.stderr,
-            flags.verbose,
-            "cache hit slides",
-            flags.verboseColor,
-            io.envForRun,
-          );
+          log("cache hit slides");
           slidesExtracted = validated;
           resolveTimeline(validated);
           sessionHooks.onSlidesExtracted?.(slidesExtracted);
@@ -233,13 +216,7 @@ export function createUrlSlidesSession({
           });
           return slidesExtracted;
         }
-        writeVerbose(
-          io.stderr,
-          flags.verbose,
-          "cache miss slides",
-          flags.verboseColor,
-          io.envForRun,
-        );
+        log("cache miss slides");
       }
       if (flags.progressEnabled) {
         progressStatus.setSlides(renderStatus("progress.extractSlides"));
@@ -247,13 +224,7 @@ export function createUrlSlidesSession({
       const activeSlidesProgress = sessionHooks.onSlidesProgress;
       emitCliMessage(activeSlidesProgress, "en", "progress.slidesExtracting");
       const onSlidesLog = (message: string) => {
-        writeVerbose(
-          io.stderr,
-          flags.verbose,
-          `slides ${message}`,
-          flags.verboseColor,
-          io.envForRun,
-        );
+        log(`slides ${message}`);
       };
       slidesExtracted = await extractSlidesForSource({
         source,
@@ -291,13 +262,7 @@ export function createUrlSlidesSession({
         });
         if (slidesCacheKey && cacheStore) {
           cacheStore.setJson("slides", slidesCacheKey, slidesExtracted, cacheState.ttlMs);
-          writeVerbose(
-            io.stderr,
-            flags.verbose,
-            "cache write slides",
-            flags.verboseColor,
-            io.envForRun,
-          );
+          log("cache write slides");
         }
       }
       if (flags.progressEnabled) {
@@ -308,12 +273,8 @@ export function createUrlSlidesSession({
       errorMessage = error instanceof Error ? error.message : String(error);
       throw error;
     } finally {
-      if (!slidesTimelineResolved) {
-        resolveTimeline(slidesExtracted ?? null);
-      }
-      if (!slidesDone) {
-        markSlidesDone(errorMessage ? { ok: false, error: errorMessage } : { ok: true });
-      }
+      resolveTimeline(slidesExtracted);
+      markSlidesDone(errorMessage ? { ok: false, error: errorMessage } : { ok: true });
     }
   };
 

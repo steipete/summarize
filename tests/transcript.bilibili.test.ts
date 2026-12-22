@@ -114,6 +114,18 @@ describe("Bilibili CLI transcript acquisition", () => {
     expect(result.siteName).toBe("Bilibili");
   });
 
+  it.each(["p=0", "p=-1", "p=1.5", "p=1&p=2", "p=9007199254740992", "p="])(
+    "rejects invalid recording parts before page or media acquisition (%s)",
+    async (query) => {
+      const opts = options();
+      await expect(
+        fetchLinkContent(url + "?" + query, { mediaTranscript: "prefer" }, opts),
+      ).rejects.toThrow(/Invalid Bilibili video part/);
+      expect(opts.fetch).not.toHaveBeenCalled();
+      expect(download).not.toHaveBeenCalled();
+    },
+  );
+
   it("reports download failure instead of falling back to page text", async () => {
     download.mockResolvedValue({
       text: null,
@@ -353,6 +365,7 @@ describe("Bilibili recording URL identity", () => {
     [url, 1, url],
     ["http://bilibili.com/video/BV1js411R7qA", 1, url],
     ["https://www.bilibili.com/zh-Hans/video/BV1js411R7qA/?p=02&share=copy#t=30", 2, `${url}?p=2`],
+    ["https://www.bilibili.com/zh-Hant/video/BV1js411R7qA/?p=2", 2, `${url}?p=2`],
     ["https://www.bilibili.com/en/video/BV1js411R7qA?p=1", 1, url],
   ])("preserves recording and part for %s", (input, part, canonical) => {
     expect(parseBilibiliVideoUrl(input)).toEqual({ videoId: "BV1js411R7qA", part, url: canonical });
@@ -365,11 +378,6 @@ describe("Bilibili recording URL identity", () => {
     "https://www.bilibili.com:8443/video/BV1js411R7qA/",
     "ftp://www.bilibili.com/video/BV1js411R7qA/",
     "https://www.bilibili.com/video/BV1js411R7qA/extra",
-    "https://www.bilibili.com/video/BV1js411R7qA/?p=0",
-    "https://www.bilibili.com/video/BV1js411R7qA/?p=-1",
-    "https://www.bilibili.com/video/BV1js411R7qA/?p=1.5",
-    "https://www.bilibili.com/video/BV1js411R7qA/?p=1&p=2",
-    "https://www.bilibili.com/video/BV1js411R7qA/?p=9007199254740992",
     "https://www.bilibili.com/video/invalid/",
     "https://b23.tv/short",
     "not a URL",

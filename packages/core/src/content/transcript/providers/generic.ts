@@ -16,8 +16,6 @@ import { fetchDirectMediaTranscript } from "./generic-direct-media.js";
 import { detectEmbeddedMedia, fetchCaptionTrack } from "./generic-embedded.js";
 import { fetchTwitterMediaTranscript } from "./generic-twitter.js";
 
-export const canHandle = (): boolean => true;
-
 export const fetchTranscript = async (
   context: ProviderContext,
   options: ProviderFetchOptions,
@@ -25,8 +23,9 @@ export const fetchTranscript = async (
   const attemptedProviders: ProviderResult["attemptedProviders"] = [];
   const notes: string[] = [];
   const transcription = resolveTranscriptionConfig(options);
-  const bilibili = parseBilibiliVideoUrl(context.url);
-  if (bilibili && options.mediaTranscriptMode === "prefer") {
+  const bilibili =
+    options.mediaTranscriptMode === "prefer" ? parseBilibiliVideoUrl(context.url) : null;
+  if (bilibili) {
     return fetchBilibiliTranscript({
       video: bilibili,
       options,

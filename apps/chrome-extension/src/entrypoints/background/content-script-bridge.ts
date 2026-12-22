@@ -1,3 +1,5 @@
+import type { SeekResponse } from "../../lib/seek";
+
 export type ExtractRequest = { type: "extract"; maxChars: number; inputMode?: "page" | "video" };
 export type SeekRequest = { type: "seek"; seconds: number };
 export type SlideFrameRestoreSnapshot = {
@@ -10,12 +12,14 @@ export type SlideFrameRestoreSnapshot = {
 };
 export type BeginSlideFrameCaptureRequest = {
   type: "begin-slide-frame-capture";
-  state: SlideFrameRestoreSnapshot | null;
+  state?: SlideFrameRestoreSnapshot | null;
 };
 export type PrepareSlideFrameRequest = { type: "prepare-slide-frame"; seconds: number };
 export type PrepareCurrentSlideFrameRequest = { type: "prepare-current-slide-frame" };
 export type RestoreSlideFrameRequest = { type: "restore-slide-frame" };
-type RestoreSlideFrameResponse = { ok: true; restored?: boolean } | { ok: false; error: string };
+export type RestoreSlideFrameResponse =
+  | { ok: true; restored?: boolean }
+  | { ok: false; error: string };
 
 export type ExtractResponse =
   | {
@@ -29,7 +33,6 @@ export type ExtractResponse =
     }
   | { ok: false; error: string };
 
-export type SeekResponse = { ok: true } | { ok: false; error: string };
 export type SlideFrameResponse =
   | {
       ok: true;
@@ -157,7 +160,7 @@ export async function extractFromTab(
     const start = Date.now();
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
-      const res = (await Promise.race([
+      const res = await Promise.race([
         chrome.tabs.sendMessage(tabId, req) as Promise<ExtractResponse>,
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(
@@ -165,17 +168,17 @@ export async function extractFromTab(
             timeoutMs,
           );
         }),
-      ])) as ExtractResponse;
-      if (timer) clearTimeout(timer);
+      ]);
       opts?.log?.("extract:message:ok", { elapsedMs: Date.now() - start });
       return res;
     } catch (err) {
-      if (timer) clearTimeout(timer);
       opts?.log?.("extract:message:error", {
         elapsedMs: Date.now() - start,
         error: err instanceof Error ? err.message : String(err),
       });
       throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   };
 
@@ -196,24 +199,18 @@ export async function seekInTab(
   return result.ok ? { ok: true } : result;
 }
 
-export async function prepareSlideFrameInTab(
-  tabId: number,
-  seconds: number,
-): Promise<{ ok: true; data: SlideFrameResponse & { ok: true } } | { ok: false; error: string }> {
-  const req = { type: "prepare-slide-frame", seconds } satisfies PrepareSlideFrameRequest;
-
-  const result = await retryContentMessage(
-    tabId,
-    () => chrome.tabs.sendMessage(tabId, req) as Promise<SlideFrameResponse>,
-  );
-  return result.ok ? { ok: true, data: result } : result;
+export function prepareSlideFrameInTab(tabId: number, seconds: number) {
+  return prepareFrame(tabId, { type: "prepare-slide-frame", seconds });
 }
 
-export async function prepareCurrentSlideFrameInTab(
-  tabId: number,
-): Promise<{ ok: true; data: SlideFrameResponse & { ok: true } } | { ok: false; error: string }> {
-  const req = { type: "prepare-current-slide-frame" } satisfies PrepareCurrentSlideFrameRequest;
+export function prepareCurrentSlideFrameInTab(tabId: number) {
+  return prepareFrame(tabId, { type: "prepare-current-slide-frame" });
+}
 
+async function prepareFrame(
+  tabId: number,
+  req: PrepareSlideFrameRequest | PrepareCurrentSlideFrameRequest,
+): Promise<{ ok: true; data: SlideFrameResponse & { ok: true } } | { ok: false; error: string }> {
   const result = await retryContentMessage(
     tabId,
     () => chrome.tabs.sendMessage(tabId, req) as Promise<SlideFrameResponse>,

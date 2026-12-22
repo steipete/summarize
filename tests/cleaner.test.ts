@@ -5,7 +5,6 @@ import {
   decodeHtmlEntities,
   normalizeCandidate,
   normalizeForPrompt,
-  normalizeWhitespace,
   stripInvisibleUnicode,
 } from "../packages/core/src/content/link-preview/content/cleaner.js";
 
@@ -13,14 +12,12 @@ describe("content cleaner utilities", () => {
   it("normalizes whitespace for prompts", () => {
     const input = `Hello\u00A0\u00A0world\t\t\n\n  next \n\n\n line`;
     expect(normalizeForPrompt(input)).toBe("Hello world\nnext\nline");
-    expect(normalizeWhitespace(input)).toBe("Hello world\nnext\nline");
   });
 
   it("strips invisible unicode characters", () => {
     const input = `Hello\u200B\u200Cworld\u202E!\uFEFF\u{E0000}`;
     expect(stripInvisibleUnicode(input)).toBe("Helloworld!");
     expect(normalizeForPrompt(input)).toBe("Helloworld!");
-    expect(normalizeWhitespace(input)).toBe("Helloworld!");
   });
 
   it("decodes common HTML entities", () => {
@@ -68,8 +65,8 @@ describe("content cleaner utilities", () => {
     const result = applyContentBudget(content, 10);
     expect(result.truncated).toBe(true);
     expect(result.totalCharacters).toBe(content.length);
-    expect(result.content.length).toBeLessThanOrEqual(10);
-    expect(result.wordCount).toBeGreaterThan(0);
+    expect(result.content).toBe("Hello worl");
+    expect(result.wordCount).toBe(2);
   });
 
   it("keeps budgeted content well-formed at a surrogate pair", () => {

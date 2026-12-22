@@ -1,8 +1,21 @@
 import { userScriptsGuidanceMessage, getUserScriptsStatus } from "../../automation/userscripts";
-import type { LocalizedText } from "../../lib/i18n";
+import { uiNumber, type LocalizedText } from "../../lib/i18n";
 import { setText as setUiText, message as uiMessage } from "../../lib/i18n";
 
 const AUTOMATION_PERMISSIONS = ["userScripts"] as const;
+
+export function formatBytes(bytes: number, largestUnit: "GB" | "TB"): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && units[index] !== largestUnit) {
+    value /= 1024;
+    index += 1;
+  }
+  const digits = value < 10 && index > 0 ? 1 : 0;
+  return `${uiNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${units[index]}`;
+}
 
 export function getOptionalAutomationPermissions() {
   const optionalPermissions = chrome.runtime?.getManifest?.().optional_permissions ?? [];

@@ -1,4 +1,5 @@
 node_modules
+.crabbox/
 .clawpatch/
 .antigravitycli/
 dist

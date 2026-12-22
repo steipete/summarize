@@ -32,33 +32,14 @@ const COMMAND_ENV_VAR: Record<OnnxModelId, string> = {
   canary: "SUMMARIZE_ONNX_CANARY_CMD",
 };
 
-const MODEL_SOURCES: Record<
-  OnnxModelId,
-  { repo: string; files: { name: string; path: string }[] }
-> = {
-  parakeet: {
-    repo: "istupakov/parakeet-tdt-0.6b-v3-onnx",
-    files: [
-      { name: "model", path: "model.onnx" },
-      { name: "vocab", path: "vocab.txt" },
-    ],
-  },
-  canary: {
-    repo: "istupakov/canary-1b-v2-onnx",
-    files: [
-      { name: "model", path: "model.onnx" },
-      { name: "vocab", path: "vocab.txt" },
-    ],
-  },
+const MODEL_REPOS: Record<OnnxModelId, string> = {
+  parakeet: "istupakov/parakeet-tdt-0.6b-v3-onnx",
+  canary: "istupakov/canary-1b-v2-onnx",
 };
-
-export function resolveOnnxProviderId(model: OnnxModelId): WhisperTranscriptionResult["provider"] {
-  return model === "parakeet" ? "onnx-parakeet" : "onnx-canary";
-}
 
 export function resolveOnnxCommand(model: OnnxModelId, env: Env = process.env): string | null {
   const raw = env[COMMAND_ENV_VAR[model]]?.trim();
-  return raw && raw.length > 0 ? raw : null;
+  return raw || null;
 }
 
 type ModelArtifacts = { modelDir: string; modelPath: string; vocabPath: string };
@@ -77,7 +58,7 @@ function parseCommandTemplate(raw: string): CommandTemplate {
         parsed.length > 0 &&
         parsed.every((v) => typeof v === "string" && v.trim().length > 0)
       ) {
-        return { kind: "argv", argvTemplate: parsed as string[] };
+        return { kind: "argv", argvTemplate: parsed };
       }
     } catch {
       // fall through to shell mode
@@ -95,66 +76,33 @@ function shellEscape(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function buildArgvCommand({
-  argvTemplate,
-  inputPath,
-  artifacts,
-}: {
-  argvTemplate: string[];
-  inputPath: string;
-  artifacts: ModelArtifacts;
-}): { command: string; args: string[] } {
-  const inputPlaceholderPresent = argvTemplate.some((arg) => arg.includes("{input}"));
-  const replacements: Record<string, string> = {
-    "{input}": inputPath,
-    "{model_dir}": artifacts.modelDir,
-    "{model}": artifacts.modelPath,
-    "{vocab}": artifacts.vocabPath,
-  };
-
-  const argv = argvTemplate.map((arg) => {
-    let next = arg;
-    for (const [needle, replacement] of Object.entries(replacements)) {
-      if (next.includes(needle)) next = next.replaceAll(needle, replacement);
+function buildCommand(template: CommandTemplate, inputPath: string, artifacts: ModelArtifacts) {
+  const quote = template.kind === "shell" ? shellEscape : (value: string) => value;
+  const input = quote(inputPath);
+  const replacements = [
+    ["{input}", input],
+    ["{model_dir}", quote(artifacts.modelDir)],
+    ["{model}", quote(artifacts.modelPath)],
+    ["{vocab}", quote(artifacts.vocabPath)],
+  ];
+  const expand = (value: string) => {
+    for (const [needle, replacement] of replacements) {
+      value = value.replaceAll(needle, replacement);
     }
-    return next;
-  });
-
-  if (!inputPlaceholderPresent) argv.push(inputPath);
-
-  const [command, ...args] = argv;
-  return { command, args };
-}
-
-function buildShellCommand({
-  commandTemplate,
-  inputPath,
-  artifacts,
-}: {
-  commandTemplate: string;
-  inputPath: string;
-  artifacts: ModelArtifacts;
-}): string {
-  const inputPlaceholderPresent = commandTemplate.includes("{input}");
-  const replacements: Record<string, string> = {
-    "{input}": shellEscape(inputPath),
-    "{model_dir}": shellEscape(artifacts.modelDir),
-    "{model}": shellEscape(artifacts.modelPath),
-    "{vocab}": shellEscape(artifacts.vocabPath),
+    return value;
   };
-
-  let command = commandTemplate;
-  for (const [needle, replacement] of Object.entries(replacements)) {
-    if (command.includes(needle)) {
-      command = command.replaceAll(needle, replacement);
-    }
+  if (template.kind === "shell") {
+    const command = expand(template.commandTemplate);
+    return {
+      command: template.commandTemplate.includes("{input}") ? command : `${command} ${input}`,
+      args: [],
+      shell: true,
+    };
   }
 
-  if (!inputPlaceholderPresent) {
-    command = `${command} ${shellEscape(inputPath)}`;
-  }
-
-  return command;
+  const [command, ...args] = template.argvTemplate.map(expand);
+  if (!template.argvTemplate.some((arg) => arg.includes("{input}"))) args.push(input);
+  return { command, args, shell: false };
 }
 
 function resolveCacheDir(env: Env) {
@@ -162,10 +110,6 @@ function resolveCacheDir(env: Env) {
   if (override) return override;
   const base = env.XDG_CACHE_HOME?.trim() || join(homedir(), ".cache");
   return join(base, "summarize", "onnx");
-}
-
-async function ensurePathExists(path: string) {
-  await fs.mkdir(path, { recursive: true });
 }
 
 async function downloadFile(url: string, destination: string) {
@@ -199,22 +143,20 @@ async function ensureModelArtifactsDownloaded({
 }): Promise<ModelArtifacts> {
   const cacheDir = resolveCacheDir(env);
   const modelDir = join(cacheDir, model);
-  await ensurePathExists(modelDir);
-
-  const source = MODEL_SOURCES[model];
+  await fs.mkdir(modelDir, { recursive: true });
   const mirrorOverride = env.SUMMARIZE_ONNX_MODEL_BASE_URL?.trim()?.replace(/\/$/, "") || null;
 
   let downloaded = false;
-  for (const file of source.files) {
-    const targetPath = join(modelDir, file.path);
+  const baseUrl = mirrorOverride || `https://huggingface.co/${MODEL_REPOS[model]}/resolve/main`;
+  for (const file of ["model.onnx", "vocab.txt"]) {
+    const targetPath = join(modelDir, file);
     const exists = await fs
       .stat(targetPath)
       .then(() => true)
       .catch(() => false);
     if (exists) continue;
 
-    const baseUrl = mirrorOverride || `https://huggingface.co/${source.repo}/resolve/main`;
-    const url = `${baseUrl}/${file.path}`;
+    const url = `${baseUrl}/${file}`;
     await downloadFile(url, targetPath);
     downloaded = true;
   }
@@ -240,7 +182,7 @@ async function ensureWavInput({
   notes: string[];
 }): Promise<{ path: string; cleanup: (() => Promise<void>) | null }> {
   const lower = mediaType.toLowerCase();
-  if (lower.includes("wav") || lower.includes("wave")) {
+  if (lower.includes("wav")) {
     return { path: filePath, cleanup: null };
   }
 
@@ -321,7 +263,7 @@ export async function transcribeWithOnnxCliFile({
 }): Promise<WhisperTranscriptionResult> {
   const notes: string[] = [];
   const commandTemplate = resolveOnnxCommand(model, env);
-  const provider = resolveOnnxProviderId(model);
+  const provider = model === "parakeet" ? "onnx-parakeet" : "onnx-canary";
 
   if (!commandTemplate) {
     return {
@@ -347,23 +289,11 @@ export async function transcribeWithOnnxCliFile({
   }
 
   const wavInput = await ensureWavInput({ filePath, mediaType, notes });
-  const template = parseCommandTemplate(commandTemplate);
-  const argvCommand =
-    template.kind === "argv"
-      ? buildArgvCommand({
-          argvTemplate: template.argvTemplate,
-          inputPath: wavInput.path,
-          artifacts,
-        })
-      : null;
-  const shellCommand =
-    template.kind === "shell"
-      ? buildShellCommand({
-          commandTemplate: template.commandTemplate,
-          inputPath: wavInput.path,
-          artifacts,
-        })
-      : null;
+  const { command, args, shell } = buildCommand(
+    parseCommandTemplate(commandTemplate),
+    wavInput.path,
+    artifacts,
+  );
 
   return new Promise<WhisperTranscriptionResult>((resolve) => {
     onProgress?.({
@@ -373,18 +303,12 @@ export async function transcribeWithOnnxCliFile({
       totalDurationSeconds,
     });
 
-    const { proc } = argvCommand
-      ? spawnTracked(argvCommand.command, argvCommand.args, {
-          stdio: ["ignore", "pipe", "pipe"],
-          label: provider ?? argvCommand.command,
-          kind: provider ?? "onnx",
-        })
-      : spawnTracked(shellCommand as string, [], {
-          shell: true,
-          stdio: ["ignore", "pipe", "pipe"],
-          label: provider ?? "onnx",
-          kind: provider ?? "onnx",
-        });
+    const { proc } = spawnTracked(command, args, {
+      ...(shell ? { shell } : {}),
+      stdio: ["ignore", "pipe", "pipe"],
+      label: provider,
+      kind: provider,
+    });
     let stdout = "";
     let stderr = "";
     proc.stdout?.setEncoding("utf8");

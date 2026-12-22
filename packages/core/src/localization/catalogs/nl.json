@@ -155,7 +155,7 @@
   "refresh.begin": "Gratis modellen: starten…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "Uit cache",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Primair model mislukt. Alternatief proberen…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "xurl-API-fout: {hasMessage, select, true {{message}} other {aanvraag mislukt}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl is geïnstalleerd, maar niet geautoriseerd voor deze aanvraag. Voer ‘xurl auth status’ uit en stel de OAuth-inloggegevens in, of installeer ‘bird’ als alternatief.} other {}}",
   "error.slidesFailedDefault": "Verwerking van dia’s mislukt.",
-  "error.extractStdin": "--extract ondersteunt geen standaardinvoer via een pipe",
   "error.stdinStreamMissing": "Uitvoering via standaardinvoer vereist een leesbare invoerstroom",
-  "error.extractLocalFiles": "Voor lokale bestanden ondersteunt --extract alleen mediabestanden (MP3, MP4, WAV enz.) en PDF’s",
   "error.stdinChunkType": "Niet-ondersteund type gegevensblok in standaardinvoer: {type}",
   "error.stdinTooLarge": "Standaardinvoer overschrijdt de maximale grootte van {maxMb, number, ::.0} MB",
   "error.stdinEmpty": "Standaardinvoer is leeg",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Niet-ondersteunde waarde voor {label}: {raw} (minimaal {min, number}{unit, select, chars { {min, plural, one {teken} other {tekens}}} other {}})",
   "error.optionRange": "Niet-ondersteunde waarde voor {label}: {raw} (bereik {min, number}–{max, number})",
   "error.configField": "Ongeldig configuratiebestand {path}: ‘{field}’ {constraint, select, string {moet een tekenreeks zijn} other {mag niet leeg zijn}}.",
+  "error.configTimeout": "Ongeldig configuratiebestand {path}: ‘timeout’ moet een duur zijn zoals 30s, 2m of 5000ms (ontvangen: {value}).",
   "error.modelIdMissing": "Model-ID ontbreekt{afterPrefix, select, true { na het aanbiedervoorvoegsel} other {}}",
   "error.modelProvider": "Niet-ondersteunde modelaanbieder ‘{provider}’. Gebruik xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... of ollama/..."
 }

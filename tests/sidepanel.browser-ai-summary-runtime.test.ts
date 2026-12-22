@@ -139,6 +139,27 @@ describe("sidepanel browser AI summary runtime", () => {
     expect(summarize).toHaveBeenCalledTimes(3);
   });
 
+  it("splits and combines after an unmeasured quota failure", async () => {
+    const left = "a".repeat(1000);
+    const right = "b".repeat(1000);
+    const summarize = vi.fn(async (text: string) => {
+      if (text.length > 1000) throw new DOMException("Full", "QuotaExceededError");
+      return text.length === 1000 ? text[0] : text;
+    });
+    const runtime = createBrowserAiSummaryRuntime({
+      getApi: () => ({
+        availability: async () => "available",
+        create: async () => ({ summarize }),
+      }),
+      setStatus: vi.fn(),
+    });
+    const result = await runtime.summarize({
+      input: { text: left + right, length: "short", keyMoments: [] },
+    });
+    expect(summarize.mock.calls.map(([text]) => text)).toEqual([left + right, left, right, "a\nb"]);
+    expect(result).toBe("a\nb");
+  });
+
   it("keeps overall and slide requests isolated", async () => {
     let resolveSummary: ((value: string) => void) | null = null;
     const summaryResult = new Promise<string>((resolve) => {

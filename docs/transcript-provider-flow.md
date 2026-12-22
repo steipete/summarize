@@ -70,7 +70,7 @@ Goal: keep provider entrypoints thin; keep provider policy explicit.
   Combined slides + diarization downloads separate audio/video streams once and shares the video cache entry with slide extraction.
 - `src/speaker-identification/`
   Optional post-processing for generic diarization labels.
-  Timestamp anchors first, exact-transcript remembered mappings second, OpenAI GPT-5.5 context inference last.
+  Timestamp anchors take precedence over exact-transcript remembered mappings. The configured OpenAI speaker model handles unresolved labels.
   Named extracts have identity-aware cache keys; raw transcript cache entries remain provider-generic.
 
 ## Current order

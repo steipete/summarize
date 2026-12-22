@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveEnvState } from "../src/application/environment-state.js";
+import { resolveRunApiStatus } from "../src/application/api-status.js";
 import { resolveProviderRuntimeBindings } from "../src/application/provider-runtime.js";
 
 describe("provider runtime bindings", () => {
@@ -19,7 +19,7 @@ describe("provider runtime bindings", () => {
       GH_TOKEN: "gh-key",
       OLLAMA_BASE_URL: "http://ollama.example:11434/v1",
     };
-    const envState = resolveEnvState({ env, envForRun: env, configForCli: null });
+    const envState = resolveRunApiStatus(env, null);
 
     expect(resolveProviderRuntimeBindings({ env, envState, configForCli: null })).toMatchObject({
       apiKeys: {
@@ -47,7 +47,7 @@ describe("provider runtime bindings", () => {
       OPENROUTER_API_KEY: "or-key",
       OPENAI_BASE_URL: "https://openrouter.ai/api/v1",
     };
-    const envState = resolveEnvState({ env, envForRun: env, configForCli: null });
+    const envState = resolveRunApiStatus(env, null);
 
     expect(
       resolveProviderRuntimeBindings({ env, envState, configForCli: null }).apiKeys.openai,

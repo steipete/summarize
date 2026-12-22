@@ -1,3 +1,4 @@
+import type { ConvertHtmlToMarkdown } from "@steipete/summarize-core/content";
 import { resolveFixedModelAttempt } from "../../../application/model-attempts.js";
 import type { ModelAttempt } from "../../../engine/types.js";
 import {
@@ -13,12 +14,12 @@ import { hasUvxCli } from "../../env.js";
 import { createRetryLogger } from "../../logging.js";
 import type { UrlFlowContext } from "./types.js";
 
-export type MarkdownModel = ModelAttempt & {
+type MarkdownModel = ModelAttempt & {
   transport: "native" | "openrouter";
   llmModelId: string;
 };
 
-export type MarkdownConverters = {
+type MarkdownConverters = {
   markdownRequested: boolean;
   transcriptMarkdownRequested: boolean;
   effectiveMarkdownMode: "off" | "auto" | "llm" | "readability";
@@ -32,16 +33,7 @@ export type MarkdownConverters = {
     | "nvidia"
     | "minimax"
     | "ollama";
-  markdownModel: MarkdownModel | null;
-  convertHtmlToMarkdown:
-    | ((args: {
-        url: string;
-        html: string;
-        title: string | null;
-        siteName: string | null;
-        timeoutMs: number;
-      }) => Promise<string>)
-    | null;
+  convertHtmlToMarkdown: ConvertHtmlToMarkdown | null;
   convertTranscriptToMarkdown: ConvertTranscriptToMarkdown | null;
 };
 
@@ -49,35 +41,31 @@ export function createMarkdownConverters(
   ctx: UrlFlowContext,
   options: { isYoutubeUrl: boolean },
 ): MarkdownConverters {
-  // HTML markdown conversion (for non-YouTube URLs)
-  const wantsHtmlMarkdown = ctx.flags.format === "markdown" && !options.isYoutubeUrl;
-  if (wantsHtmlMarkdown && ctx.flags.markdownMode === "off") {
+  const markdownRequested = ctx.flags.format === "markdown" && !options.isYoutubeUrl;
+  if (markdownRequested && ctx.flags.markdownMode === "off") {
     throw new CliError("error.markdownConflict");
   }
 
-  // Transcript markdown conversion (for YouTube URLs, only when --markdown-mode llm is explicit)
-  const wantsTranscriptMarkdown =
+  const transcriptMarkdownRequested =
     ctx.flags.format === "markdown" &&
     options.isYoutubeUrl &&
     ctx.flags.markdownMode === "llm" &&
     !ctx.flags.transcriptTimestamps;
 
-  const markdownRequested = wantsHtmlMarkdown;
-  const transcriptMarkdownRequested = wantsTranscriptMarkdown;
   const effectiveMarkdownMode =
     markdownRequested || transcriptMarkdownRequested ? ctx.flags.markdownMode : "off";
 
   const resolveMarkdownModel = (modelId: string): MarkdownModel => {
     const requested = parseRequestedModelId(modelId);
     if (requested.kind !== "fixed" || requested.transport === "cli") {
-      throw new CliError("error.markdownModel", { modelId: String(modelId) });
+      throw new CliError("error.markdownModel", { modelId });
     }
     const attempt = resolveFixedModelAttempt({
       requestedModel: requested,
       providerRuntime: ctx.model.summaryEngine.providerRuntime,
     });
     if (attempt.transport === "cli" || !attempt.llmModelId) {
-      throw new CliError("error.markdownModel", { modelId: String(modelId) });
+      throw new CliError("error.markdownModel", { modelId });
     }
     return attempt as MarkdownModel;
   };
@@ -103,13 +91,13 @@ export function createMarkdownConverters(
       return resolveMarkdownModel("google/gemini-3-flash");
     }
     if (ctx.model.apiStatus.apiKey) {
-      return resolveMarkdownModel("openai/gpt-5-mini");
+      return resolveMarkdownModel("openai/gpt-6-luna");
     }
     if (ctx.model.apiStatus.openrouterConfigured) {
-      return resolveMarkdownModel("openrouter/openai/gpt-5-mini");
+      return resolveMarkdownModel("openrouter/openai/gpt-6-luna");
     }
     if (ctx.model.apiStatus.anthropicConfigured) {
-      return resolveMarkdownModel("anthropic/claude-sonnet-4-5");
+      return resolveMarkdownModel("anthropic/claude-sonnet-5-5");
     }
     if (ctx.model.apiStatus.xaiApiKey) {
       return resolveMarkdownModel("xai/grok-4-fast-non-reasoning");
@@ -117,31 +105,21 @@ export function createMarkdownConverters(
     return null;
   })();
 
-  const markdownProvider = (() => {
-    if (!markdownModel) return "none" as const;
-    const parsed = parseGatewayStyleModelId(markdownModel.llmModelId);
-    return parsed.provider;
-  })();
-
-  const hasKeyForMarkdownModel = markdownModel
-    ? ctx.model.summaryEngine.envHasKeyFor(markdownModel.requiredEnv)
-    : false;
-
-  if (
-    (markdownRequested || transcriptMarkdownRequested) &&
-    effectiveMarkdownMode === "llm" &&
-    !hasKeyForMarkdownModel
-  ) {
+  const markdownProvider = markdownModel
+    ? parseGatewayStyleModelId(markdownModel.llmModelId).provider
+    : "none";
+  const hasKey = markdownModel && ctx.model.summaryEngine.envHasKeyFor(markdownModel.requiredEnv);
+  if (effectiveMarkdownMode === "llm" && !hasKey) {
+    const key = markdownModel?.requiredEnv ?? "GEMINI_API_KEY";
     const required =
-      markdownModel?.requiredEnv === "GEMINI_API_KEY"
+      key === "GEMINI_API_KEY"
         ? "GEMINI_API_KEY (or GOOGLE_GENERATIVE_AI_API_KEY / GOOGLE_API_KEY)"
-        : (markdownModel?.requiredEnv ??
-          "GEMINI_API_KEY (or GOOGLE_GENERATIVE_AI_API_KEY / GOOGLE_API_KEY)");
-    throw new CliError("error.markdownKey", { required: String(required) });
+        : key;
+    throw new CliError("error.markdownKey", { required });
   }
 
-  const llmConverterOptions = markdownModel
-    ? ({
+  const llmConverters = markdownModel
+    ? createLlmMarkdownConverters({
         modelId: markdownModel.llmModelId,
         forceOpenRouter: markdownModel.forceOpenRouter,
         xaiApiKey: ctx.model.apiStatus.xaiApiKey,
@@ -178,84 +156,42 @@ export function createMarkdownConverters(
         onUsage: ({ model: usedModel, provider, usage }) => {
           ctx.model.llmCalls.push({ provider, model: usedModel, usage, purpose: "markdown" });
         },
-      } satisfies Parameters<typeof createLlmMarkdownConverters>[0])
+      })
     : null;
-
-  const llmConverters = llmConverterOptions
-    ? createLlmMarkdownConverters(llmConverterOptions)
-    : null;
-  const llmHtmlToMarkdown =
-    markdownRequested &&
-    llmConverters !== null &&
-    (effectiveMarkdownMode === "llm" || markdownProvider !== "none")
-      ? llmConverters.html
-      : null;
-
-  const markitdownHtmlToMarkdown =
+  const llmHtmlToMarkdown = markdownRequested ? llmConverters?.html : null;
+  const markitdownHtmlToMarkdown: ConvertHtmlToMarkdown | null =
     markdownRequested && ctx.flags.preprocessMode !== "off" && hasUvxCli(ctx.io.env)
-      ? async (args: {
-          url: string;
-          html: string;
-          title: string | null;
-          siteName: string | null;
-          timeoutMs: number;
-        }) => {
-          void args.url;
-          void args.title;
-          void args.siteName;
+      ? async ({ html, timeoutMs }) => {
           const { markdown } = await convertToMarkdownWithMarkitdown({
-            bytes: new TextEncoder().encode(args.html),
+            bytes: new TextEncoder().encode(html),
             filenameHint: "page.html",
             mediaTypeHint: "text/html",
             uvxCommand: ctx.io.envForRun.UVX_PATH,
-            timeoutMs: args.timeoutMs,
+            timeoutMs,
             env: ctx.io.env,
             execFileImpl: ctx.io.execFileImpl,
           });
-          return markdown;
+          return { markdown, provider: "markitdown" as const };
         }
       : null;
 
-  const convertHtmlToMarkdown = markdownRequested
-    ? async (args: {
-        url: string;
-        html: string;
-        title: string | null;
-        siteName: string | null;
-        timeoutMs: number;
-      }) => {
-        if (effectiveMarkdownMode === "llm") {
-          if (!llmHtmlToMarkdown) {
-            throw new CliError("error.markdownConverter");
-          }
-          return llmHtmlToMarkdown(args);
-        }
-
-        if (ctx.flags.extractMode) {
-          if (markitdownHtmlToMarkdown) {
-            return await markitdownHtmlToMarkdown(args);
-          }
-          throw new CliError("error.markdownConverterSetup");
-        }
-
-        if (llmHtmlToMarkdown) {
+  const convertHtmlToMarkdown: ConvertHtmlToMarkdown | null = markdownRequested
+    ? async (args) => {
+        const forceLlm = effectiveMarkdownMode === "llm";
+        if (llmHtmlToMarkdown && (forceLlm || !ctx.flags.extractMode)) {
           try {
-            return await llmHtmlToMarkdown(args);
+            return { markdown: await llmHtmlToMarkdown(args), provider: "llm" };
           } catch (error) {
-            if (!markitdownHtmlToMarkdown) throw error;
-            return await markitdownHtmlToMarkdown(args);
+            if (forceLlm || !markitdownHtmlToMarkdown) throw error;
           }
         }
-
-        if (markitdownHtmlToMarkdown) {
-          return await markitdownHtmlToMarkdown(args);
-        }
-
+        if (forceLlm) throw new CliError("error.markdownConverter");
+        if (markitdownHtmlToMarkdown) return markitdownHtmlToMarkdown(args);
+        if (ctx.flags.extractMode) throw new CliError("error.markdownConverterSetup");
         throw new CliError("error.markdownConverter");
       }
     : null;
 
-  // Transcript→Markdown converter (only for YouTube with --markdown-mode llm)
   const convertTranscriptToMarkdown: ConvertTranscriptToMarkdown | null =
     transcriptMarkdownRequested && llmConverters !== null ? llmConverters.transcript : null;
 
@@ -264,7 +200,6 @@ export function createMarkdownConverters(
     transcriptMarkdownRequested,
     effectiveMarkdownMode,
     markdownProvider,
-    markdownModel,
     convertHtmlToMarkdown,
     convertTranscriptToMarkdown,
   };

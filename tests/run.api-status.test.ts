@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { resolveRunApiStatus } from "../src/application/api-status.js";
-import { resolveEnvState } from "../src/application/environment-state.js";
 
 describe("run API status", () => {
   it("projects provider and extraction runtime state without CLI selection fields", () => {
@@ -20,8 +19,7 @@ describe("run API status", () => {
       DEEPGRAM_API_KEY: "deepgram",
       ELEVENLABS_API_KEY: "eleven",
     };
-    const envState = resolveEnvState({ env, envForRun: env, configForCli: null });
-    const status = resolveRunApiStatus(envState);
+    const status = resolveRunApiStatus(env, null);
 
     expect(status).toMatchObject({
       apiKey: "openai",
@@ -41,5 +39,87 @@ describe("run API status", () => {
     });
     expect(status).not.toHaveProperty("cliAvailability");
     expect(status).not.toHaveProperty("envForAuto");
+  });
+  it("uses alternate names, configured defaults and the explicit downloader", () => {
+    const env = {
+      GOOGLE_GENERATIVE_AI_API_KEY: "google",
+      Z_AI_API_KEY: "zai",
+      NGC_API_KEY: "nvidia",
+      XAI_API_KEY: "xai",
+      YT_DLP_PATH: "/custom/yt-dlp",
+      YT_DLP_COOKIES_FROM_BROWSER: "firefox",
+    };
+    expect(resolveRunApiStatus(env, null)).toMatchObject({
+      googleApiKey: "google",
+      googleConfigured: true,
+      zaiApiKey: "zai",
+      nvidiaApiKey: "nvidia",
+      xaiApiKey: "xai",
+      minimaxBaseUrl: "https://api.minimax.io/v1",
+      ytDlpPath: "/custom/yt-dlp",
+      ytDlpCookiesFromBrowser: "firefox",
+    });
+    expect(
+      resolveRunApiStatus(
+        {
+          ...env,
+          GEMINI_API_KEY: "",
+          NVIDIA_API_KEY: "  ",
+          GROQ_API_KEY: "  ",
+          SUMMARIZE_YT_DLP_COOKIES_FROM_BROWSER: "chrome",
+        },
+        null,
+      ),
+    ).toMatchObject({
+      googleApiKey: "",
+      googleConfigured: false,
+      nvidiaApiKey: "",
+      groqApiKey: null,
+      ytDlpCookiesFromBrowser: "chrome",
+    });
+  });
+
+  it.each([
+    [true, "router", "openai", "router", "router"],
+    [true, undefined, " openai ", "openai", "openai"],
+    [true, " ", "openai", "", "openai"],
+    [false, "router", undefined, null, "router"],
+  ] as const)(
+    "selects credentials with OpenRouter endpoint=%s and router key=%s",
+    (router, explicit, primary, effective, fallback) => {
+      const status = resolveRunApiStatus(
+        {
+          OPENAI_BASE_URL: router ? "https://openrouter.ai/api/v1" : undefined,
+          OPENROUTER_API_KEY: explicit,
+          OPENAI_API_KEY: primary,
+        },
+        null,
+      );
+      expect(status.apiKey).toBe(effective);
+      expect(status.openrouterApiKey).toBe(fallback);
+      expect(status.openaiApiKey).toBe(primary?.trim() ?? null);
+    },
+  );
+
+  it("uses configured endpoints when environment values are missing or blank", () => {
+    const state = resolveRunApiStatus(
+      {
+        OPENAI_BASE_URL: "https://custom-openai.com",
+        GOOGLE_BASE_URL: "https://custom-google.com",
+        Z_AI_BASE_URL: "   ",
+      },
+      {
+        nvidia: { baseUrl: "https://custom-nvidia.com" },
+        minimax: { baseUrl: "https://custom-minimax.com/v1" },
+        zai: { baseUrl: "https://api.zhipuai.cn/paas/v4" },
+      },
+    );
+    expect(state.providerBaseUrls).toMatchObject({
+      openai: "https://custom-openai.com",
+      google: "https://custom-google.com",
+    });
+    expect(state.nvidiaBaseUrl).toBe("https://custom-nvidia.com");
+    expect(state.minimaxBaseUrl).toBe("https://custom-minimax.com/v1");
+    expect(state.zaiBaseUrl).toBe("https://api.zhipuai.cn/paas/v4");
   });
 });

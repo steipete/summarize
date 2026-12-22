@@ -122,41 +122,22 @@ export async function downloadYoutubeBytesWithRanges({
     throw new Error("YouTube audio is too large for local browser transcription.");
   }
 
-  return await downloadYoutubeRange({
-    url,
-    start: 0,
-    end: contentLength - 1,
-    fetchImpl,
-  });
-}
-
-async function downloadYoutubeRange({
-  url,
-  start,
-  end,
-  fetchImpl,
-}: {
-  url: string;
-  start: number;
-  end: number;
-  fetchImpl: typeof fetch;
-}): Promise<Uint8Array> {
+  const end = contentLength - 1;
   let lastError: unknown;
   for (let attempt = 0; attempt < RANGE_ATTEMPTS; attempt += 1) {
     try {
       const response = await fetchImpl(url, {
         credentials: "omit",
-        headers: { Range: `bytes=${start}-${end}` },
+        headers: { Range: `bytes=0-${end}` },
         signal: AbortSignal.timeout(YOUTUBE_AUDIO_FETCH_TIMEOUT_MS),
       });
-      if (response.status !== 206 && !(response.status === 200 && start === 0)) {
+      if (response.status !== 206 && response.status !== 200) {
         await response.body?.cancel();
         throw new Error(`HTTP ${response.status}`);
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const expectedLength = end - start + 1;
-      if (bytes.byteLength !== expectedLength) {
-        throw new Error(`expected ${expectedLength} bytes, received ${bytes.byteLength}`);
+      if (bytes.byteLength !== contentLength) {
+        throw new Error(`expected ${contentLength} bytes, received ${bytes.byteLength}`);
       }
       return bytes;
     } catch (error) {
@@ -167,7 +148,7 @@ async function downloadYoutubeRange({
     }
   }
   throw new Error(
-    `YouTube ranged audio download failed for bytes ${start}-${end}: ${errorMessage(lastError)}`,
+    `YouTube ranged audio download failed for bytes 0-${end}: ${errorMessage(lastError)}`,
   );
 }
 
@@ -191,7 +172,7 @@ async function downloadViaSabr(
       audioQuality: format.audioQuality,
       bitrate: format.bitrate,
       averageBitrate: format.averageBitrate,
-      audioTrackId: format.audioTrackId,
+      audioTrack: format.audioTrackId ? { id: format.audioTrackId } : undefined,
       approxDurationMs: format.approxDurationMs,
       contentLength: format.contentLength,
       isDrc: false,
@@ -201,7 +182,8 @@ async function downloadViaSabr(
   if (!selected) throw new Error("The selected SABR audio format is unavailable.");
 
   const stream = new SabrStream({
-    fetch: (input, init) => fetch(input, { ...init, credentials: "include" }),
+    videoId: context.videoId,
+    fetchFunction: (input, init) => fetch(input, { ...init, credentials: "include" }),
     serverAbrStreamingUrl: captured.url || sabr.serverAbrStreamingUrl,
     videoPlaybackUstreamerConfig: sabr.videoPlaybackUstreamerConfig,
     clientInfo: {
@@ -210,16 +192,14 @@ async function downloadViaSabr(
     },
     poToken: captured.poToken ?? undefined,
     formats,
-    durationMs: Math.round(
-      Number(audioFormat.approxDurationMs) || (context.durationSeconds ?? 0) * 1000,
-    ),
   });
   try {
-    const { audioStream } = await stream.start({
+    const { audioStream } = stream.start({
       audioFormat: selected,
       enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY,
       maxRetries: 2,
       stallDetectionMs: 20_000,
+      isPostLiveDvr: false,
     });
     return {
       bytes: await readStreamWithLimit(audioStream, MAX_BROWSER_AUDIO_BYTES),
@@ -227,7 +207,7 @@ async function downloadViaSabr(
       mediaSource: "sabr",
     };
   } catch (error) {
-    stream.abort();
+    await stream.abort().catch(() => {});
     throw error;
   }
 }
@@ -249,7 +229,7 @@ async function readResponseWithLimit(response: Response, maxBytes: number): Prom
 }
 
 async function readStreamWithLimit(
-  stream: ReadableStream<Uint8Array>,
+  stream: ReadableStream<ArrayBufferView>,
   maxBytes: number,
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
@@ -263,7 +243,7 @@ async function readStreamWithLimit(
       await reader.cancel();
       throw new Error("YouTube audio is too large for local browser transcription.");
     }
-    chunks.push(value);
+    chunks.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
   }
   const result = new Uint8Array(total);
   let offset = 0;

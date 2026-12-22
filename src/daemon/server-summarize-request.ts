@@ -1,10 +1,9 @@
-import type http from "node:http";
 import type { SummarizeRequestBody } from "@steipete/summarize-core/runtime";
+import { loadSummarizeConfig } from "../config.js";
 import { resolveRunOverrides, type RunOverrides } from "../run/run-settings.js";
-import type { SlideSettings } from "../slides/index.js";
-import { resolveSlideSettings } from "../slides/index.js";
+import { resolveSlideSettings, type SlideSettings } from "../slides/index.js";
 import type { DaemonRequestedMode } from "./auto-mode.js";
-import { json, readJsonBody } from "./server-http.js";
+import { type RouteContext, type ResolveToolPath, json, readJsonBody } from "./server-http.js";
 
 export const SUMMARIZE_REQUEST_BODY_MAX_BYTES = 8_000_000;
 
@@ -29,19 +28,12 @@ function resolveRequestSlidesSettings({
 }: {
   env: Record<string, string | undefined>;
   request: Record<string, unknown>;
-  resolveToolPath: (
-    binary: string,
-    env: Record<string, string | undefined>,
-    explicitEnvKey?: string,
-  ) => string | null;
+  resolveToolPath: ResolveToolPath;
 }): SlideSettings | null {
   const input = {
     slides: request.slides,
     slidesOcr: request.slidesOcr,
-    // Daemon/API callers may be browser-extension or localhost clients that
-    // only need to request extraction, not select host filesystem paths. Keep
-    // slide artifacts under the per-user Summarize directory so an authenticated
-    // request cannot write/delete slide files in arbitrary writable locations.
+    // Clients may request slides, but only the daemon chooses the host output directory.
     slidesDir: ".summarize/slides",
     slidesSceneThreshold: request.slidesSceneThreshold,
     slidesSceneThresholdExplicit: typeof request.slidesSceneThreshold !== "undefined",
@@ -49,10 +41,22 @@ function resolveRequestSlidesSettings({
     slidesMinDuration: request.slidesMinDuration,
     cwd: resolveHomeDir(env),
   };
-  const settings = resolveSlideSettings(input);
+  const requestedSettings = resolveSlideSettings(input);
+  if (!requestedSettings) return null;
+
+  const defaults = loadSummarizeConfig({ env }).config?.slides;
+  const effectiveInput = {
+    ...input,
+    slidesSceneThreshold: request.slidesSceneThreshold ?? defaults?.sceneThreshold,
+    slidesSceneThresholdExplicit:
+      input.slidesSceneThresholdExplicit || typeof defaults?.sceneThreshold === "number",
+    slidesMax: request.slidesMax ?? defaults?.max,
+    slidesMinDuration: request.slidesMinDuration ?? defaults?.minDuration,
+  };
+  const settings = defaults ? resolveSlideSettings(effectiveInput) : requestedSettings;
   if (!settings?.ocr || resolveToolPath("tesseract", env, "TESSERACT_PATH") !== null)
     return settings;
-  return resolveSlideSettings({ ...input, slidesOcr: false });
+  return resolveSlideSettings({ ...effectiveInput, slidesOcr: false });
 }
 
 export type ParsedSummarizeRequest = {
@@ -81,16 +85,8 @@ export async function parseSummarizeRequest({
   cors,
   env,
   resolveToolPath,
-}: {
-  req: http.IncomingMessage;
-  res: http.ServerResponse;
-  cors: Record<string, string>;
-  env: Record<string, string | undefined>;
-  resolveToolPath: (
-    binary: string,
-    env: Record<string, string | undefined>,
-    explicitEnvKey?: string,
-  ) => string | null;
+}: RouteContext & {
+  resolveToolPath: ResolveToolPath;
 }): Promise<ParsedSummarizeRequest | null> {
   let body: unknown;
   try {

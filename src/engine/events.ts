@@ -1,4 +1,4 @@
-export type SummaryStreamChunk = {
+type SummaryStreamChunk = {
   streamed: string;
   prevStreamed: string;
   appended: string;

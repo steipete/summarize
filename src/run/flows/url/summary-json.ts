@@ -2,6 +2,7 @@ import type { ExtractedLinkContent } from "../../../content/index.js";
 import type { RunMetricsReport } from "../../../costs.js";
 import { formatOutputLanguageForJson } from "../../../language.js";
 import { buildRunJsonEnv } from "../../../shared/run-api-status.js";
+import type { SlideExtractionResult } from "../../../slides/index.js";
 import type { UrlFlowContext } from "./types.js";
 
 export function buildUrlJsonInput(options: {
@@ -32,9 +33,14 @@ export function buildUrlJsonInput(options: {
   };
 }
 
-type SlidesResult = Awaited<
-  ReturnType<typeof import("../../../slides/index.js").extractSlidesForSource>
->;
+export type UrlOutput = {
+  ctx: UrlFlowContext;
+  url: string;
+  extracted: ExtractedLinkContent;
+  effectiveMarkdownMode: UrlFlowContext["flags"]["markdownMode"];
+  prompt: string;
+  slides?: SlideExtractionResult | null;
+};
 
 export async function writeUrlJsonOutput({
   ctx,
@@ -45,13 +51,7 @@ export async function writeUrlJsonOutput({
   slides,
   summary,
   llm,
-}: {
-  ctx: UrlFlowContext;
-  url: string;
-  extracted: ExtractedLinkContent;
-  effectiveMarkdownMode: "off" | "auto" | "llm" | "readability";
-  prompt: string;
-  slides?: SlidesResult | null;
+}: UrlOutput & {
   summary: string | null;
   llm: {
     provider: string;
@@ -64,14 +64,12 @@ export async function writeUrlJsonOutput({
   hooks.clearProgressForStdout();
   const finishReport = flags.shouldComputeReport ? await hooks.buildReport() : null;
   const payload = {
-    input: {
-      ...buildUrlJsonInput({
-        flags,
-        url,
-        effectiveMarkdownMode,
-        modelLabel: model.requestedModelLabel,
-      }),
-    },
+    input: buildUrlJsonInput({
+      flags,
+      url,
+      effectiveMarkdownMode,
+      modelLabel: model.requestedModelLabel,
+    }),
     env: buildRunJsonEnv(model.apiStatus),
     extracted,
     slides,

@@ -12,6 +12,41 @@ vi.mock("../src/slides/process.js", () => ({
 }));
 
 describe("slide frame timestamp ownership", () => {
+  it("emits a brighter replacement only after the original frame", async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), "summarize-frame-replacement-"));
+    const frames: number[] = [];
+    vi.mocked(runProcess).mockImplementation(async ({ args, onStderrLine }) => {
+      const output = args.at(-1)!;
+      const candidate = output.endsWith("_alt.png");
+      for (const signal of ["YMIN=10", "YMAX=240", candidate ? "YAVG=200" : "YAVG=12"]) {
+        onStderrLine?.(`lavfi.signalstats.${signal}`, null);
+      }
+      await fs.writeFile(output, candidate ? "bright" : "dark");
+    });
+    try {
+      const slides = await extractFramesAtTimestamps({
+        ffmpegPath: "ffmpeg",
+        inputPath: "fixture.mp4",
+        outputDir: directory,
+        timestamps: [1],
+        segments: [{ start: 0, end: 4 }],
+        durationSeconds: 4,
+        timeoutMs: 30_000,
+        workers: 1,
+        onSlide: (slide) => frames.push(slide.timestamp),
+      });
+      expect(frames).toEqual([1, 3]);
+      expect(slides[0].timestamp).toBe(3);
+      expect(await fs.readFile(slides[0].imagePath, "utf8")).toBe("bright");
+      expect(vi.mocked(runProcess).mock.calls.map(([opts]) => opts.timeoutMs)).toEqual([
+        30_000, 12_000, 12_000,
+      ]);
+    } finally {
+      vi.mocked(runProcess).mockReset();
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("collects metadata only after trimming to the requested frame", async () => {
     const directory = await fs.mkdtemp(path.join(tmpdir(), "summarize-frame-timestamps-"));
     vi.mocked(runProcess).mockImplementation(async ({ args, onStderrLine }) => {

@@ -44,36 +44,5 @@ export function registerSidepanelTestHooks(options: Required<SidepanelTestHooks>
       __summarizeTestHooks?: SidepanelTestHooks;
     }
   ).__summarizeTestHooks;
-  if (!hooks) return;
-
-  hooks.applySlidesPayload = options.applySlidesPayload;
-  hooks.getRunId = options.getRunId;
-  hooks.getSummaryMarkdown = options.getSummaryMarkdown;
-  hooks.getRetainedSlideSummaryMarkdown = options.getRetainedSlideSummaryMarkdown;
-  hooks.getSlideDescriptions = options.getSlideDescriptions;
-  hooks.getSlideSummaryEntries = options.getSlideSummaryEntries;
-  hooks.getSlideTitleEntries = options.getSlideTitleEntries;
-  hooks.getPhase = options.getPhase;
-  hooks.getModel = options.getModel;
-  hooks.getSlidesTimeline = options.getSlidesTimeline;
-  hooks.getTranscriptTimedText = options.getTranscriptTimedText;
-  hooks.getSlidesSummaryMarkdown = options.getSlidesSummaryMarkdown;
-  hooks.getSlidesSummaryComplete = options.getSlidesSummaryComplete;
-  hooks.getSlidesSummaryModel = options.getSlidesSummaryModel;
-  hooks.getChatEnabled = options.getChatEnabled;
-  hooks.getSettingsHydrated = options.getSettingsHydrated;
-  hooks.setTranscriptTimedText = options.setTranscriptTimedText;
-  hooks.setSummarizeMode = options.setSummarizeMode;
-  hooks.getSummarizeMode = options.getSummarizeMode;
-  hooks.getSlidesState = options.getSlidesState;
-  hooks.renderSlidesNow = options.renderSlidesNow;
-  hooks.applyUiState = options.applyUiState;
-  hooks.applyBgMessage = options.applyBgMessage;
-  hooks.applySummarySnapshot = options.applySummarySnapshot;
-  hooks.applySummaryMarkdown = options.applySummaryMarkdown;
-  hooks.applySlidesSummaryMarkdown = options.applySlidesSummaryMarkdown;
-  hooks.forceRenderSlides = options.forceRenderSlides;
-  hooks.showInlineError = options.showInlineError;
-  hooks.isInlineErrorVisible = options.isInlineErrorVisible;
-  hooks.getInlineErrorMessage = options.getInlineErrorMessage;
+  if (hooks) Object.assign(hooks, options);
 }

@@ -3,6 +3,25 @@ import { describe, expect, it, vi } from "vitest";
 import { CliInterruptedError, execCliWithInput } from "../src/llm/cli-exec.js";
 import type { ExecFileFn } from "../src/markitdown.js";
 
+const command = { binary: "slow-cli", args: [], input: "prompt", timeoutMs: 10_000, env: {} };
+
+function startCommand(signal?: AbortSignal) {
+  const kill = vi.fn();
+  let callback: Parameters<ExecFileFn>[3] | undefined;
+  const execFileImpl = vi.fn((_cmd, _args, _options, cb) => {
+    callback = cb;
+    return { kill, stdin: { write: vi.fn(), end: vi.fn() } };
+  });
+  const promise = execCliWithInput({
+    ...command,
+    execFileImpl: execFileImpl as unknown as ExecFileFn,
+    signal,
+  });
+  const finish = (signal: NodeJS.Signals) =>
+    callback?.(Object.assign(new Error("terminated"), { signal, killed: true }), "", "");
+  return { execFileImpl, kill, finish, promise };
+}
+
 describe("execCliWithInput signals", () => {
   it("reports the CLI failure when stdin is already closed", async () => {
     const stdin = new EventEmitter() as EventEmitter & {
@@ -22,14 +41,7 @@ describe("execCliWithInput signals", () => {
       return { kill: vi.fn(), stdin } as unknown as ReturnType<ExecFileFn>;
     }) as ExecFileFn;
 
-    const promise = execCliWithInput({
-      execFileImpl,
-      cmd: "slow-cli",
-      args: [],
-      input: "prompt",
-      timeoutMs: 10_000,
-      env: {},
-    });
+    const promise = execCliWithInput({ ...command, execFileImpl });
     callback?.(
       Object.assign(new Error("CLI exited before reading the prompt"), { code: 1 }),
       "",
@@ -40,130 +52,53 @@ describe("execCliWithInput signals", () => {
   });
 
   it("terminates the active child when the request aborts", async () => {
-    const kill = vi.fn();
-    let callback: Parameters<ExecFileFn>[3] | undefined;
     const controller = new AbortController();
-
-    const execFileImpl: ExecFileFn = ((_cmd, _args, _options, cb) => {
-      callback = cb;
-      return {
-        kill,
-        stdin: {
-          write: vi.fn(),
-          end: vi.fn(),
-        },
-      } as unknown as ReturnType<ExecFileFn>;
-    }) as ExecFileFn;
-
-    const promise = execCliWithInput({
-      execFileImpl,
-      cmd: "slow-cli",
-      args: [],
-      input: "prompt",
-      timeoutMs: 10_000,
-      env: {},
-      signal: controller.signal,
-    });
-
+    const { promise, finish, kill } = startCommand(controller.signal);
     controller.abort();
-    callback?.(Object.assign(new Error("terminated"), { signal: "SIGTERM", killed: true }), "", "");
-
+    finish("SIGTERM");
     await expect(promise).rejects.toMatchObject({ name: "AbortError" });
     expect(kill).toHaveBeenCalledWith("SIGTERM");
   });
 
   it("does not start a child for an already-aborted request", async () => {
-    const execFileImpl = vi.fn() as unknown as ExecFileFn;
-    const controller = new AbortController();
-    controller.abort();
-
-    await expect(
-      execCliWithInput({
-        execFileImpl,
-        cmd: "slow-cli",
-        args: [],
-        input: "prompt",
-        timeoutMs: 10_000,
-        env: {},
-        signal: controller.signal,
-      }),
-    ).rejects.toMatchObject({ name: "AbortError" });
+    const { execFileImpl, promise } = startCommand(AbortSignal.abort());
+    await expect(promise).rejects.toMatchObject({ name: "AbortError" });
     expect(execFileImpl).not.toHaveBeenCalled();
   });
 
-  it("forwards SIGINT to the active child and rejects as an interrupt", async () => {
+  it.each([
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const)("forwards %s and restores both listeners", async (signal, exitCode) => {
     const beforeSigint = process.listenerCount("SIGINT");
     const beforeSigterm = process.listenerCount("SIGTERM");
-    const kill = vi.fn();
-    let callback: Parameters<ExecFileFn>[3] | undefined;
-
-    const execFileImpl: ExecFileFn = ((_cmd, _args, _options, cb) => {
-      callback = cb;
-      return {
-        kill,
-        stdin: {
-          write: vi.fn(),
-          end: vi.fn(),
-        },
-      } as unknown as ReturnType<ExecFileFn>;
-    }) as ExecFileFn;
-
-    const promise = execCliWithInput({
-      execFileImpl,
-      cmd: "slow-cli",
-      args: [],
-      input: "prompt",
-      timeoutMs: 10_000,
-      env: {},
-    });
-
-    process.emit("SIGINT");
-    callback?.(Object.assign(new Error("interrupted"), { signal: "SIGINT", killed: true }), "", "");
-
-    await expect(promise).rejects.toMatchObject({
-      exitCode: 130,
-      signal: "SIGINT",
-      silent: true,
-    });
+    const { promise, finish, kill } = startCommand();
+    process.emit(signal);
+    finish(signal);
+    await expect(promise).rejects.toMatchObject({ exitCode, signal, silent: true });
     await expect(promise).rejects.toBeInstanceOf(CliInterruptedError);
-    expect(kill).toHaveBeenCalledWith("SIGINT");
+    expect(kill).toHaveBeenCalledExactlyOnceWith(signal);
     expect(process.listenerCount("SIGINT")).toBe(beforeSigint);
     expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
   });
 
-  it("forwards SIGTERM with terminate exit semantics", async () => {
-    const kill = vi.fn();
-    let callback: Parameters<ExecFileFn>[3] | undefined;
-
-    const execFileImpl: ExecFileFn = ((_cmd, _args, _options, cb) => {
-      callback = cb;
-      return {
-        kill,
-        stdin: {
-          write: vi.fn(),
-          end: vi.fn(),
-        },
-      } as unknown as ReturnType<ExecFileFn>;
-    }) as ExecFileFn;
-
-    const promise = execCliWithInput({
-      execFileImpl,
-      cmd: "slow-cli",
-      args: [],
-      input: "prompt",
-      timeoutMs: 10_000,
-      env: {},
+  it("returns stdout intact and closes stdin for file-based prompts", async () => {
+    const stdin = { write: vi.fn(), end: vi.fn() };
+    const execFileImpl = vi.fn((_cmd, _args, _options, cb) => {
+      cb(null, Buffer.from(" response\n"), "warning");
+      return { stdin };
     });
-
-    process.emit("SIGTERM");
-    callback?.(Object.assign(new Error("terminated"), { signal: "SIGTERM", killed: true }), "", "");
-
-    await expect(promise).rejects.toMatchObject({
-      exitCode: 143,
-      signal: "SIGTERM",
-      silent: true,
-    });
-    expect(kill).toHaveBeenCalledWith("SIGTERM");
+    await expect(
+      execCliWithInput({
+        binary: "cli",
+        args: [],
+        env: {},
+        timeoutMs: 1000,
+        execFileImpl: execFileImpl as unknown as ExecFileFn,
+      }),
+    ).resolves.toBe(" response\n");
+    expect(stdin.write).toHaveBeenCalledWith("");
+    expect(stdin.end).toHaveBeenCalledOnce();
   });
 
   it("keeps the child-process cause when no redaction is requested", async () => {
@@ -180,7 +115,7 @@ describe("execCliWithInput signals", () => {
 
     const error = await execCliWithInput({
       execFileImpl,
-      cmd: "cli",
+      binary: "cli",
       args: ["--flag"],
       input: "",
       timeoutMs: 10_000,
@@ -199,7 +134,7 @@ describe("execCliWithInput signals", () => {
       cmd: `cli --secret ${secret}`,
     });
     const execFileImpl: ExecFileFn = ((_cmd, _args, _options, cb) => {
-      cb?.(execError, "", `stderr ${secret}`);
+      cb?.(execError, `stdout ${secret}`, `stderr ${secret}`);
       return {
         stdin: {
           write: vi.fn(),
@@ -210,7 +145,7 @@ describe("execCliWithInput signals", () => {
 
     const error = await execCliWithInput({
       execFileImpl,
-      cmd: "cli",
+      binary: "cli",
       args: ["--secret", secret],
       input: "",
       timeoutMs: 2_000,
@@ -220,6 +155,7 @@ describe("execCliWithInput signals", () => {
 
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain("cli --secret [redacted]");
+    expect(error).toMatchObject({ stdout: "" });
     expect((error as Error).message).not.toContain("stderr");
     expect((error as Error).message).not.toContain(secret);
     expect((error as Error & { cause?: unknown }).cause).toBeUndefined();
@@ -239,7 +175,7 @@ describe("execCliWithInput signals", () => {
 
     const error = await execCliWithInput({
       execFileImpl,
-      cmd: "cli",
+      binary: "cli",
       args: ["--secret", "raw"],
       input: "",
       timeoutMs: 2_000,
@@ -261,7 +197,7 @@ describe("execCliWithInput signals", () => {
 
     const error = await execCliWithInput({
       execFileImpl,
-      cmd: "cli",
+      binary: "cli",
       args: ["--secret", secret],
       input: "",
       timeoutMs: 2_000,

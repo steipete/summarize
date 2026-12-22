@@ -1,13 +1,11 @@
 #!/usr/bin/env node
-// Build the summarize docs site from `docs/*.md` into `dist/docs-site/`.
-// Single-pass static generator: walks markdown files, applies a sidebar
-// layout, inlines CSS/JS, validates internal links, copies static assets.
 import fs from "node:fs";
 import path from "node:path";
 import { faviconSvg } from "./docs-site-assets.mjs";
 import {
   createDocsLayout,
   hrefToOutRel,
+  canonicalPath,
   productName,
   productDescription,
   installLine,
@@ -60,24 +58,20 @@ const sections = [
   ["Reference", ["commands/index.md", "releasing.md", "manual-tests.md", "smoketest.md"]],
 ];
 
-// docs/README.md is the GitHub-facing index, and docs/refactor/* are scratch.
-// commands/{summarize,slides,...}.md are deep-linked from the Reference index
-// but we don't crowd the sidebar with them.
-const buildExcludes = [/^README\.md$/, /^refactor\//];
-
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
-const allPages = allMarkdown(docsDir).map((file) => {
-  const rel = path.relative(docsDir, file).replaceAll(path.sep, "/");
-  const raw = fs.readFileSync(file, "utf8");
-  const { frontmatter, body } = parseFrontmatter(raw);
-  const cleaned = stripStrayDirectives(body);
-  const title = frontmatter.title || firstHeading(cleaned) || titleize(path.basename(rel, ".md"));
-  return { file, rel, title, outRel: outPath(rel), markdown: cleaned, frontmatter };
-});
+const pages = filesWithExtension(docsDir, ".md")
+  .map((file) => path.relative(docsDir, file).replaceAll(path.sep, "/"))
+  .filter((rel) => rel !== "README.md" && !rel.startsWith("refactor/"))
+  .map((rel) => {
+    const raw = fs.readFileSync(path.join(docsDir, rel), "utf8");
+    const { frontmatter, body } = parseFrontmatter(raw);
+    const cleaned = stripStrayDirectives(body);
+    const title = frontmatter.title || firstHeading(cleaned) || titleize(path.basename(rel, ".md"));
+    return { rel, title, outRel: outPath(rel), markdown: cleaned, frontmatter };
+  });
 
-const pages = allPages.filter((page) => !buildExcludes.some((re) => re.test(page.rel)));
 const pageMap = new Map(pages.map((page) => [page.rel, page]));
 
 const nav = sections
@@ -95,9 +89,7 @@ const orderedPages = nav.flatMap((s) => s.pages);
 const layout = createDocsLayout({ pageMap, nav, siteBase });
 
 for (const page of pages) {
-  const html = renderMarkdown(page.markdown, page.rel, {
-    rewriteHref: (href, currentRel) => rewriteHref(href, currentRel),
-  });
+  const html = renderMarkdown(page.markdown, page.rel, { rewriteHref });
   const toc = tocFromHtml(html);
   const idx = orderedPages.findIndex((p) => p.rel === page.rel);
   const prev = idx > 0 ? orderedPages[idx - 1] : null;
@@ -117,27 +109,27 @@ fs.writeFileSync(path.join(outDir, "llms.txt"), llmsTxt(), "utf8");
 console.log(`built docs site: ${path.relative(root, outDir)}`);
 
 function llmsTxt() {
-  const origin = siteBase.replace(/\/$/, "");
-  const source = repoBase;
-  const name = productName;
-  const description = productDescription;
-  const install = installLine;
-  const docPages = docsLlmsPages().map(
-    (page) => `- ${page.title}: ${pageUrl(origin, page.outRel)}`,
-  );
-  const lines = [`# ${name}`, "", description, "", "Canonical documentation:", ...docPages];
-  if (install) {
-    lines.push("", "Install:", `- ${install}`);
-  }
-  if (source) {
-    lines.push("", `Source: ${source}`);
-  }
-  lines.push(
+  const docPages = docsLlmsPages().map(({ title, outRel }) => {
+    const canonical = canonicalPath(outRel);
+    return `- ${title}: ${siteBase ? `${siteBase}/${canonical}` : canonical || "index.html"}`;
+  });
+  const lines = [
+    `# ${productName}`,
+    "",
+    productDescription,
+    "",
+    "Canonical documentation:",
+    ...docPages,
+    "",
+    "Install:",
+    `- ${installLine}`,
+    "",
+    `Source: ${repoBase}`,
     "",
     "Guidance for agents:",
     "- Prefer the canonical documentation URLs above over README excerpts or package metadata.",
     "- Fetch only the pages needed for the current task; this is an index, not a full-site corpus.",
-  );
+  ];
   return `${lines.join("\n")}\n`;
 }
 
@@ -146,15 +138,6 @@ function docsLlmsPages() {
   return [...orderedPages, ...pages].filter(
     (page) => page.outRel && !seen.has(page.outRel) && seen.add(page.outRel),
   );
-}
-
-function pageUrl(origin, outRel) {
-  const normalized =
-    outRel === "index.html"
-      ? ""
-      : outRel.replace(/(?:^|\/)index\.html$/, (match) => (match === "index.html" ? "" : "/"));
-  if (!origin) return normalized || "index.html";
-  return normalized ? `${origin}/${normalized}` : `${origin}/`;
 }
 
 function readCname() {
@@ -204,24 +187,21 @@ function stripStrayDirectives(body) {
     .join("\n");
 }
 
-function allMarkdown(dir) {
+function filesWithExtension(dir, extension) {
   return fs
     .readdirSync(dir, { withFileTypes: true })
     .flatMap((entry) => {
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) return allMarkdown(full);
-      return entry.name.endsWith(".md") ? [full] : [];
+      if (entry.isDirectory()) return filesWithExtension(full, extension);
+      return entry.name.endsWith(extension) ? [full] : [];
     })
     .sort();
 }
 
 function outPath(rel) {
-  // Home is at /, all other pages under /docs/ — preserves existing
-  // summarize.sh URLs (and matches the historical Jekyll permalink scheme).
-  if (rel === "index.md") return "index.html";
-  if (rel === "README.md") return "index.html";
+  // Preserve the published Jekyll paths.
+  if (rel === "index.md" || rel === "README.md") return "index.html";
   if (rel.endsWith("/README.md")) return `docs/${rel.replace(/README\.md$/, "index.html")}`;
-  if (rel.endsWith("/index.md")) return `docs/${rel.replace(/index\.md$/, "index.html")}`;
   return `docs/${rel.replace(/\.md$/, ".html")}`;
 }
 
@@ -238,36 +218,15 @@ function rewriteHref(href, currentRel) {
   const [raw, hash = ""] = href.split("#");
   if (!raw) return hash ? `#${hash}` : "";
   const currentOut = pageMap.get(currentRel)?.outRel || outPath(currentRel);
-  // Map historical absolute /docs/<page>.html links (and bare /docs/foo) to
-  // the corresponding markdown source so the output references stay correct.
-  const absMatch = absoluteToMarkdown(raw);
-  if (absMatch) {
-    const target = pageMap.get(absMatch);
-    if (target) {
-      const out = hrefToOutRel(target.outRel, currentOut);
-      return hash ? `${out}#${hash}` : out;
-    }
-  }
-  // Same-tree relative .md links — including hash fragments — stay portable.
-  // Relative .html links from the legacy Jekyll structure (e.g. `docs/install.html`
-  // inside index.md) get redirected to the matching markdown source.
-  if (raw.endsWith(".md")) {
-    const from = path.posix.dirname(currentRel);
-    const target = path.posix.normalize(path.posix.join(from, raw));
-    const rewritten = hrefToOutRel(pageMap.get(target)?.outRel || outPath(target), currentOut);
-    return `${rewritten}${hash ? `#${hash}` : ""}`;
-  }
+  const link = (target) => hrefToOutRel(target, currentOut) + (hash ? `#${hash}` : "");
+  // Keep links from the original Jekyll site and relative Markdown links working.
+  const absolute = pageMap.get(absoluteToMarkdown(raw));
+  if (absolute) return link(absolute.outRel);
+  const relative = path.posix.join(path.posix.dirname(currentRel), raw);
+  if (raw.endsWith(".md")) return link(pageMap.get(relative)?.outRel || outPath(relative));
   if (raw.endsWith(".html")) {
-    const from = path.posix.dirname(currentRel);
-    const guess = path.posix
-      .normalize(path.posix.join(from, raw))
-      .replace(/\.html$/, ".md")
-      .replace(/^docs\//, "");
-    const candidate = pageMap.get(guess);
-    if (candidate) {
-      const rewritten = hrefToOutRel(candidate.outRel, currentOut);
-      return `${rewritten}${hash ? `#${hash}` : ""}`;
-    }
+    const target = pageMap.get(relative.replace(/\.html$/, ".md").replace(/^docs\//, ""));
+    if (target) return link(target.outRel);
   }
   return href;
 }
@@ -287,7 +246,7 @@ function absoluteToMarkdown(raw) {
 function validateLinks(outputDir) {
   const failures = [];
   const placeholderHrefs = /^(url|path|file|dir|name)$/i;
-  for (const file of allHtml(outputDir)) {
+  for (const file of filesWithExtension(outputDir, ".html")) {
     const html = fs.readFileSync(file, "utf8");
     for (const match of html.matchAll(/href="([^"]+)"/g)) {
       const href = match[1];
@@ -316,15 +275,4 @@ function validateLinks(outputDir) {
   if (failures.length) {
     throw new Error(`broken docs links:\n${failures.join("\n")}`);
   }
-}
-
-function allHtml(dir) {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) return allHtml(full);
-      return entry.name.endsWith(".html") ? [full] : [];
-    })
-    .sort();
 }

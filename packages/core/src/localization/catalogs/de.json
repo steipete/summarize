@@ -155,7 +155,7 @@
   "refresh.begin": "Kostenlose Modelle: Suche wird gestartet…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "Aus dem Cache",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Primärer Versuch fehlgeschlagen. Alternative wird versucht…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "xurl-API-Fehler: {hasMessage, select, true {{message}} other {Anfrage fehlgeschlagen}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl ist installiert, aber für diese Anfrage nicht autorisiert. Führen Sie „xurl auth status“ aus und richten Sie die OAuth-Zugangsdaten ein oder installieren Sie „bird“ als Alternative.} other {}}",
   "error.slidesFailedDefault": "Die Folienverarbeitung ist fehlgeschlagen.",
-  "error.extractStdin": "--extract wird für Standardeingaben aus einer Pipe nicht unterstützt",
   "error.stdinStreamMissing": "Für die Ausführung mit Standardeingabe wird ein lesbarer Eingabestrom benötigt",
-  "error.extractLocalFiles": "Bei lokalen Dateien unterstützt --extract nur Mediendateien (MP3, MP4, WAV usw.) und PDF-Dateien",
   "error.stdinChunkType": "Nicht unterstützter Datentyp in der Standardeingabe: {type}",
   "error.stdinTooLarge": "Die Standardeingabe überschreitet die maximale Größe von {maxMb, number, ::.0} MB",
   "error.stdinEmpty": "Die Standardeingabe ist leer",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Ungültiger Wert für {label}: {raw} (mindestens {min, number}{unit, select, chars { {min, plural, one {Zeichen} other {Zeichen}}} other {}})",
   "error.optionRange": "Ungültiger Wert für {label}: {raw} (zulässiger Bereich: {min, number}–{max, number})",
   "error.configField": "Ungültige Konfigurationsdatei {path}: „{field}“ {constraint, select, string {muss eine Zeichenfolge sein} other {darf nicht leer sein}}.",
+  "error.configTimeout": "Ungültige Konfigurationsdatei {path}: „timeout“ muss eine Dauer wie 30s, 2m oder 5000ms sein (angegeben: {value}).",
   "error.modelIdMissing": "{afterPrefix, select, true {Nach dem Anbieterpräfix fehlt die Modell-ID} other {Die Modell-ID fehlt}}",
   "error.modelProvider": "Nicht unterstützter Modellanbieter „{provider}“. Verwenden Sie xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... oder ollama/..."
 }

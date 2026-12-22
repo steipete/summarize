@@ -37,23 +37,6 @@ let transcriberRuntime: WhisperRuntime | null = null;
 let transcriberIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let activeTranscriptions = 0;
 
-export async function transcribePcmWithWhisper({
-  audio,
-  maxChars,
-  onStatus,
-}: {
-  audio: Float32Array;
-  maxChars: number;
-  onStatus: (status: string) => void;
-}): Promise<{ text: string; transcriptTimedText: string; truncated: boolean }> {
-  const chunk = await transcribePcmChunkWithWhisper({
-    audio,
-    onStatus,
-    timestampOffsetSeconds: 0,
-  });
-  return clampWhisperTranscript(chunk.text, chunk.timedLines.join("\n"), maxChars);
-}
-
 export async function transcribePcmChunkWithWhisper({
   audio,
   onStatus,

@@ -1,4 +1,4 @@
-import type { CliProvider, ModelConfig, SummarizeConfig } from "../config.js";
+import type { ModelConfig, SummarizeConfig } from "../config.js";
 import type { LengthArg } from "../flags.js";
 import { mergeModelRequestOptions } from "../llm/model-options.js";
 import { CliError } from "../locale.js";
@@ -8,35 +8,13 @@ import type { RunContextState } from "./context.js";
 import { BUILTIN_MODELS } from "./model-catalog.js";
 import { resolveDesiredOutputTokens } from "./output-policy.js";
 
-function resolveConfiguredCliModel(
-  provider: CliProvider,
-  config: SummarizeConfig | null,
-): string | null {
-  const cli = config?.cli;
-  const raw = (() => {
-    if (provider === "claude") return cli?.claude?.model;
-    if (provider === "codex") return cli?.codex?.model;
-    if (provider === "gemini") return cli?.gemini?.model;
-    if (provider === "agent") return cli?.agent?.model;
-    if (provider === "openclaw") return cli?.openclaw?.model;
-    if (provider === "opencode") return cli?.opencode?.model;
-    if (provider === "agy") return cli?.agy?.model;
-    if (provider === "pi") return cli?.pi?.model;
-    if (provider === "devin") return cli?.devin?.model;
-    if (provider === "grok") return cli?.grok?.model;
-    return cli?.copilot?.model;
-  })();
-  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
-}
-
 function resolveRequestedCliModelFromConfig(
   requestedModel: RequestedModel,
   config: SummarizeConfig | null,
 ): RequestedModel {
   if (requestedModel.kind !== "fixed" || requestedModel.transport !== "cli") return requestedModel;
   if (requestedModel.cliModel) return requestedModel;
-
-  const configuredModel = resolveConfiguredCliModel(requestedModel.cliProvider, config);
+  const configuredModel = config?.cli?.[requestedModel.cliProvider]?.model?.trim();
   if (!configuredModel) return requestedModel;
 
   return {

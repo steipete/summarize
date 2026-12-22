@@ -1,49 +1,12 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runDaemonServer } from "../src/daemon/server.js";
-
-const findFreePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to resolve port")));
-        return;
-      }
-      const { port } = address;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
-
-const createFakeCodex = (dir: string): string => {
-  const scriptPath = join(dir, "fake-codex.js");
-  const script = `#!/usr/bin/env node
-const fs = require('fs');
-const args = process.argv.slice(2);
-const outputFlagIndex = args.indexOf('--output-last-message');
-const outputPath = outputFlagIndex >= 0 ? args[outputFlagIndex + 1] : null;
-const input = fs.readFileSync(0, 'utf8');
-const line = input.split(/\\r?\\n/).find((value) => value.startsWith('Source URL: '));
-const url = line ? line.slice('Source URL: '.length).trim() : '';
-if (outputPath) {
-  fs.writeFileSync(outputPath, url ? 'URL=' + url : 'URL=');
-}
-console.log(JSON.stringify({ usage: { input_tokens: 1, output_tokens: 1 } }));
-`;
-  writeFileSync(scriptPath, script, "utf8");
-  chmodSync(scriptPath, 0o755);
-  return scriptPath;
-};
+import { createFakeCodex, startTestDaemon } from "./helpers/daemon.js";
 
 describe("daemon redirect e2e", () => {
   it("summarizes with the final redirect URL in the prompt", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-redirects-"));
-    const port = await findFreePort();
     const token = "test-token-1234567890";
     const codexPath = createFakeCodex(home);
 
@@ -60,7 +23,6 @@ describe("daemon redirect e2e", () => {
       return response;
     };
 
-    const abortController = new AbortController();
     let activeSessionId: string | null = null;
     let resolveChunk: ((value: string) => void) | null = null;
     let rejectChunk: ((error: Error) => void) | null = null;
@@ -82,21 +44,14 @@ describe("daemon redirect e2e", () => {
       });
     }, 20_000);
 
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-    const serverPromise = runDaemonServer({
+    const { port, stop } = await startTestDaemon({
       env: {
         HOME: home,
         SUMMARIZE_MODEL: "cli/codex",
         SUMMARIZE_CLI_CODEX: codexPath,
       },
       fetchImpl: fetchImpl as typeof fetch,
-      config: { token, port, version: 1, installedAt: new Date().toISOString() },
-      port,
-      signal: abortController.signal,
-      onListening: () => resolveReady?.(),
+      token,
       onSessionEvent: (event, sessionId) => {
         if (event.event === "error") {
           pendingErrors.set(sessionId, event.data.message);
@@ -114,8 +69,6 @@ describe("daemon redirect e2e", () => {
         }
       },
     });
-
-    await ready;
 
     try {
       const runRes = await fetch(`http://127.0.0.1:${port}/v1/summarize`, {
@@ -156,8 +109,7 @@ describe("daemon redirect e2e", () => {
       expect(summary).not.toContain("https://8.8.8.8/abc");
     } finally {
       clearTimeout(timeoutId);
-      abortController.abort();
-      await serverPromise;
+      await stop();
     }
   }, 30_000);
 });

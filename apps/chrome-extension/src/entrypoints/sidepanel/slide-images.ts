@@ -3,7 +3,7 @@ import { daemonOrigin } from "../../lib/daemon-url";
 import { logExtensionEvent } from "../../lib/extension-logs";
 import { loadSettings, type Settings } from "../../lib/settings";
 
-const SLIDE_THUMB_SELECTOR = ".slideStrip__thumb, .slideInline__thumb, .slideGallery__thumb";
+const SLIDE_THUMB_SELECTOR = ".slideInline__thumb, .slideGallery__thumb";
 const SLIDE_IMAGE_VISIBILITY_RECHECK_DELAYS_MS = [120, 320, 900];
 
 export function normalizeSlideImageUrl(
@@ -221,14 +221,19 @@ export function createSlideImageLoader(
       markSlideImageLoaded(img);
     };
     markLoaded();
-    if (img.complete && img.naturalWidth > 0) {
-      markLoaded();
-    } else if (typeof img.decode === "function") {
+    if (!(img.complete && img.naturalWidth > 0) && typeof img.decode === "function") {
       img
         .decode()
         .then(markLoaded)
         .catch(() => {});
     }
+  };
+
+  const loadObservedImage = (img: HTMLImageElement, imageUrl: string) => {
+    slideImageObserverEntries.delete(img);
+    slideImageObserver?.unobserve(img);
+    img.dataset.slideObserveArmed = "false";
+    void setSlideImage(img, imageUrl);
   };
 
   const slideImageObserver =
@@ -240,10 +245,7 @@ export function createSlideImageLoader(
               const img = entry.target as HTMLImageElement;
               const info = slideImageObserverEntries.get(img);
               if (!info) continue;
-              slideImageObserverEntries.delete(img);
-              slideImageObserver?.unobserve(img);
-              img.dataset.slideObserveArmed = "false";
-              void setSlideImage(img, info.imageUrl);
+              loadObservedImage(img, info.imageUrl);
             }
           },
           { rootMargin: "320px 0px" },
@@ -269,10 +271,7 @@ export function createSlideImageLoader(
       if (img.dataset.slideObserveArmed !== "true") return;
       if (!img.isConnected) return;
       if (isNearViewport(img)) {
-        slideImageObserverEntries.delete(img);
-        slideImageObserver?.unobserve(img);
-        img.dataset.slideObserveArmed = "false";
-        void setSlideImage(img, imageUrl);
+        loadObservedImage(img, imageUrl);
         return;
       }
       scheduleVisibilityRecheck(img, imageUrl, attemptIndex + 1);
@@ -317,10 +316,7 @@ export function createSlideImageLoader(
     }
     const alreadyNearViewport = isNearViewport(img);
     if (alreadyNearViewport) {
-      img.dataset.slideObserveArmed = "false";
-      slideImageObserverEntries.delete(img);
-      slideImageObserver.unobserve(img);
-      void setSlideImage(img, imageUrl);
+      loadObservedImage(img, imageUrl);
       return;
     }
     img.dataset.slideObserveArmed = "true";

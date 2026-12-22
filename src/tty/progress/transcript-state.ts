@@ -1,19 +1,12 @@
 import type { LinkPreviewProgressEvent } from "@steipete/summarize-core/content";
 import { type CliLocale, createCliTranslator } from "../../locale.js";
-import {
-  formatBytes,
-  formatBytesPerSecond,
-  formatDurationSecondsSmart,
-  formatElapsedMs,
-} from "../format.js";
+import { formatDurationSecondsSmart, formatElapsedMs } from "../format.js";
 import type { ThemeRenderer } from "../theme.js";
+import { downloadFields, type DownloadState } from "./display.js";
 
-export type TranscriptProgressState = {
+export type TranscriptProgressState = DownloadState & {
   phase: "idle" | "download" | "whisper";
   service: "youtube" | "podcast" | "generic";
-  downloadedBytes: number;
-  totalBytes: number | null;
-  startedAtMs: number | null;
   whisperProviderHint: string;
   mediaKind: "video" | "audio" | "unknown";
   whisperModelId: string | null;
@@ -45,38 +38,21 @@ export function applyTranscriptProgressEvent(
   event: LinkPreviewProgressEvent,
   nowMs: number,
 ): void {
-  if (event.kind === "transcript-media-download-start") {
+  if (
+    event.kind === "transcript-media-download-start" ||
+    event.kind === "transcript-media-download-progress" ||
+    event.kind === "transcript-media-download-done"
+  ) {
+    const start = event.kind === "transcript-media-download-start";
+    if (start || state.phase !== "download" || state.startedAtMs === null)
+      state.startedAtMs = nowMs;
     state.phase = "download";
     state.service = event.service;
     state.mediaKind = event.mediaKind ?? state.mediaKind;
-    state.downloadedBytes = 0;
+    state.downloadedBytes = start ? 0 : event.downloadedBytes;
     state.totalBytes = event.totalBytes;
-    state.startedAtMs = nowMs;
     return;
   }
-
-  if (event.kind === "transcript-media-download-progress") {
-    const enteringPhase = state.phase !== "download";
-    state.phase = "download";
-    state.service = event.service;
-    state.mediaKind = event.mediaKind ?? state.mediaKind;
-    state.downloadedBytes = event.downloadedBytes;
-    state.totalBytes = event.totalBytes;
-    if (enteringPhase || state.startedAtMs == null) state.startedAtMs = nowMs;
-    return;
-  }
-
-  if (event.kind === "transcript-media-download-done") {
-    const enteringPhase = state.phase !== "download";
-    state.phase = "download";
-    state.service = event.service;
-    state.mediaKind = event.mediaKind ?? state.mediaKind;
-    state.downloadedBytes = event.downloadedBytes;
-    state.totalBytes = event.totalBytes;
-    if (enteringPhase || state.startedAtMs == null) state.startedAtMs = nowMs;
-    return;
-  }
-
   if (event.kind === "transcript-whisper-start") {
     state.phase = "whisper";
     state.service = event.service;
@@ -152,31 +128,14 @@ function renderDownloadLine(
   locale: CliLocale,
   theme?: ThemeRenderer | null,
 ): string {
-  const downloaded = formatBytes(state.downloadedBytes, locale);
-  const total =
-    typeof state.totalBytes === "number" &&
-    state.totalBytes > 0 &&
-    state.downloadedBytes <= state.totalBytes
-      ? `/${formatBytes(state.totalBytes, locale)}`
-      : "";
-  const elapsedMs = typeof state.startedAtMs === "number" ? nowMs - state.startedAtMs : 0;
-  const elapsed = formatElapsedMs(elapsedMs, locale);
-  const rate =
-    elapsedMs > 0 && state.downloadedBytes > 0
-      ? `, ${formatBytesPerSecond(state.downloadedBytes / (elapsedMs / 1000), locale)}`
-      : "";
-  const text = createCliTranslator(
+  return createCliTranslator(
     locale,
     theme ? { uiLabel: theme.label, uiDetail: theme.dim, uiValue: theme.value } : undefined,
   )("progress.mediaDownload", {
     kind: state.mediaKind,
     service: state.service,
-    downloaded,
-    total,
-    elapsed,
-    rate,
+    ...downloadFields(state, nowMs, locale),
   });
-  return text;
 }
 
 function renderWhisperLine(
@@ -190,29 +149,16 @@ function renderWhisperLine(
   const providerLabel = modelId ? `${provider}, ${modelId}` : provider;
   const elapsedMs = typeof state.startedAtMs === "number" ? nowMs - state.startedAtMs : 0;
   const elapsed = formatElapsedMs(elapsedMs, locale);
-  const percent =
-    typeof state.whisperProcessedSeconds === "number" &&
-    typeof state.whisperTotalSeconds === "number" &&
-    state.whisperTotalSeconds > 0
-      ? Math.min(
-          100,
-          Math.max(
-            0,
-            Math.round((state.whisperProcessedSeconds / state.whisperTotalSeconds) * 100),
-          ),
-        )
-      : null;
-  const duration =
-    typeof state.whisperProcessedSeconds === "number" &&
-    typeof state.whisperTotalSeconds === "number" &&
-    state.whisperTotalSeconds > 0
-      ? `, ${formatDurationSecondsSmart(state.whisperProcessedSeconds, locale)}/${formatDurationSecondsSmart(
-          state.whisperTotalSeconds,
-          locale,
-        )}`
-      : typeof state.whisperTotalSeconds === "number" && state.whisperTotalSeconds > 0
-        ? `, ${formatDurationSecondsSmart(state.whisperTotalSeconds, locale)}`
-        : "";
+  const { whisperProcessedSeconds: processed, whisperTotalSeconds: total } = state;
+  const hasTotal = typeof total === "number" && total > 0;
+  const hasPercent = hasTotal && typeof processed === "number";
+  const percent = hasPercent
+    ? Math.min(100, Math.max(0, Math.round((processed / total) * 100)))
+    : 0;
+  const elapsedDuration = hasPercent ? `${formatDurationSecondsSmart(processed, locale)}/` : "";
+  const duration = hasTotal
+    ? `, ${elapsedDuration}${formatDurationSecondsSmart(total, locale)}`
+    : "";
   const parts =
     typeof state.whisperPartIndex === "number" &&
     typeof state.whisperParts === "number" &&
@@ -220,7 +166,7 @@ function renderWhisperLine(
     state.whisperParts > 0
       ? `, ${state.whisperPartIndex}/${state.whisperParts}`
       : "";
-  const text = createCliTranslator(
+  return createCliTranslator(
     locale,
     theme ? { uiLabel: theme.label, uiDetail: theme.dim, uiValue: theme.value } : undefined,
   )("progress.transcription", {
@@ -229,10 +175,9 @@ function renderWhisperLine(
     duration,
     parts,
     elapsed,
-    percent: (percent ?? 0) / 100,
-    hasPercent: percent !== null,
+    percent: percent / 100,
+    hasPercent,
   });
-  return text;
 }
 
 function renderSimple(label: string, theme?: ThemeRenderer | null): string {
@@ -262,7 +207,7 @@ function resolveWhisperPercent(state: TranscriptProgressState): number | null {
   return null;
 }
 
-function formatProvider(hint: string): string {
+function formatProvider(hint: string | null): string {
   if (hint === "cpp") return "Whisper.cpp";
   if (hint === "onnx") return "ONNX (Parakeet/Canary)";
   if (hint === "groq") return "Whisper/Groq";
@@ -273,8 +218,6 @@ function formatProvider(hint: string): string {
   return "Whisper";
 }
 
-function firstChainPart(value: string): string;
-function firstChainPart(value: string | null): string | null;
 function firstChainPart(value: string | null): string | null {
   return value?.split("->", 1)[0]?.trim() || null;
 }

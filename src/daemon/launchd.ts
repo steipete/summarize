@@ -168,6 +168,13 @@ export async function isLaunchAgentLoaded(): Promise<boolean> {
   return false;
 }
 
+async function unloadLaunchAgent(domains: string[], plistPath: string) {
+  for (const domain of domains) {
+    await execLaunchctl(["bootout", domain, plistPath]);
+  }
+  await execLaunchctl(["unload", plistPath]);
+}
+
 export async function uninstallLaunchAgent({
   env,
   stdout,
@@ -177,10 +184,7 @@ export async function uninstallLaunchAgent({
 }): Promise<void> {
   const domains = resolveLaunchctlDomains();
   const plistPath = resolveLaunchAgentPlistPath(env);
-  for (const domain of domains) {
-    await execLaunchctl(["bootout", domain, plistPath]);
-  }
-  await execLaunchctl(["unload", plistPath]);
+  await unloadLaunchAgent(domains, plistPath);
 
   try {
     await fs.access(plistPath);
@@ -234,10 +238,7 @@ export async function installLaunchAgent({
   await fs.writeFile(plistPath, plist, "utf8");
 
   const domains = resolveLaunchctlDomains();
-  for (const domain of domains) {
-    await execLaunchctl(["bootout", domain, plistPath]);
-  }
-  await execLaunchctl(["unload", plistPath]);
+  await unloadLaunchAgent(domains, plistPath);
   let installedDomain: string | null = null;
   let lastBootstrap: DaemonCommandResult | null = null;
   for (const domain of domains) {

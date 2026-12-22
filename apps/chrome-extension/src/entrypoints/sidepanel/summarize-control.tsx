@@ -33,43 +33,35 @@ const formatDuration = (seconds: number | null | undefined) => {
 };
 
 function SummarizeControl(props: SummarizeControlProps) {
-  const videoMeta = formatDuration(props.videoDurationSeconds);
   const pageLabel = uiMessage("source.page", {
     count: props.pageWords ?? 0,
     hasCount: Boolean(props.pageWords),
   });
-  const videoLabel = uiMessage("source.media", {
-    kind: props.mediaKind ?? "video",
-    duration: videoMeta ?? "",
-    hasDuration: Boolean(videoMeta),
-  });
-  const videoSlidesLabel = uiMessage("source.mediaSlides", { kind: props.mediaKind ?? "video" });
+  const sourceItems: SelectItem[] = [
+    // i18n-ignore: Stored source mode with a separate label.
+    { value: "page", label: pageLabel },
+  ];
+  if (props.mediaAvailable) {
+    const kind = props.mediaKind ?? "video";
+    const duration = formatDuration(props.videoDurationSeconds);
+    sourceItems.push(
+      {
+        // i18n-ignore: Stored source mode with a separate label.
+        value: "video",
+        label: uiMessage("source.media", {
+          kind,
+          duration: duration ?? "",
+          hasDuration: Boolean(duration),
+        }),
+      },
+      {
+        // i18n-ignore: Stored source mode with a separate label.
+        value: "video-slides",
+        label: uiMessage("source.mediaSlides", { kind }),
+      },
+    );
+  }
 
-  const sourceItems: SelectItem[] = props.mediaAvailable
-    ? [
-        {
-          // i18n-ignore: Stored source mode; the label is a separate message descriptor.
-          value: "page",
-          label: pageLabel,
-        },
-        {
-          // i18n-ignore: Stored source mode; the label is a separate message descriptor.
-          value: "video",
-          label: videoLabel,
-        },
-        {
-          // i18n-ignore: Stored source mode; the label is a separate message descriptor.
-          value: "video-slides",
-          label: videoSlidesLabel,
-        },
-      ]
-    : [
-        {
-          // i18n-ignore: Stored source mode; the label is a separate message descriptor.
-          value: "page",
-          label: pageLabel,
-        },
-      ];
   const api = useSelect({
     id: "source",
     items: sourceItems,
@@ -103,14 +95,17 @@ function SummarizeControl(props: SummarizeControlProps) {
   );
 
   const triggerProps = api.getTriggerProps();
-  const onClick = (event: MouseEvent) => {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const hitsDropdown = (event: MouseEvent) => {
+    const trigger = event.currentTarget as HTMLElement;
+    const rect = trigger.getBoundingClientRect();
     const inlinePosition = event.clientX - rect.left;
-    const hit =
-      getComputedStyle(event.currentTarget as HTMLElement).direction === "rtl"
-        ? inlinePosition < 28
-        : inlinePosition >= rect.width - 28;
-    if (hit) {
+    const dropdownWidth = 28;
+    return getComputedStyle(trigger).direction === "rtl"
+      ? inlinePosition < dropdownWidth
+      : inlinePosition >= rect.width - dropdownWidth;
+  };
+  const onClick = (event: MouseEvent) => {
+    if (hitsDropdown(event)) {
       triggerProps.onClick?.(event);
       return;
     }
@@ -118,13 +113,7 @@ function SummarizeControl(props: SummarizeControlProps) {
     props.onSummarize();
   };
   const onPointerDown = (event: PointerEvent) => {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const inlinePosition = event.clientX - rect.left;
-    const hit =
-      getComputedStyle(event.currentTarget as HTMLElement).direction === "rtl"
-        ? inlinePosition < 28
-        : inlinePosition >= rect.width - 28;
-    if (hit) {
+    if (hitsDropdown(event)) {
       triggerProps.onPointerDown?.(event);
     }
   };

@@ -97,6 +97,39 @@ describe("summarize status", () => {
     expect(stderr.getText()).toBe("");
   });
 
+  it("keeps CLI labels and order while respecting configured binaries and disabled providers", async () => {
+    const home = mkdtempSync(join(tmpdir(), "summarize-status-clis-"));
+    const configDir = join(home, ".summarize");
+    mkdirSync(configDir);
+    const pi = makeExecutable(home, "pi");
+    const codex = makeExecutable(home, "custom");
+    makeExecutable(home, "claude");
+    writeFileSync(
+      join(configDir, "config.json"),
+      JSON.stringify({
+        cli: { enabled: ["pi", "codex"], codex: { binary: codex, model: "custom-model" } },
+      }),
+    );
+    const stdout = collectStream();
+    await runCli(["status", "--json"], {
+      env: { HOME: home, PATH: home, CODEX_PATH: "ignored" },
+      fetch: vi.fn(),
+      stdout: stdout.stream,
+      stderr: collectStream().stream,
+    });
+    expect(JSON.parse(stdout.getText()).providers).toEqual([
+      {
+        id: "cli-codex",
+        label: "Codex CLI",
+        kind: "cli",
+        state: "available",
+        model: "custom-model",
+        path: codex,
+      },
+      { id: "cli-pi", label: "Pi CLI", kind: "cli", state: "available", path: pi },
+    ]);
+  });
+
   it("outputs positive-only structured JSON without secrets", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-status-json-"));
     const configDir = join(home, ".summarize");

@@ -1,4 +1,5 @@
 import { message as uiMessage, type LocalizedText } from "../../lib/i18n";
+import type { SseSlidesData } from "../../lib/runtime-contracts";
 import {
   createBrowserAiSlidesRuntime,
   shouldUseBrowserAiForSlides,
@@ -32,11 +33,7 @@ export function createSidepanelSlidesRuntime({
   showSlideNotice,
   updateSlideSummaryFromMarkdown,
 }: {
-  applySlidesPayload: (
-    data: Parameters<typeof createSlidesHydrator>[0]["onSlides"] extends (value: infer T) => void
-      ? T
-      : never,
-  ) => void;
+  applySlidesPayload: (data: SseSlidesData) => void;
   browserAi: ReturnType<typeof createBrowserAiSummaryRuntime>;
   clearSummarySource: () => void;
   panelState: PanelState;
@@ -44,13 +41,7 @@ export function createSidepanelSlidesRuntime({
   friendlyFetchError: typeof import("./setup-runtime").friendlyFetchError;
   getLengthValue: () => string;
   getToken: () => Promise<string>;
-  resolveLocalSlides?: (
-    runId: string,
-  ) => Promise<
-    Parameters<typeof createSlidesHydrator>[0]["onSlides"] extends (value: infer T) => void
-      ? T | null
-      : null
-  >;
+  resolveLocalSlides?: (runId: string) => Promise<SseSlidesData | null>;
   getTranscriptTimedText: () => string | null;
   headerSetStatus: (text: LocalizedText) => void;
   hideSlideNotice: () => void;
@@ -68,7 +59,6 @@ export function createSidepanelSlidesRuntime({
 }) {
   const slidesSummaryController = createSlidesSummaryController({
     getToken,
-
     friendlyFetchError,
     panelUrlsMatch,
     getPanelState: () => panelState,
@@ -84,14 +74,6 @@ export function createSidepanelSlidesRuntime({
     renderMarkdown,
     renderInlineSlidesFallback,
   });
-
-  const applySlidesSummaryMarkdown = (markdown: string) => {
-    slidesSummaryController.applyMarkdown(markdown);
-  };
-
-  const maybeApplyPendingSlidesSummary = () => {
-    slidesSummaryController.maybeApplyPending();
-  };
 
   const browserAiSlidesRuntime = createBrowserAiSlidesRuntime({
     panelState,
@@ -122,7 +104,7 @@ export function createSidepanelSlidesRuntime({
       if (!isStreaming()) {
         headerSetStatus("");
       }
-      void slidesHydrator.hydrateSnapshot("timeout");
+      void slidesHydrator.hydrateSnapshot();
       return message;
     },
     onSnapshotError: (err) => {
@@ -139,7 +121,6 @@ export function createSidepanelSlidesRuntime({
 
   const slidesRunRuntime = createSlidesRunRuntime({
     panelState,
-
     refreshSummarizeControl,
     hideSlideNotice,
     setSlidesBusy,
@@ -157,36 +138,20 @@ export function createSidepanelSlidesRuntime({
       browserAiSlidesRuntime.cancel();
       slidesSummaryController.stop();
     },
-    getSlidesSummaryRunId: () => slidesSummaryController.getRunId(),
-    setSlidesSummaryRunId: (value) => {
-      slidesSummaryController.setRunId(value);
-    },
-    setSlidesSummaryUrl: (value) => {
-      slidesSummaryController.setUrl(value);
-    },
-    resetSlidesSummaryState: () => {
-      slidesSummaryController.resetSummaryState();
-    },
-    setSlidesSummaryModel: (value) => {
-      slidesSummaryController.setModel(value);
-    },
+    getSlidesSummaryRunId: slidesSummaryController.getRunId,
+    setSlidesSummaryRunId: slidesSummaryController.setRunId,
+    setSlidesSummaryUrl: slidesSummaryController.setUrl,
+    resetSlidesSummaryState: slidesSummaryController.resetSummaryState,
+    setSlidesSummaryModel: slidesSummaryController.setModel,
     shouldUseBrowserAiSlides: () => shouldUseBrowserAiForSlides(panelState),
     headerSetStatus,
   });
 
   return {
-    applySlidesSummaryMarkdown,
-    handleSlidesStatus: slidesRunRuntime.handleSlidesStatus,
-    maybeApplyPendingSlidesSummary,
+    ...slidesRunRuntime,
+    applySlidesSummaryMarkdown: slidesSummaryController.applyMarkdown,
+    maybeApplyPendingSlidesSummary: slidesSummaryController.maybeApplyPending,
     refreshBrowserAiSlides: browserAiSlidesRuntime.refresh,
     slidesHydrator,
-    isActiveSlidesRunLocal: slidesRunRuntime.isActiveSlidesRunLocal,
-    maybeStartPendingSlidesForUrl: slidesRunRuntime.maybeStartPendingSlidesForUrl,
-    rememberPendingSlidesRun: slidesRunRuntime.rememberPendingSlidesRun,
-    resolveActiveSlidesRunId: slidesRunRuntime.resolveActiveSlidesRunId,
-    startSlidesStream: slidesRunRuntime.startSlidesStream,
-    startSlidesStreamForRunId: slidesRunRuntime.startSlidesStreamForRunId,
-    startSlidesSummaryStreamForRunId: slidesRunRuntime.startSlidesSummaryStreamForRunId,
-    stopSlidesStream: slidesRunRuntime.stopSlidesStream,
   };
 }

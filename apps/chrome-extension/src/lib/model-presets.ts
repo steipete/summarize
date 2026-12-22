@@ -8,6 +8,7 @@ import {
   setLocalizedAttribute,
   type LocalizedText,
 } from "./i18n";
+import { cliProviders } from "./settings-defaults";
 
 export function createModelPresetsController({
   presetEl,
@@ -58,19 +59,10 @@ export function createModelPresetsController({
         ["xai", "xai/…"],
         ["zai", "zai/…"],
         ...(includeCliHints
-          ? [
-              ["cliClaude", "cli/claude"],
-              ["cliGemini", "cli/gemini"],
-              ["cliCodex", "cli/codex"],
-              ["cliAgent", "cli/agent"],
-              ["cliOpenclaw", "cli/openclaw"],
-              ["cliOpencode", "cli/opencode"],
-              ["cliCopilot", "cli/copilot"],
-              ["cliAgy", "cli/agy"],
-              ["cliPi", "cli/pi"],
-              ["cliDevin", "cli/devin"],
-              ["cliGrok", "cli/grok"],
-            ]
+          ? cliProviders.map((name) => [
+              `cli${name[0].toUpperCase()}${name.slice(1)}`,
+              `cli/${name}`,
+            ])
           : []),
       ];
       for (const [provider, hint] of providerHints) {
@@ -174,7 +166,9 @@ export function createModelPresetsController({
         presetEl.append(element);
       }
       restoreSelection(selection);
-    } catch {}
+    } catch {
+      // Discovery is optional. Keep the current selection while the daemon is offline.
+    }
   };
   let lastRefreshAt = 0;
   const refreshIfStale = (token: string | (() => Promise<string>)) => {

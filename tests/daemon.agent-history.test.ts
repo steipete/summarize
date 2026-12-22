@@ -1,9 +1,8 @@
 import { mkdtempSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { runDaemonServer } from "../src/daemon/server.js";
+import { startTestDaemon } from "./helpers/daemon.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
 
 const mocks = vi.hoisted(() => ({
@@ -17,20 +16,6 @@ vi.mock("@earendil-works/pi-ai/compat", () => ({
   getModel: mocks.getModel,
   streamSimple: mocks.streamSimple,
 }));
-
-const findFreePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to resolve port")));
-        return;
-      }
-      server.close((error) => (error ? reject(error) : resolve(address.port)));
-    });
-  });
 
 const model = {
   id: "gpt-5.2",
@@ -58,29 +43,12 @@ beforeEach(() => {
 describe("daemon agent history", () => {
   it("persists JSON and SSE responses and isolates cache keys", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-agent-history-"));
-    const port = await findFreePort();
     const token = "test-agent-history-token";
-    const abortController = new AbortController();
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-    const serverPromise = runDaemonServer({
+    const { port, stop } = await startTestDaemon({
       env: { HOME: home, OPENAI_API_KEY: "test-key" },
-      fetchImpl: fetch,
-      config: {
-        version: 2,
-        token,
-        tokens: [token],
-        port,
-        env: {},
-        installedAt: new Date().toISOString(),
-      },
-      port,
-      signal: abortController.signal,
-      onListening: () => resolveReady?.(),
+      token,
+      tokens: [token],
     });
-    await ready;
 
     const request = async (pathname: string, body: Record<string, unknown>, accept?: string) => {
       const response = await fetch(`http://127.0.0.1:${port}${pathname}`, {
@@ -185,8 +153,7 @@ describe("daemon agent history", () => {
         ],
       });
     } finally {
-      abortController.abort();
-      await serverPromise;
+      await stop();
     }
   });
 });

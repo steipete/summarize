@@ -1,19 +1,16 @@
-import http from "node:http";
-import { encodeSseEvent, type SseEvent } from "@steipete/summarize-core/runtime";
+import type http from "node:http";
+import { encodeSseEvent } from "@steipete/summarize-core/runtime";
+import type { BufferedSseChannel } from "./server-event-channel.js";
 
 export function attachBufferedSseSession({
   res,
   cors,
-  buffer,
-  clients,
-  done,
+  channel: { buffer, clients, done },
   afterReplay,
 }: {
   res: http.ServerResponse;
   cors: Record<string, string>;
-  buffer: Array<{ event: SseEvent }>;
-  clients: Set<http.ServerResponse>;
-  done: boolean;
+  channel: BufferedSseChannel;
   afterReplay?: (() => void) | null;
 }) {
   res.writeHead(200, {

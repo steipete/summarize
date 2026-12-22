@@ -132,6 +132,34 @@ describe("daemon/agent", () => {
     },
   );
 
+  it("keeps all six skill patch fields on the wire", async () => {
+    await completeAgentResponse({
+      env: { HOME: makeTempHome(), OPENAI_API_KEY: "test" },
+      pageUrl: "https://example.com",
+      pageTitle: null,
+      pageContent: "Hello",
+      messages: [{ role: "user", content: "Update the skill" }],
+      modelOverride: "openai/gpt-5-mini",
+      automationEnabled: true,
+      tools: ["skill"],
+    });
+    const updates = mockCompleteSimple.mock.calls[0][1].tools[0].parameters.properties.updates;
+    expect(Object.keys(updates.properties)).toEqual([
+      "name",
+      "shortDescription",
+      "domainPatterns",
+      "description",
+      "examples",
+      "library",
+    ]);
+    for (const field of Object.values(updates.properties)) {
+      expect(field).toEqual({
+        type: "object",
+        properties: { old_string: { type: "string" }, new_string: { type: "string" } },
+      });
+    }
+  });
+
   it("passes openrouter api key to pi-ai when using openrouter models", async () => {
     const home = makeTempHome();
     await completeAgentResponse({

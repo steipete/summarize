@@ -2,7 +2,7 @@ import {
   deleteArtifact,
   getArtifactRecord,
   listArtifacts,
-  parseArtifact,
+  artifactValue,
   upsertArtifact,
 } from "../artifacts-store";
 import { getActiveTabId } from "./active-tab";
@@ -16,13 +16,6 @@ export type ArtifactsToolArgs = {
   asBase64?: boolean;
 };
 
-type ArtifactInfo = {
-  fileName: string;
-  mimeType: string;
-  size: number;
-  updatedAt: string;
-};
-
 function formatArtifactValue(value: unknown): string {
   if (value == null) return "null";
   if (typeof value === "string") return value;
@@ -33,7 +26,6 @@ function formatArtifactValue(value: unknown): string {
   }
 }
 
-// Artifacts are stored per active tab session and can be created/updated from both REPL and tools.
 export async function executeArtifactsTool(
   args: ArtifactsToolArgs,
 ): Promise<{ text: string; details?: unknown }> {
@@ -41,13 +33,7 @@ export async function executeArtifactsTool(
   const action = args.action;
 
   if (action === "list") {
-    const records = await listArtifacts(tabId);
-    const items: ArtifactInfo[] = records.map((record) => ({
-      fileName: record.fileName,
-      mimeType: record.mimeType,
-      size: record.size,
-      updatedAt: record.updatedAt,
-    }));
+    const items = await listArtifacts(tabId);
     const text =
       items.length === 0
         ? "No artifacts found."
@@ -62,30 +48,15 @@ export async function executeArtifactsTool(
   if (action === "get") {
     const record = await getArtifactRecord(tabId, args.fileName);
     if (!record) throw new Error(`Artifact not found: ${args.fileName}`);
-    if (args.asBase64) {
-      const text = formatArtifactValue(record);
-      return { text, details: { artifact: record } };
-    }
-    const isText =
-      record.mimeType.startsWith("text/") ||
-      record.mimeType === "application/json" ||
-      record.fileName.endsWith(".json");
-    const value = isText ? parseArtifact(record) : record;
-    const text = formatArtifactValue(value);
+    const text = formatArtifactValue(artifactValue(record, args.asBase64));
     return { text, details: { artifact: record } };
   }
 
-  if (action === "create") {
-    const existing = await getArtifactRecord(tabId, args.fileName);
-    if (existing) throw new Error(`Artifact already exists: ${args.fileName}`);
-  }
-
-  if (action === "update") {
-    const existing = await getArtifactRecord(tabId, args.fileName);
-    if (!existing) throw new Error(`Artifact not found: ${args.fileName}`);
-  }
-
   if (action === "create" || action === "update") {
+    const existing = await getArtifactRecord(tabId, args.fileName);
+    if (action === "create" && existing)
+      throw new Error(`Artifact already exists: ${args.fileName}`);
+    if (action === "update" && !existing) throw new Error(`Artifact not found: ${args.fileName}`);
     const record = await upsertArtifact(tabId, {
       fileName: args.fileName,
       content: args.content,

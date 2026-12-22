@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildSlideTimeline, writeSlidesJson } from "../src/slides/extract-finalize.js";
 import { resolveSlideSettings } from "../src/slides/settings.js";
 import {
   buildSlidesDirId,
@@ -13,6 +14,49 @@ import {
   validateSlidesCache,
 } from "../src/slides/store.js";
 import { SLIDE_EXTRACTION_VERSION, type SlideExtractionResult } from "../src/slides/types.js";
+
+it("writes relative frame paths and strips internal scene bounds from timelines", async () => {
+  const slidesDir = await fs.mkdtemp(path.join(os.tmpdir(), "summarize-timeline-"));
+  try {
+    const frame = { index: 1, timestamp: 1.5, imagePath: path.join(slidesDir, "frame.png") };
+    const result = buildSlideTimeline(
+      {
+        sourceUrl: "https://example.test/video.mp4",
+        sourceKind: "direct",
+        sourceId: "video",
+        slidesDir,
+        sceneThreshold: 0.3,
+        autoTuneThreshold: false,
+        autoTune: { enabled: false, chosenThreshold: 0.3, confidence: 0, strategy: "none" },
+        maxSlides: 3,
+        minSlideDuration: 2,
+        ocrRequested: false,
+        ocrAvailable: true,
+      },
+      [{ ...frame, segment: { start: 0, end: 5 } }],
+      ["example warning"],
+    );
+    expect(result.slides).toEqual([frame]);
+    await writeSlidesJson(result);
+    const { slides, warnings, ...metadata } = result;
+    const saved = await fs.readFile(path.join(slidesDir, "slides.json"), "utf8");
+    expect(saved).toEqual(
+      JSON.stringify(
+        {
+          ...metadata,
+          slideCount: 1,
+          warnings,
+          slides: [{ ...slides[0], imagePath: "frame.png" }],
+        },
+        null,
+        2,
+      ),
+    );
+    expect(slides[0].imagePath).toEqual(frame.imagePath);
+  } finally {
+    await fs.rm(slidesDir, { recursive: true, force: true });
+  }
+});
 
 describe("slides store", () => {
   it("serializes relative paths and resolves cached slides", async () => {

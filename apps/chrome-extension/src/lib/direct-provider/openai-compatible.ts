@@ -3,11 +3,14 @@ import type {
   AgentTool as Tool,
   AgentToolCall as ToolCall,
 } from "@steipete/summarize-core/runtime";
+import { OPENROUTER_BASE_URL, OPENROUTER_LUNA_MODEL } from "./config";
+import { streamOpenAiResponses } from "./openai-responses";
 import {
   assistantMessage,
   messageText,
   parseSse,
   providerHttpError,
+  providerStreamError,
   safeJsonObject,
   type DirectStreamEvent,
   type ProviderStreamOptions,
@@ -68,6 +71,14 @@ export async function* streamOpenAiCompatible(
   options: ProviderStreamOptions,
 ): AsyncGenerator<DirectStreamEvent> {
   const { config } = options;
+  if (
+    config.provider === "openai" &&
+    config.baseUrl === "https://api.openai.com/v1" &&
+    /^gpt-6(?:\.\d+)?-(?:astra|sol|luna|terra)$/.test(config.model)
+  ) {
+    yield* streamOpenAiResponses(options);
+    return;
+  }
   const headers: Record<string, string> = {
     Authorization: `Bearer ${config.apiKey}`,
     "content-type": "application/json",
@@ -76,6 +87,10 @@ export async function* streamOpenAiCompatible(
     headers["HTTP-Referer"] = "https://summarize.sh";
     headers["X-Title"] = "Summarize";
   }
+  const openRouterLuna =
+    config.provider === "openrouter" &&
+    config.baseUrl === OPENROUTER_BASE_URL &&
+    config.model === OPENROUTER_LUNA_MODEL;
   const response = await options.fetchImpl(`${config.baseUrl}/chat/completions`, {
     method: "POST",
     headers,
@@ -87,6 +102,7 @@ export async function* streamOpenAiCompatible(
         ? { max_completion_tokens: options.maxTokens }
         : { max_tokens: options.maxTokens }),
       ...(config.provider === "minimax" ? { reasoning_split: true } : {}),
+      ...(openRouterLuna && options.tools.length > 0 ? { reasoning: { effort: "none" } } : {}),
       ...(options.tools.length > 0 ? { tools: toOpenAiTools(options.tools) } : {}),
     }),
     signal: options.signal,
@@ -98,6 +114,8 @@ export async function* streamOpenAiCompatible(
   for await (const event of parseSse(response)) {
     if (event.data === "[DONE]") break;
     const payload = safeJsonObject(event.data);
+    const streamError = providerStreamError(event.event, payload, "OpenAI stream failed.");
+    if (streamError) throw streamError;
     const choice = Array.isArray(payload.choices)
       ? (payload.choices[0] as Record<string, unknown> | undefined)
       : undefined;

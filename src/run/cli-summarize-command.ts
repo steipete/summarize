@@ -2,8 +2,8 @@ import type { Command } from "commander";
 import { createSummarizeExecutionResources } from "../application/execution-resources.js";
 import { isTranscribableAssetPath } from "../application/input-acquisition.js";
 import { resolveSummarizeRun } from "../application/run-spec.js";
-import { CliError } from "../locale.js";
-import { createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
+import { hasFlag } from "../cli-args.js";
+import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import type { ExecFileFn } from "../markitdown.js";
 import { resolveSpeakerIdentificationSettings } from "../speaker-identification/index.js";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../tty/theme.js";
 import { createCacheStateFromConfig } from "./cache-state.js";
 import { createCliInputProgress } from "./cli-input-progress.js";
-import { createCliSummarizeExecutor } from "./cli-summarize-execution.js";
+import { executeCliSummary } from "./cli-summarize-execution.js";
 import { createCliSummarizeResolution } from "./cli-summarize-request.js";
 import { parseCliProviderArg } from "./env.js";
 import { writeVerbose } from "./logging.js";
@@ -30,7 +30,6 @@ import { isRichTty, supportsColor } from "./terminal.js";
 export async function executeCliSummarizeCommand(options: {
   normalizedArgv: string[];
   program: Command;
-  env: Record<string, string | undefined>;
   envForRun: Record<string, string | undefined>;
   fetchImpl: typeof fetch;
   execFileImpl: ExecFileFn;
@@ -43,7 +42,7 @@ export async function executeCliSummarizeCommand(options: {
   const {
     normalizedArgv,
     program,
-    env,
+    promptOverride,
     envForRun,
     fetchImpl,
     execFileImpl,
@@ -52,29 +51,24 @@ export async function executeCliSummarizeCommand(options: {
     stderr,
     perfTrace = null,
   } = options;
-  let { promptOverride } = options;
-  const programOpts = program.opts() as Record<string, unknown>;
+  const programOpts = program.opts<Record<string, unknown>>();
 
-  const cliFlagPresent = normalizedArgv.some((arg) => arg === "--cli" || arg.startsWith("--cli="));
-  let cliProviderArgRaw = typeof programOpts.cli === "string" ? programOpts.cli : null;
-  const inputResolution = resolveRunInput({
+  const cliFlagPresent = hasFlag(normalizedArgv, "--cli");
+  const { inputTarget, cliProviderArgRaw } = resolveRunInput({
     program,
     cliFlagPresent,
-    cliProviderArgRaw,
+    cliProviderArgRaw: typeof programOpts.cli === "string" ? programOpts.cli : null,
     env: envForRun,
     stdout,
   });
   perfTrace?.mark("plan:input");
-  cliProviderArgRaw = inputResolution.cliProviderArgRaw;
-  const inputTarget = inputResolution.inputTarget;
-  const url = inputResolution.url;
 
   const runStartedAtMs = Date.now();
   const flagResolution = resolveRunnerFlags({
     normalizedArgv,
     programOpts,
     envForRun,
-    url: inputTarget.kind === "url" ? inputTarget.url : url,
+    url: inputTarget.kind === "url" ? inputTarget.url : null,
   });
   const {
     lengthExplicitlySet,
@@ -100,7 +94,6 @@ export async function executeCliSummarizeCommand(options: {
     markdownMode,
     metricsEnabled,
     metricsDetailed,
-    shouldComputeReport,
     markdownModeExplicitlySet,
   } = flagResolution;
   perfTrace?.mark("plan:flags");
@@ -118,10 +111,7 @@ export async function executeCliSummarizeCommand(options: {
   }
 
   const modelArg = typeof programOpts.model === "string" ? programOpts.model : null;
-  const cliProviderArg =
-    typeof cliProviderArgRaw === "string" && cliProviderArgRaw.trim().length > 0
-      ? parseCliProviderArg(cliProviderArgRaw)
-      : null;
+  const cliProviderArg = cliProviderArgRaw?.trim() ? parseCliProviderArg(cliProviderArgRaw) : null;
   if (cliFlagPresent && modelArg) {
     throw new CliError("error.modelAndCli");
   }
@@ -142,7 +132,7 @@ export async function executeCliSummarizeCommand(options: {
   });
   const resolvedRun = resolveSummarizeRun({
     request: summarizeResolution.request,
-    env,
+    env: envForRun,
     configInput: summarizeResolution.configInput,
     useConfigPromptDefault: true,
   });
@@ -150,11 +140,10 @@ export async function executeCliSummarizeCommand(options: {
   const runContext = resolvedRun.bindings.context;
   const { config, openaiRequestOptions, openaiRequestOptionsOverride, cliReasoningEffortOverride } =
     runContext;
-  promptOverride = resolvedRun.spec.promptOverride;
   perfTrace?.mark("plan:context");
 
   const themeName = resolveThemeNameFromSources({
-    cli: (programOpts as { theme?: unknown }).theme,
+    cli: programOpts.theme,
     env: envForRun.SUMMARIZE_THEME,
     config: config?.ui?.theme,
   });
@@ -247,7 +236,7 @@ export async function executeCliSummarizeCommand(options: {
     const summaryStream = streamingEnabled
       ? createTerminalSummaryStream({
           stdout,
-          env,
+          env: envForRun,
           envForRun,
           plain,
           clearProgressForStdout,
@@ -266,8 +255,8 @@ export async function executeCliSummarizeCommand(options: {
     };
     const executionResources = createSummarizeExecutionResources({
       resolvedRun,
-      env,
-      metricsEnv: env,
+      env: envForRun,
+      metricsEnv: envForRun,
       fetchImpl,
       execFileImpl,
       cacheState,
@@ -287,7 +276,7 @@ export async function executeCliSummarizeCommand(options: {
         json,
         metricsEnabled,
         metricsDetailed,
-        shouldComputeReport,
+        shouldComputeReport: metricsEnabled,
         verbose,
         verboseColor,
         progressEnabled,
@@ -310,10 +299,9 @@ export async function executeCliSummarizeCommand(options: {
       perfTrace,
     });
     const { apiStatus } = executionResources.modelResources.runtime;
-    const { assetSummaryContext } = executionResources;
     const summarizeRuntime = {
       runId: `cli-${runStartedAtMs}`,
-      env,
+      env: envForRun,
       fetch: fetchImpl,
       execFile: execFileImpl,
       cache: executionResources.cacheState,
@@ -332,20 +320,20 @@ export async function executeCliSummarizeCommand(options: {
       slides: slidesSettings,
     };
     const inputProgress = createCliInputProgress({
-      env,
+      env: envForRun,
       envForRun,
       stderr,
       enabled: progressEnabled,
       progressGate,
     });
-    const execute = createCliSummarizeExecutor({
+    perfTrace?.mark("cli:planned");
+    await executeCliSummary({
       request,
       runtime: summarizeRuntime,
       prepared: executionResources,
-      presentationContext: assetSummaryContext,
       progress: inputProgress,
       extractionOutputContext: {
-        io: { env, envForRun, stdout, stderr },
+        io: { env: envForRun, envForRun, stdout, stderr },
         flags: {
           timeoutMs,
           preprocessMode,
@@ -363,9 +351,6 @@ export async function executeCliSummarizeCommand(options: {
         apiStatus,
       },
     });
-
-    perfTrace?.mark("cli:planned");
-    await execute();
   } finally {
     cacheState.store?.close();
   }

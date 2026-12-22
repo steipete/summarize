@@ -1,7 +1,7 @@
 import { shouldPreferUrlMode } from "@steipete/summarize-core/content/url";
 import { daemonOrigin } from "../../lib/daemon-url";
 import { message as uiMessage, type LocalizedText } from "../../lib/i18n";
-import { createCachedExtract, type CachedExtract } from "./cached-extract";
+import { createCachedExtract, type CachedExtract, type MediaHintStore } from "./cached-extract";
 import { routeExtract, type ExtractLog, type ExtractorContext } from "./extractors/router";
 import type { SlidesPayload } from "./panel-utils";
 
@@ -52,64 +52,42 @@ export async function ensureChatExtract({
   const preferUrl = shouldPreferUrlMode(tab.url);
   const cached = panelSessionStore.getCachedExtract(tab.id, tab.url);
   if (cached && (!preferUrl || cached.source === "url")) return cached;
-  const routeLog = log ?? (() => {});
-
-  if (preferUrl) {
-    await routeExtract({
-      tabId: tab.id,
-      url: tab.url,
-      title: tab.title?.trim() ?? null,
-      maxChars: settings.maxChars,
-      minTextChars: 1,
-      token: settings.token,
-      allowDaemon: settings.slideRuntime === "daemon",
-      includeDiagnostics: settings.extendedLogging,
-      fetchImpl,
-      daemonFetchImpl,
-      extractFromTab,
-      log: routeLog,
+  const title = tab.title?.trim() ?? null;
+  const routed = await routeExtract({
+    tabId: tab.id,
+    url: tab.url,
+    title,
+    maxChars: preferUrl ? settings.maxChars : CHAT_FULL_TRANSCRIPT_MAX_CHARS,
+    minTextChars: preferUrl ? 1 : MIN_CHAT_CHARS,
+    token: settings.token,
+    allowDaemon: settings.slideRuntime === "daemon",
+    includeDiagnostics: settings.extendedLogging,
+    fetchImpl,
+    daemonFetchImpl,
+    extractFromTab,
+    log: log ?? (() => {}),
+  });
+  if (!preferUrl && routed) {
+    const next = createCachedExtract({
+      extracted: routed.extracted,
+      source: routed.source,
+      diagnostics: routed.diagnostics,
+      title,
     });
-  } else {
-    const routed = await routeExtract({
-      tabId: tab.id,
-      url: tab.url,
-      title: tab.title?.trim() ?? null,
-      maxChars: CHAT_FULL_TRANSCRIPT_MAX_CHARS,
-      minTextChars: MIN_CHAT_CHARS,
-      token: settings.token,
-      allowDaemon: settings.slideRuntime === "daemon",
-      includeDiagnostics: settings.extendedLogging,
-      fetchImpl,
-      daemonFetchImpl,
-      extractFromTab,
-      log: routeLog,
-    });
-    if (routed) {
-      const next = createCachedExtract({
-        extracted: routed.extracted,
-        source: routed.source,
-        diagnostics: routed.diagnostics,
-        title: tab.title?.trim() ?? null,
-      });
-      panelSessionStore.setCachedExtract(tab.id, next);
-      return next;
-    }
+    panelSessionStore.setCachedExtract(tab.id, next);
+    return next;
   }
-
   if (settings.slideRuntime === "browser") {
     throw new Error(
       "No browser chat context is available. Generate a summary or transcript first, or select the Daemon media runtime.",
     );
   }
 
-  const wantsSlides =
-    settings.slidesEnabled && settings.slideRuntime === "daemon" && shouldPreferUrlMode(tab.url);
+  const wantsSlides = settings.slidesEnabled && settings.slideRuntime === "daemon" && preferUrl;
   sendStatus(
-    wantsSlides
-      ? uiMessage("progress.panelExtract", { stage: "thumbnails" })
-      : preferUrl
-        ? uiMessage("progress.panelExtract", { stage: "transcript" })
-        : uiMessage("progress.panelExtract", { stage: "url" }),
+    uiMessage("progress.panelExtract", {
+      stage: wantsSlides ? "thumbnails" : preferUrl ? "transcript" : "url",
+    }),
   );
   const extractTimeoutMs = wantsSlides ? 6 * 60_000 : 3 * 60_000;
   const extractController = new AbortController();
@@ -117,8 +95,8 @@ export async function ensureChatExtract({
     extractController.abort();
   }, extractTimeoutMs);
 
-  let res!: Response;
-  let json!: {
+  let res: Response;
+  let json: {
     ok: boolean;
     extracted?: {
       content: string;
@@ -197,9 +175,7 @@ export async function ensureChatExtract({
       if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
         next.mediaDurationSeconds = duration;
       }
-      if (!next.media) {
-        next.media = fallback.data.media ?? null;
-      }
+      next.media = fallback.data.media ?? null;
     }
   }
   panelSessionStore.setCachedExtract(tab.id, next);
@@ -210,39 +186,36 @@ export async function primeMediaHint<Session>({
   session,
   tabId,
   url,
-  title,
   panelSessionStore,
-  urlsMatch,
   extractFromTab,
   emitState,
 }: {
   session: Session;
   tabId: number;
   url: string;
-  title: string | null;
-  panelSessionStore: CachedExtractStore;
-  urlsMatch: (left: string, right: string) => boolean;
+  panelSessionStore: CachedExtractStore & Pick<MediaHintStore, "setMediaHint">;
   extractFromTab: ExtractorContext["extractFromTab"];
   emitState: (session: Session, status: string) => void;
 }): Promise<void> {
   const lastProbeUrl = panelSessionStore.getLastMediaProbe(tabId);
-  if (lastProbeUrl && urlsMatch(lastProbeUrl, url)) return;
-  const existing = panelSessionStore.getCachedExtract(tabId, url);
-  if (existing?.media) {
-    panelSessionStore.rememberMediaProbe(tabId, url);
-    return;
-  }
-
+  if (lastProbeUrl === url) return;
+  const existing = panelSessionStore.getCachedExtract(tabId);
   panelSessionStore.rememberMediaProbe(tabId, url);
+  if (existing?.url === url && existing.media) return;
   const attempt = await extractFromTab(tabId, 1200);
-  if (!attempt.ok || !attempt.data.media) return;
+  if (
+    !attempt.ok ||
+    !attempt.data.media ||
+    attempt.data.url !== url ||
+    panelSessionStore.getLastMediaProbe(tabId) !== url
+  )
+    return;
 
-  panelSessionStore.setCachedExtract(
-    tabId,
-    createCachedExtract({
-      extracted: attempt.data,
-      title,
-    }),
-  );
+  panelSessionStore.setMediaHint(tabId, {
+    url,
+    media: attempt.data.media,
+    mediaDurationSeconds: attempt.data.mediaDurationSeconds ?? null,
+    wordCount: attempt.data.text.split(/\s+/).filter(Boolean).length,
+  });
   emitState(session, "");
 }

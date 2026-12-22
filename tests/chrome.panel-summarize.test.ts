@@ -85,6 +85,30 @@ function createHarness() {
 }
 
 describe("chrome panel summarize", () => {
+  it("honors a manual context-menu request with Auto off and rejects a changed target", async () => {
+    const harness = createHarness();
+    const loadSettings = vi.fn(async () => ({
+      ...defaultSettings,
+      token: "token",
+      autoSummarize: false,
+      summaryRuntime: "daemon" as const,
+      slideRuntime: "daemon" as const,
+    }));
+    await harness.summarize({
+      reason: "manual",
+      loadSettings,
+      opts: { expectedTab: { id: 8, url: youtubeUrl } },
+    });
+    expect(harness.fetchImpl).not.toHaveBeenCalled();
+    await harness.summarize({
+      reason: "manual",
+      loadSettings,
+      opts: { expectedTab: { id: 7, url: youtubeUrl } },
+    });
+    expect(harness.fetchImpl).toHaveBeenCalledOnce();
+    expect((await loadSettings()).autoSummarize).toBe(false);
+  });
+
   it("uses one daemon summarize request for YouTube slides", async () => {
     const harness = createHarness();
 
@@ -706,7 +730,9 @@ describe("chrome panel summarize", () => {
           new ReadableStream({
             start(controller) {
               controller.enqueue(
-                encoder.encode('data: {"choices":[{"delta":{"content":"Direct summary."}}]}\n\n'),
+                encoder.encode(
+                  'data: {"type":"response.output_text.delta","delta":"Direct summary."}\n\ndata: {"type":"response.completed"}\n\n',
+                ),
               );
               controller.enqueue(encoder.encode("data: [DONE]\n\n"));
               controller.close();
@@ -754,7 +780,7 @@ describe("chrome panel summarize", () => {
         type: "run:snapshot",
         run: expect.objectContaining({
           url: youtubeUrl,
-          model: "OpenAI · gpt-5-mini",
+          model: "OpenAI · gpt-6-luna",
           slides: true,
         }),
         markdown: "Direct summary.",

@@ -5,7 +5,6 @@ describe("sidepanel slides seed policy", () => {
   it("seeds planned slides for explicit video mode", () => {
     expect(
       shouldSeedPlannedSlidesForRun({
-        durationSeconds: 120,
         inputMode: "video",
         media: null,
         mediaAvailable: false,
@@ -18,7 +17,6 @@ describe("sidepanel slides seed policy", () => {
   it("seeds planned slides when media arrives before mode flips", () => {
     expect(
       shouldSeedPlannedSlidesForRun({
-        durationSeconds: 120,
         inputMode: "page",
         media: { hasVideo: true, hasAudio: true, hasCaptions: false },
         mediaAvailable: false,
@@ -31,7 +29,6 @@ describe("sidepanel slides seed policy", () => {
   it("seeds planned slides for youtube urls even before media state lands", () => {
     expect(
       shouldSeedPlannedSlidesForRun({
-        durationSeconds: 120,
         inputMode: "page",
         media: null,
         mediaAvailable: false,
@@ -41,14 +38,13 @@ describe("sidepanel slides seed policy", () => {
     ).toBe(true);
   });
 
-  it("seeds generic placeholders before duration is known", () => {
+  it("seeds when only media availability is known", () => {
     expect(
       shouldSeedPlannedSlidesForRun({
-        durationSeconds: 0,
-        inputMode: "video",
-        media: { hasVideo: true, hasAudio: true, hasCaptions: false },
+        inputMode: "page",
+        media: null,
         mediaAvailable: true,
-        runUrl: "https://www.youtube.com/watch?v=abc123",
+        runUrl: "https://example.com/article",
         slidesEnabled: true,
       }),
     ).toBe(true);
@@ -57,7 +53,6 @@ describe("sidepanel slides seed policy", () => {
   it("does not seed planned slides when slides are disabled", () => {
     expect(
       shouldSeedPlannedSlidesForRun({
-        durationSeconds: 120,
         inputMode: "video",
         media: { hasVideo: true, hasAudio: true, hasCaptions: false },
         mediaAvailable: true,

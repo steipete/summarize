@@ -155,7 +155,7 @@
   "refresh.begin": "무료 모델: 시작 중…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "캐시됨",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "기본 모델 실패. 대체 모델 시도 중…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "xurl API 오류: {hasMessage, select, true {{message}} other {요청 실패}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl이 설치되어 있지만 이 요청에 대한 권한이 없습니다. “xurl auth status”를 실행하고 OAuth 인증 정보를 설정하거나 대체 도구로 “bird”를 설치하세요.} other {}}",
   "error.slidesFailedDefault": "슬라이드 처리에 실패했습니다.",
-  "error.extractStdin": "--extract는 파이프로 전달된 표준 입력을 지원하지 않습니다",
   "error.stdinStreamMissing": "표준 입력으로 실행하려면 읽을 수 있는 입력 스트림이 필요합니다",
-  "error.extractLocalFiles": "로컬 파일의 --extract는 미디어 파일(MP3, MP4, WAV 등)과 PDF 파일만 지원합니다",
   "error.stdinChunkType": "지원하지 않는 표준 입력 청크 유형: {type}",
   "error.stdinTooLarge": "표준 입력 내용이 최대 크기 {maxMb, number, ::.0} MB를 초과합니다",
   "error.stdinEmpty": "표준 입력이 비어 있습니다",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "지원하지 않는 {label}: {raw} (최소 {min, number}{unit, select, chars {{min, plural, other {자}}} other {}})",
   "error.optionRange": "지원하지 않는 {label}: {raw} (범위 {min, number}–{max, number})",
   "error.configField": "잘못된 설정 파일 {path}: “{field}”{constraint, select, string {은(는) 문자열이어야 합니다} other {은(는) 비워 둘 수 없습니다}}.",
+  "error.configTimeout": "잘못된 설정 파일 {path}: “timeout”은(는) 30s, 2m, 5000ms와 같은 기간이어야 합니다(입력값: {value}).",
   "error.modelIdMissing": "{afterPrefix, select, true {제공업체 접두부 뒤에 모델 ID가 없습니다} other {모델 ID가 없습니다}}",
   "error.modelProvider": "지원하지 않는 모델 제공업체 “{provider}”입니다. xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... 또는 ollama/...를 사용하세요."
 }

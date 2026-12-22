@@ -31,17 +31,10 @@ export async function readStoredSettings(): Promise<Record<string, unknown>> {
   if (!storage) return loadFallbackSettings();
 
   const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
-    let settled = false;
-    const maybePromise: unknown = storage.get(storageKey, (value) => {
-      settled = true;
-      resolve(value as Record<string, unknown>);
-    });
-    if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
-      (maybePromise as Promise<Record<string, unknown>>)
-        .then((value) => {
-          if (!settled) resolve(value as Record<string, unknown>);
-        })
-        .catch(reject);
+    // Chrome accepts a callback. Promise-based adapters may ignore it.
+    const pending: unknown = storage.get(storageKey, (value) => resolve(value));
+    if (pending && typeof (pending as Promise<unknown>).then === "function") {
+      void (pending as Promise<Record<string, unknown>>).then(resolve, reject);
     }
   });
   const raw = result[storageKey];

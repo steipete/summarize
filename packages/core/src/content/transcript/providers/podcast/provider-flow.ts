@@ -3,7 +3,7 @@ import { fetchTranscriptWithYtDlp } from "../youtube/yt-dlp.js";
 import { fetchFeedTranscript } from "./feed-flow.js";
 import type { PodcastFlowContext } from "./flow-context.js";
 import { buildWhisperResult, joinNotes } from "./results.js";
-import { decodeXmlEntities, extractEnclosureFromFeed } from "./rss.js";
+import { decodeXmlEntities, extractEnclosureFromFeed } from "./rss-feed.js";
 
 export async function tryPodcastTranscriptFromFeed(
   flow: PodcastFlowContext,

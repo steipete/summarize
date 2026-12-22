@@ -54,9 +54,14 @@ describe("cli theme helpers", () => {
   it("resolves truecolor preferences", () => {
     expect(resolveTrueColor({ SUMMARIZE_TRUECOLOR: "1" })).toBe(true);
     expect(resolveTrueColor({ SUMMARIZE_NO_TRUECOLOR: "1" })).toBe(false);
-    expect(resolveTrueColor({ COLORTERM: "truecolor" })).toBe(true);
-    expect(resolveTrueColor({ TERM_PROGRAM: "iTerm.app" })).toBe(true);
-    expect(resolveTrueColor({ TERM: "xterm-256color" })).toBe(true);
+    expect(resolveTrueColor({})).toBe(true);
+    expect(resolveTrueColor({ TERM: "dumb" })).toBe(true);
+    expect(resolveTrueColor({ SUMMARIZE_TRUECOLOR: " YES ", SUMMARIZE_NO_TRUECOLOR: "1" })).toBe(
+      true,
+    );
+    expect(resolveTrueColor({ SUMMARIZE_NO_TRUECOLOR: " true ", COLORTERM: "truecolor" })).toBe(
+      false,
+    );
   });
 
   it("renders ANSI colors when enabled", () => {
@@ -64,12 +69,12 @@ describe("cli theme helpers", () => {
     const ansi = createThemeRenderer({ themeName: "mono", enabled: true, trueColor: false });
     const off = createThemeRenderer({ themeName: "mono", enabled: false, trueColor: false });
 
-    expect(trueColor.heading("Hi")).toContain("\u001b[1;38;2;");
-    expect(trueColor.muted("Hi")).toContain("\u001b[");
-    expect(trueColor.warning("Hi")).toContain("\u001b[");
-    expect(trueColor.error("Hi")).toContain("\u001b[");
-    expect(ansi.heading("Hi")).toContain("\u001b[");
-    expect(ansi.accent("Hi")).toContain("\u001b[");
+    expect(trueColor.heading("Hi")).toBe("\u001b[1;38;2;134;239;172mHi\u001b[0m");
+    expect(trueColor.muted("Hi")).toBe("\u001b[38;2;148;163;184mHi\u001b[0m");
+    expect(trueColor.warning("Hi")).toBe("\u001b[1;38;2;250;204;21mHi\u001b[0m");
+    expect(trueColor.error("Hi")).toBe("\u001b[1;38;2;251;113;133mHi\u001b[0m");
+    expect(ansi.heading("Hi")).toBe("\u001b[1;1;36mHi\u001b[0m");
+    expect(ansi.accent("Hi")).toBe("\u001b[36mHi\u001b[0m");
     expect(off.heading("Hi")).toBe("Hi");
   });
 

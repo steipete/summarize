@@ -14,14 +14,8 @@ describe("run settings coverage", () => {
       firecrawlMode: null,
       autoCliOrder: null,
     });
-    expect(resolveSummaryLength(undefined)).toMatchObject({
-      lengthArg: { kind: "preset", preset: "long" },
-      summaryLength: "long",
-    });
-    expect(resolveSummaryLength(" 1200 ")).toEqual({
-      lengthArg: { kind: "chars", maxCharacters: 1200 },
-      summaryLength: { maxCharacters: 1200 },
-    });
+    expect(resolveSummaryLength(undefined)).toEqual({ kind: "preset", preset: "long" });
+    expect(resolveSummaryLength(" 1200 ")).toEqual({ kind: "chars", maxCharacters: 1200 });
     expect(buildPromptLengthInstruction({ kind: "chars", maxCharacters: 1234 })).toContain("1,234");
     expect(buildPromptLengthInstruction({ kind: "preset", preset: "short" })).toBeTruthy();
     expect(resolveOutputLanguageSetting({ raw: " ", fallback: "auto" })).toBe("auto");
@@ -64,7 +58,13 @@ describe("run settings coverage", () => {
     ).toBe("off");
   });
 
-  it("covers numeric and string override failures in permissive and strict modes", () => {
+  it("distinguishes numeric milliseconds from unitless string seconds", () => {
+    expect(resolveRunOverrides({ timeout: 1.5 }).timeoutMs).toBe(1);
+    expect(resolveRunOverrides({ timeout: "1.5" }).timeoutMs).toBe(1500);
+    expect(resolveRunOverrides({ timeout: 0.5 }, { strict: true }).timeoutMs).toBe(0);
+  });
+
+  it("ignores invalid overrides unless strict parsing is requested", () => {
     for (const input of [
       { timeout: 0 },
       { timeout: Number.NaN },
@@ -79,11 +79,7 @@ describe("run settings coverage", () => {
       { forceSummary: "bad" },
       { timestamps: "bad" },
     ]) {
-      expect(resolveRunOverrides(input)).toMatchObject({
-        timeoutMs: null,
-        retries: null,
-        maxOutputTokensArg: null,
-      });
+      expect(resolveRunOverrides(input)).toEqual(createEmptyRunOverrides());
       expect(() => resolveRunOverrides(input, { strict: true })).toThrow();
     }
   });

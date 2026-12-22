@@ -155,7 +155,7 @@
   "refresh.begin": "無料モデル: 開始中…",
   "refresh.candidate": "- {model} Δ {latency}（n={count, number}） {metadata}",
   "finish.cached": "キャッシュから取得",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "最初の方法に失敗しました。別の方法を試行中…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "xurl API エラー: {hasMessage, select, true {{message}} other {リクエストに失敗しました}}{hasStatus, select, true {（{status, number, ::group-off}）} other {}}{unauthorized, select, true {。xurl はインストールされていますが、このリクエストの権限がありません。「xurl auth status」を実行して OAuth 認証情報を設定するか、代わりに「bird」をインストールしてください。} other {}}",
   "error.slidesFailedDefault": "スライドの処理に失敗しました。",
-  "error.extractStdin": "パイプ経由の標準入力では --extract はサポートされていません",
   "error.stdinStreamMissing": "標準入力から実行するには、読み取り可能な入力ストリームが必要です",
-  "error.extractLocalFiles": "ローカルファイルで --extract を使えるのは、メディアファイル（MP3、MP4、WAV など）と PDF のみです",
   "error.stdinChunkType": "標準入力のチャンク型はサポートされていません: {type}",
   "error.stdinTooLarge": "標準入力の内容が最大サイズ {maxMb, number, ::.0} MB を超えています",
   "error.stdinEmpty": "標準入力が空です",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "{label} の値はサポートされていません: {raw}（最小 {min, number}{unit, select, chars {{min, plural, other {文字}}} other {}}）",
   "error.optionRange": "{label} の値はサポートされていません: {raw}（範囲 {min, number}–{max, number}）",
   "error.configField": "設定ファイル {path} が無効です。「{field}」{constraint, select, string {は文字列である必要があります} other {を空にすることはできません}}。",
+  "error.configTimeout": "設定ファイル {path} が無効です。「timeout」は 30s、2m、5000ms のような時間の長さである必要があります（指定された値: {value}）。",
   "error.modelIdMissing": "{afterPrefix, select, true {プロバイダーのプレフィックスの後にモデル ID がありません} other {モデル ID がありません}}",
   "error.modelProvider": "モデルプロバイダー「{provider}」はサポートされていません。xai/...、openai/...、google/...、anthropic/...、zai/...、nvidia/...、minimax/...、github-copilot/...、または ollama/... を使用してください。"
 }

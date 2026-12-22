@@ -10,15 +10,20 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function definedFields<T extends object>(fields: T): Partial<T> {
+  const result: Partial<T> = {};
+  for (const key in fields) {
+    if (Object.hasOwn(fields, key) && fields[key] !== undefined) result[key] = fields[key];
+  }
+  return result;
+}
+
 export function parseModelRequestOptions(
   raw: Record<string, unknown>,
   path: string,
   label: string,
 ): ModelRequestOptions {
-  const serviceTier =
-    typeof raw.serviceTier === "string" && raw.serviceTier.trim().length > 0
-      ? raw.serviceTier.trim()
-      : undefined;
+  const serviceTier = trimmedString(raw.serviceTier);
   const reasoningRaw =
     typeof raw.reasoningEffort === "string"
       ? raw.reasoningEffort
@@ -42,15 +47,11 @@ export function parseModelRequestOptions(
     typeof raw.textVerbosity === "string"
       ? parseOpenAiTextVerbosity(raw.textVerbosity, `${label}.textVerbosity`)
       : undefined;
-  return {
-    ...(serviceTier ? { serviceTier } : {}),
-    ...(reasoningEffort ? { reasoningEffort } : {}),
-    ...(textVerbosity ? { textVerbosity } : {}),
-  };
+  return definedFields({ serviceTier, reasoningEffort, textVerbosity });
 }
 
-export function parseOptionalBaseUrl(raw: unknown): string | undefined {
-  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : undefined;
+export function trimmedString(raw: unknown): string | undefined {
+  return typeof raw === "string" ? raw.trim() || undefined : undefined;
 }
 
 export function parseOptionalBoolean(
@@ -119,7 +120,7 @@ export function parseLoggingLevel(raw: unknown, path: string): LoggingLevel {
   }
   const trimmed = raw.trim().toLowerCase();
   if (trimmed === "debug" || trimmed === "info" || trimmed === "warn" || trimmed === "error") {
-    return trimmed as LoggingLevel;
+    return trimmed;
   }
   throw new Error(
     `Invalid config file ${path}: "logging.level" must be one of "debug", "info", "warn", "error".`,
@@ -132,7 +133,7 @@ export function parseLoggingFormat(raw: unknown, path: string): LoggingFormat {
   }
   const trimmed = raw.trim().toLowerCase();
   if (trimmed === "json" || trimmed === "pretty") {
-    return trimmed as LoggingFormat;
+    return trimmed;
   }
   throw new Error(
     `Invalid config file ${path}: "logging.format" must be one of "json" or "pretty".`,

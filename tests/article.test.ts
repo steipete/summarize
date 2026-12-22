@@ -21,11 +21,11 @@ describe("article content extraction", () => {
       </body></html>
     `;
 
-    const segments = collectSegmentsFromHtml(html);
-    expect(segments.join("\n")).toContain("This is a heading");
-    expect(segments.join("\n")).toContain("This paragraph is long enough");
-    expect(segments.join("\n")).toContain("• This list item is long enough");
-    expect(segments.join("\n")).not.toContain("Short.");
+    expect(collectSegmentsFromHtml(html)).toEqual([
+      "This is a heading",
+      "This paragraph is long enough to be included in segments.",
+      "• This list item is long enough to be included.",
+    ]);
   });
 
   it("falls back to body text when no segments exist", () => {
@@ -76,20 +76,14 @@ describe("article content extraction", () => {
       </body></html>
     `;
 
-    const content = extractArticleContent(html);
-    expect(content).toContain("Visible text here.");
-    expect(content).not.toContain("Hidden text");
-    expect(content).not.toContain("Also hidden");
-    expect(content).not.toContain("Offscreen text");
-
-    const plain = extractPlainText(html);
-    expect(plain).toContain("Visible text here.");
-    expect(plain).not.toContain("Hidden text");
-    expect(plain).not.toContain("comment with instructions");
-
-    const sanitized = sanitizeHtmlForMarkdownConversion(html);
-    expect(sanitized).toContain("Visible text here.");
-    expect(sanitized).not.toContain("Hidden text");
-    expect(sanitized).not.toContain("Offscreen text");
+    for (const extract of [
+      extractArticleContent,
+      extractPlainText,
+      sanitizeHtmlForMarkdownConversion,
+    ]) {
+      const content = extract(html);
+      expect(content).toContain("Visible text here.");
+      expect(content).not.toMatch(/hidden|offscreen|comment with instructions/i);
+    }
   });
 });

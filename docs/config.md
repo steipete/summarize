@@ -61,6 +61,12 @@ For prompt:
 2. Config file `prompt`
 3. Built-in default prompt
 
+For the content and LLM request timeout:
+
+1. CLI flag `--timeout`
+2. Config file `timeout` (for example `"timeout": "5m"`; same values as the flag: `30s`, `2m`, `5000ms`)
+3. Built-in default `2m`
+
 For environment variables:
 
 1. Process environment variables
@@ -133,6 +139,8 @@ Example:
 ## Environment defaults
 
 Set any env var in config (process env still wins):
+
+The resolved environment also applies to whisper.cpp binary lookup and transcription child processes.
 
 ```json
 {
@@ -224,6 +232,14 @@ Enable slides by default and tune extraction parameters:
 }
 ```
 
+Daemon slide requests inherit `sceneThreshold`, `max`, and `minDuration` from
+config. An explicit request value takes precedence. Changes apply on the next
+request. The browser controls whether to extract slides and run OCR. For API
+clients, set `slidesOcr: true` to request OCR. OCR requires Tesseract on the
+daemon host. The config settings `slides.ocr`, `slides.enabled`, and `slides.dir`
+apply only to CLI runs. The daemon writes slides under `~/.summarize/slides`. Browser
+media mode uses its own extraction settings.
+
 ## Speaker identification
 
 Define reusable names and context for diarized YouTube transcripts:
@@ -233,7 +249,7 @@ Define reusable names and context for diarized YouTube transcripts:
   "speakers": {
     "defaultProfile": "modern-wisdom",
     "autoIdentify": true,
-    "model": "openai/gpt-5.5",
+    "model": "openai/gpt-6.2-sol",
     "minimumConfidence": 0.85,
     "profiles": {
       "modern-wisdom": {
@@ -286,7 +302,7 @@ Define presets you can select via `--model <preset>`:
 ```json
 {
   "models": {
-    "small": { "id": "openai/gpt-5-mini" },
+    "small": { "id": "openai/gpt-6-luna" },
     "or-free": {
       "rules": [
         {
@@ -305,7 +321,7 @@ Notes:
 
 - `auto` is reserved and can’t be defined as a preset.
 - `free` is built-in (OpenRouter `:free` candidates). Override it by defining `models.free` in your config, or regenerate it via `summarize refresh-free`.
-- `gpt-fast` and `fast` remain compatibility aliases for OpenAI GPT-5.5 Fast mode. Prefer `model: "openai/gpt-5.5"` plus `openai.serviceTier` / `openai.thinking`. `codex-fast` is the explicit Codex CLI fast preset.
+- `gpt-fast` and `fast` remain compatibility aliases for OpenAI GPT-6.2 Sol Fast mode. Prefer `model: "openai/gpt-6.2-sol"` plus `openai.serviceTier` / `openai.thinking`. `codex-fast` is the explicit Codex CLI fast preset.
 
 OpenAI request options can be set globally:
 
@@ -335,7 +351,7 @@ Or per preset:
 
 `thinking` is an alias for `reasoningEffort`. Supported values: `none`, `low`, `medium`, `high`, `xhigh`, `max`; shorthand aliases include `off`, `min` (low), `mid`, `med`, `x-high`, and `extra-high`.
 
-`max` is supported for GPT-6 Astra, Sol, Luna, and GPT-6.1 Sol. Astra and GPT-6.1 Sol reject `none`. These limits apply to global defaults and presets as well as CLI flags.
+All built-in GPT-6 models support `max`. All Astra models (including `openai/gpt-6.3-astra`), GPT-6.1 Sol, and GPT-6.2 Sol reject `none`. These limits apply to global defaults and presets as well as CLI flags.
 
 `serviceTier: "fast"` is the summarize/Codex-facing spelling. Direct OpenAI requests map it to `service_tier="priority"`. CLI `--service-tier default` clears a configured tier for one run.
 
@@ -367,7 +383,7 @@ For auto selection with rules:
         "bands": [
           {
             "token": { "max": 8000 },
-            "candidates": ["openai/gpt-5-mini"]
+            "candidates": ["openai/gpt-6-luna"]
           },
           {
             "candidates": ["xai/grok-4-fast-non-reasoning"]
@@ -375,7 +391,7 @@ For auto selection with rules:
         ]
       },
       {
-        "candidates": ["openai/gpt-5-mini", "openrouter/openai/gpt-5-mini"]
+        "candidates": ["openai/gpt-6-luna", "openrouter/openai/gpt-6-luna"]
       }
     ]
   },
@@ -424,12 +440,12 @@ Examples:
       "onlyWhenNoApiKeys": true,
       "order": ["claude", "gemini", "codex", "agent", "openclaw", "opencode", "copilot"]
     },
-    "codex": { "model": "gpt-5.5" },
+    "codex": {},
     "claude": { "binary": "/usr/local/bin/claude", "extraArgs": ["--verbose"] },
     "agent": { "binary": "/usr/local/bin/agent", "model": "gpt-5.2" },
     "openclaw": { "binary": "/usr/local/bin/openclaw", "model": "main" },
-    "opencode": { "binary": "/usr/local/bin/opencode", "model": "openai/gpt-5.4" },
-    "copilot": { "binary": "/usr/local/bin/copilot", "model": "gpt-5.2" },
+    "opencode": { "binary": "/usr/local/bin/opencode" },
+    "copilot": { "binary": "/usr/local/bin/copilot" },
     "agy": { "binary": "/usr/local/bin/agy", "model": "gemini-3.8-flash-high" },
     "pi": { "binary": "/usr/local/bin/pi" },
     "devin": { "binary": "/usr/local/bin/devin" },
@@ -451,7 +467,7 @@ Notes:
 - Upgrade note: `cli.agy.model` was previously ignored and now selects the model. Remove it to retain the session default. Use agy 1.1.5 or newer; invalid settings are rejected and unknown models fail instead of silently using another model. See [CLI models](cli.md) for precedence and auto fallback behavior.
 - pi CLI runs `pi --print --mode json`, passes extracted content over stdin, and accepts configured or per-call models; use `PI_PATH` to override binary.
 - Grok CLI runs `grok --prompt-file <file> --output-format json` in a tool-restricted sandbox for text summaries, accepts configured or per-call models, and reports token usage and cost; use `GROK_PATH` to override binary. Requires `grok login` or `XAI_API_KEY`; run `grok models` to list valid model ids.
-- `cli.grok.isolated` defaults to `true` for normal summaries, adding a temporary cwd, a restricted toolset, `--sandbox strict`, and a temporary `GROK_HOME` that carries `auth.json` only. Set it to `false` only when local Grok config/hooks/sessions are intentional.
+- Grok text summaries require isolation. Remove `cli.grok.isolated: false` if configured. See the [CLI guide](cli.md#config) for the allowed arguments and working directory requirements.
 - `cli.codex.isolated` defaults to `true` for normal summaries, adding Codex ephemeral/no-user-config/no-rules flags, a temporary cwd, and a sanitized temporary `CODEX_HOME` that carries auth only. Set it to `false` only when local Codex config/rules are intentional.
 - Devin CLI runs `devin --print --prompt-file <file> --export <atif>`, and accepts configured or per-call models; use `DEVIN_PATH` to override binary. `cli.devin.isolated` defaults to `true` for normal summaries: a temporary cwd plus fabricated `XDG_CONFIG_HOME`/`XDG_DATA_HOME` carrying only `credentials.toml` and a merged `config.json` (tools denied, plugins/subagents/hooks disabled, other-agent rule imports suppressed). Usage is read from the ATIF export (no USD cost). Set it to `false` only when local Devin config/sessions are intentional.
 - In `cli.devin.extraArgs`, supported overrides replace managed defaults because Devin rejects duplicate flags. `--export` is reserved and rejected in every form: Summarize owns a private result file per run so overlapping summaries cannot share output. `--prompt-file` replaces the generated prompt entirely, and `--config` is rejected while `isolated` is on because it would replace the hardened config. See the [CLI guide](cli.md) for workspace trust and temporary-directory requirements.

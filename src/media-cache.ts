@@ -1,18 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 import { isAbsolute, join, resolve as resolvePath } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { hashContent } from "./cache-keys.js";
+import type { MediaCacheVerifyMode } from "./config.js";
 import type { MediaCache, MediaCacheEntry } from "./content/index.js";
-
-export type MediaCacheVerifyMode = "none" | "size" | "hash";
-
-export type MediaCacheConfig = {
-  enabled?: boolean;
-  maxMb?: number;
-  ttlDays?: number;
-  path?: string;
-  verify?: MediaCacheVerifyMode;
-};
+import { acquireFileLock } from "./shared/file-lock.js";
 
 type MediaCacheIndexEntry = {
   url: string;
@@ -33,17 +25,12 @@ type MediaCacheIndex = {
 
 export const DEFAULT_MEDIA_CACHE_MAX_MB = 2048;
 export const DEFAULT_MEDIA_CACHE_TTL_DAYS = 7;
-export const DEFAULT_MEDIA_CACHE_VERIFY: MediaCacheVerifyMode = "size";
+const DEFAULT_MEDIA_CACHE_VERIFY: MediaCacheVerifyMode = "size";
 
 const INDEX_VERSION = 1;
 const INDEX_FILENAME = "index.json";
 const INDEX_LOCK_RETRY_MS = 25;
 const INDEX_LOCK_HEARTBEAT_MS = 30_000;
-const INDEX_LOCK_STALE_MS = 5 * 60_000;
-
-const ensureDir = async (path: string) => {
-  await fs.mkdir(path, { recursive: true });
-};
 
 export function resolveMediaCachePath({
   env,
@@ -63,10 +50,6 @@ export function resolveMediaCachePath({
   if (!home) return null;
   return join(home, ".summarize", "cache", "media");
 }
-
-const hashKey = (value: string): string => {
-  return createHash("sha256").update(value).digest("hex");
-};
 
 const hashFile = async (filePath: string): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -111,66 +94,14 @@ const readIndex = async (indexPath: string): Promise<MediaCacheIndex> => {
     ) {
       return {
         version: INDEX_VERSION,
-        entries: parsed.entries as Record<string, MediaCacheIndexEntry>,
+        entries: parsed.entries,
       };
     }
   } catch {
-    // ignore
+    // Missing or unreadable indexes are treated as an empty cache.
   }
   return { version: INDEX_VERSION, entries: {} };
 };
-
-function isNodeErrorWithCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
-
-async function readLockInfo(lockPath: string) {
-  return fs.lstat(lockPath).catch((error: unknown) => {
-    if (isNodeErrorWithCode(error, "ENOENT")) return null;
-    throw error;
-  });
-}
-
-async function acquireIndexLock(indexPath: string): Promise<() => Promise<void>> {
-  const lockPath = `${indexPath}.lock`;
-
-  while (true) {
-    try {
-      const handle = await fs.open(lockPath, "wx", 0o600);
-      const identity = await handle.stat();
-      try {
-        await handle.writeFile(`${process.pid}\n`, "utf8");
-      } catch (error) {
-        await handle.close().catch(() => {});
-        await fs.unlink(lockPath).catch(() => {});
-        throw error;
-      }
-      const heartbeat = setInterval(() => {
-        const now = new Date();
-        void handle.utimes(now, now).catch(() => {});
-      }, INDEX_LOCK_HEARTBEAT_MS);
-      heartbeat.unref();
-      return async () => {
-        clearInterval(heartbeat);
-        await handle.close();
-        const current = await readLockInfo(lockPath);
-        if (current && current.dev === identity.dev && current.ino === identity.ino) {
-          await fs.unlink(lockPath);
-        }
-      };
-    } catch (error) {
-      if (!isNodeErrorWithCode(error, "EEXIST")) throw error;
-      const info = await readLockInfo(lockPath);
-      if (info?.isFile() && Date.now() - info.mtimeMs > INDEX_LOCK_STALE_MS) {
-        await fs.unlink(lockPath).catch((unlinkError: unknown) => {
-          if (!isNodeErrorWithCode(unlinkError, "ENOENT")) throw unlinkError;
-        });
-        continue;
-      }
-      await delay(INDEX_LOCK_RETRY_MS);
-    }
-  }
-}
 
 const writeIndex = async (indexPath: string, index: MediaCacheIndex) => {
   const tmpPath = `${indexPath}.tmp-${process.pid}-${randomUUID()}`;
@@ -237,10 +168,13 @@ export async function createMediaCache({
 }): Promise<MediaCache> {
   const cacheDir = path;
   const indexPath = join(cacheDir, INDEX_FILENAME);
-  await ensureDir(cacheDir);
+  await fs.mkdir(cacheDir, { recursive: true });
 
   const withIndexLock = async <T>(fn: () => Promise<T>): Promise<T> => {
-    const release = await acquireIndexLock(indexPath);
+    const release = await acquireFileLock(indexPath, {
+      retryMs: INDEX_LOCK_RETRY_MS,
+      heartbeatMs: INDEX_LOCK_HEARTBEAT_MS,
+    });
     try {
       return await fn();
     } finally {
@@ -283,10 +217,8 @@ export async function createMediaCache({
       }
     }
     if (totalBytes <= maxBytes) return;
-    const sorted = entries
-      .map(([key, entry]) => ({ key, entry }))
-      .sort((a, b) => a.entry.lastAccessAtMs - b.entry.lastAccessAtMs);
-    for (const { key, entry } of sorted) {
+    entries.sort(([, a], [, b]) => a.lastAccessAtMs - b.lastAccessAtMs);
+    for (const [key, entry] of entries) {
       if (totalBytes <= maxBytes) break;
       const size = typeof entry.sizeBytes === "number" ? entry.sizeBytes : 0;
       await removeEntry(cacheDir, index, key, entry);
@@ -300,45 +232,26 @@ export async function createMediaCache({
       const now = Date.now();
       const index = await readIndex(indexPath);
       const pruned = await pruneExpired(index, now);
-      const key = hashKey(url);
+      const key = hashContent(url);
       const entry = index.entries[key];
       if (!entry) {
         if (pruned) await writeIndex(indexPath, index);
         return null;
       }
 
-      const filePath = join(cacheDir, entry.fileName);
-      let stat: { size: number } | null = null;
-      try {
-        stat = await fs.stat(filePath);
-      } catch {
+      const size = await computeSizeBytes(entry);
+      const sizeMismatch =
+        verify === "size" && typeof entry.sizeBytes === "number" && entry.sizeBytes !== size;
+      const hash =
+        size !== null && verify === "hash" ? await hashFile(join(cacheDir, entry.fileName)) : null;
+      if (size === null || sizeMismatch || (hash && entry.sha256 && entry.sha256 !== hash)) {
         await removeEntry(cacheDir, index, key, entry);
         await writeIndex(indexPath, index);
         return null;
       }
-
-      if (verify === "size" && typeof entry.sizeBytes === "number") {
-        if (stat.size !== entry.sizeBytes) {
-          await removeEntry(cacheDir, index, key, entry);
-          await writeIndex(indexPath, index);
-          return null;
-        }
-      }
-      if (verify === "hash") {
-        const hash = await hashFile(filePath);
-        if (entry.sha256 && entry.sha256 !== hash) {
-          await removeEntry(cacheDir, index, key, entry);
-          await writeIndex(indexPath, index);
-          return null;
-        }
-        entry.sha256 = hash;
-      }
-
-      if (typeof entry.sizeBytes !== "number" || entry.sizeBytes !== stat.size) {
-        entry.sizeBytes = stat.size;
-      }
+      if (hash) entry.sha256 = hash;
+      entry.sizeBytes = size;
       entry.lastAccessAtMs = now;
-      index.entries[key] = entry;
       await writeIndex(indexPath, index);
       return normalizeEntry(cacheDir, entry);
     });
@@ -361,7 +274,7 @@ export async function createMediaCache({
       return null;
     }
 
-    const key = hashKey(url);
+    const key = hashContent(url);
     const ext = resolveExtension(filename, mediaType);
     const fileName = `${key}${ext}`;
     const stagingPath = join(cacheDir, `.${key}.incoming-${process.pid}-${randomUUID()}`);

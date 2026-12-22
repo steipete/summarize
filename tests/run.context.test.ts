@@ -33,8 +33,11 @@ describe("run context state", () => {
 
     expect(state.configModelLabel).toBe("openai/gpt-5-mini");
     expect(state.openaiUseChatCompletions).toBe(true);
-    expect(state.openrouterApiKey).toBe("or-key");
-    expect(state.apiKey).toBe("oa-key");
+    expect(state.apiStatus.openrouterApiKey).toBe("or-key");
+    expect(state.apiStatus.apiKey).toBe("oa-key");
+    expect(state.apiStatus).not.toHaveProperty("config");
+    expect(state.apiStatus).not.toHaveProperty("envForAuto");
+    expect(state.apiStatus).not.toHaveProperty("cliAvailability");
     expect(state.envForAuto.OPENROUTER_API_KEY).toBe("or-key");
   });
 });

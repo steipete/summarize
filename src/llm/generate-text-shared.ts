@@ -1,7 +1,6 @@
 import type { Context, Message } from "@earendil-works/pi-ai";
 import type { OpenAiReasoningEffort } from "./model-options.js";
-import type { Prompt } from "./prompt.js";
-import { userTextAndImageMessage } from "./prompt.js";
+import { type Prompt, userTextAndImageMessage } from "./prompt.js";
 import {
   isOpenAiGpt6ModelId,
   openAiGpt6RequiresReasoning,
@@ -9,20 +8,21 @@ import {
 import type { LlmTokenUsage } from "./types.js";
 import { normalizeTokenUsage } from "./usage.js";
 
+// i18n-ignore: Provider output used to classify retries and choose a fallback model.
+const EMPTY_SUMMARY = /empty summary/i;
+function diagnosticMessage(error: unknown): string {
+  if (typeof error === "string") return error;
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : "";
+}
+
 export function formatLlmRetryNotice(
   modelId: string,
   notice: { attempt: number; maxRetries: number; delayMs: number; error?: unknown },
 ): string {
-  const message =
-    typeof notice.error === "string"
-      ? notice.error
-      : notice.error instanceof Error
-        ? notice.error.message
-        : typeof (notice.error as { message?: unknown } | null)?.message === "string"
-          ? String((notice.error as { message?: unknown }).message)
-          : "";
+  const message = diagnosticMessage(notice.error);
   // i18n-ignore: Raw model/transport diagnostics used to classify retry notices.
-  const reason = /empty summary/i.test(message)
+  const reason = EMPTY_SUMMARY.test(message)
     ? "empty output"
     : /timed out/i.test(message)
       ? "timeout"
@@ -271,7 +271,6 @@ export function resolveEffectiveTemperature({
   if (typeof temperature !== "number") return undefined;
   if (isOpenAiGpt5Model(provider, model)) return undefined;
   if (provider === "openai" && isOpenAiGpt6ModelId(model)) {
-    // GPT-6 defaults to reasoning; only GPT-6 Sol/Luna support disabling it.
     if (reasoningEffort !== "none" || openAiGpt6RequiresReasoning(model)) return undefined;
   }
   return temperature;
@@ -290,16 +289,7 @@ export function shouldRetryGpt5WithoutTokenCap({
 }): boolean {
   if (typeof maxOutputTokens !== "number") return false;
   if (!isOpenAiGpt5Model(provider, model)) return false;
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : typeof (error as { message?: unknown })?.message === "string"
-          ? String((error as { message?: unknown }).message)
-          : "";
-  // i18n-ignore: Internal empty-response error protocol before UI formatting.
-  return /empty summary/i.test(message);
+  return EMPTY_SUMMARY.test(diagnosticMessage(error));
 }
 
 export function resolveGoogleEmptyResponseFallbackModelId(modelId: string): string | null {
@@ -307,19 +297,9 @@ export function resolveGoogleEmptyResponseFallbackModelId(modelId: string): stri
   if (!normalized.startsWith("google/")) return null;
   const raw = normalized.slice("google/".length);
   if (!raw.includes("preview") && !raw.includes("exp")) return null;
-  if (raw === "gemini-2.5-flash") return null;
   return "google/gemini-2.5-flash";
 }
 
 export function isGoogleEmptySummaryError(error: unknown): boolean {
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : typeof (error as { message?: unknown })?.message === "string"
-          ? String((error as { message?: unknown }).message)
-          : "";
-  // i18n-ignore: Internal empty-response error protocol before UI formatting.
-  return /empty summary/i.test(message);
+  return EMPTY_SUMMARY.test(diagnosticMessage(error));
 }

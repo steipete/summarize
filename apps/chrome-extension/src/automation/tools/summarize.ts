@@ -78,13 +78,14 @@ export async function executeSummarizeTool(args: SummarizeToolArgs): Promise<Sum
 
   const format = args.format === "markdown" ? "markdown" : "text";
   const extractOnly = Boolean(args.extractOnly);
+  const maxCharacters =
+    typeof args.maxCharacters === "number" && Number.isFinite(args.maxCharacters)
+      ? args.maxCharacters
+      : settings.maxChars;
   if (summaryExecution !== "daemon") {
     const content = await fetchBrowserUrlContent({
       url,
-      maxCharacters:
-        typeof args.maxCharacters === "number" && Number.isFinite(args.maxCharacters)
-          ? args.maxCharacters
-          : settings.maxChars,
+      maxCharacters,
       signal: AbortSignal.timeout(resolveBrowserFetchTimeout(args.timeout ?? settings.timeout)),
     });
     if (extractOnly) {
@@ -137,16 +138,11 @@ export async function executeSummarizeTool(args: SummarizeToolArgs): Promise<Sum
   }
 
   const body: Record<string, unknown> = { url, mode: "url", format, extractOnly };
-  const model = args.model ?? settings.model;
+  const { model, length, language, promptOverride } = effectiveSettings;
   if (model) body.model = model;
-  if (!extractOnly) {
-    const length = args.length ?? settings.length;
-    if (length) body.length = length;
-  }
-  const language = args.language ?? settings.language;
+  if (!extractOnly && length) body.length = length;
   if (language) body.language = language;
-  const prompt = args.prompt ?? settings.promptOverride;
-  if (prompt) body.prompt = prompt;
+  if (promptOverride) body.prompt = promptOverride;
   const timeout = args.timeout ?? settings.timeout;
   if (timeout) body.timeout = timeout;
   const maxOutputTokens = args.maxOutputTokens ?? settings.maxOutputTokens;
@@ -163,10 +159,8 @@ export async function executeSummarizeTool(args: SummarizeToolArgs): Promise<Sum
   if (args.videoMode) body.videoMode = args.videoMode;
   if (args.embeddedVideo) body.embeddedVideo = args.embeddedVideo;
   if (typeof args.timestamps === "boolean") body.timestamps = args.timestamps;
-  if (typeof args.maxCharacters === "number" && Number.isFinite(args.maxCharacters)) {
-    body.maxCharacters = args.maxCharacters;
-  } else if (typeof settings.maxChars === "number" && Number.isFinite(settings.maxChars)) {
-    body.maxCharacters = settings.maxChars;
+  if (typeof maxCharacters === "number" && Number.isFinite(maxCharacters)) {
+    body.maxCharacters = maxCharacters;
   }
 
   const origin = daemonOrigin(settings.daemonPort);

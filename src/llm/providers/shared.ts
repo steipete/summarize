@@ -1,5 +1,6 @@
 import type { Api, AssistantMessage, Context, KnownProvider, Model } from "@earendil-works/pi-ai";
 import { getModel, type BuiltinProvider } from "@earendil-works/pi-ai/compat";
+import { getCurrentAnthropicModel } from "../anthropic-catalog.js";
 import { getOpenAiGpt6Model } from "../openai-catalog.js";
 
 export function resolveBaseUrlOverride(raw: string | null | undefined): string | null {
@@ -38,7 +39,12 @@ export function wantsImages(context: Context): boolean {
 }
 
 export function tryGetModel(provider: BuiltinProvider, modelId: string): Model<Api> | null {
-  const builtIn = provider === "openai" ? getOpenAiGpt6Model(modelId) : null;
+  const builtIn =
+    provider === "openai"
+      ? getOpenAiGpt6Model(modelId)
+      : provider === "anthropic"
+        ? getCurrentAnthropicModel(modelId)
+        : null;
   if (builtIn) return builtIn;
   try {
     return getModel(provider, modelId as never) as unknown as Model<Api>;

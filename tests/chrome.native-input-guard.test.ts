@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   getNativeInputGuardError,
-  updateNativeInputArmedTabs,
+  updateArmedTabs,
   withNativeInputArmedTab,
 } from "../apps/chrome-extension/src/automation/native-input-guard";
 
@@ -10,7 +10,7 @@ describe("chrome native input guard", () => {
     const armedTabs = new Set<number>();
 
     expect(
-      updateNativeInputArmedTabs({
+      updateArmedTabs({
         armedTabs,
         senderHasTab: true,
         tabId: 7,
@@ -20,7 +20,7 @@ describe("chrome native input guard", () => {
     expect(armedTabs.has(7)).toBe(false);
 
     expect(
-      updateNativeInputArmedTabs({
+      updateArmedTabs({
         armedTabs,
         senderHasTab: false,
         tabId: 7,
@@ -30,7 +30,7 @@ describe("chrome native input guard", () => {
     expect(armedTabs.has(7)).toBe(true);
 
     expect(
-      updateNativeInputArmedTabs({
+      updateArmedTabs({
         armedTabs,
         senderHasTab: false,
         tabId: 7,

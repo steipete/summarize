@@ -1,10 +1,8 @@
-import type { ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import type { ExecFileFn } from "../src/markitdown.js";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
+import { cliHomeWithPrices } from "./helpers/cli-home.js";
 import { makeAssistantMessage, makeTextDeltaStream } from "./helpers/pi-ai-mock.js";
 import { captureStream as collectStream } from "./helpers/streams.js";
 
@@ -29,386 +27,97 @@ vi.mock("@earendil-works/pi-ai/compat", () => ({
   getModel: mocks.getModel,
 }));
 
-const execFileMock: ExecFileFn = ((file, args, _options, callback) => {
-  void file;
-  void args;
-  callback(null, "# converted\n\nhello\n", "");
-  return { pid: 123 } as unknown as ChildProcess;
-}) as ExecFileFn;
+const gpt = "openai/gpt-5.2";
+const unexpectedFetch = vi.fn<typeof fetch>(async () => {
+  throw new Error("unexpected fetch");
+});
 
-describe("cli asset inputs (local file)", () => {
-  it("attaches a local PDF when the provider supports file attachments", async () => {
+function runLocal(
+  filename: string,
+  data: string | Buffer,
+  model: string,
+  env: Record<string, string>,
+  flags: string[],
+  tokenLimit?: number,
+) {
+  const root = cliHomeWithPrices({
+    "gpt-5.2": {
+      input_cost_per_token: 0.00000175,
+      output_cost_per_token: 0.000014,
+      max_input_tokens: tokenLimit,
+    },
+    "grok-4-fast-non-reasoning": {
+      input_cost_per_token: 0.0000002,
+      output_cost_per_token: 0.0000008,
+    },
+  });
+  const path = join(root, filename);
+  writeFileSync(path, data);
+  const stdout = collectStream();
+  return runCli(["--model", model, "--timeout", "2s", ...flags, path], {
+    env: { HOME: root, ...env },
+    fetch: unexpectedFetch,
+    stdout: stdout.stream,
+    stderr: collectStream().stream,
+  }).then(() => stdout.getText());
+}
+
+describe("local CLI files", () => {
+  beforeEach(() => {
     mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const pdfPath = join(root, "test.pdf");
-    writeFileSync(pdfPath, Buffer.from("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n", "utf8"));
-
-    const stdout = collectStream();
-    const stderr = collectStream();
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.startsWith("https://api.openai.com/v1/responses")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as {
-          input?: Array<{ content?: Array<{ type?: string; file_data?: string }> }>;
-        };
-        const fileBlock = body.input?.[0]?.content?.[0];
-        expect(fileBlock?.type).toBe("input_file");
-        expect(fileBlock?.file_data).toMatch(/^data:application\/pdf;base64,/);
-        return new Response(JSON.stringify({ output_text: "OK" }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
-
-    await runCli(
-      ["--model", "openai/gpt-5.2", "--timeout", "2s", "--stream", "on", "--plain", pdfPath],
-      {
-        env: { HOME: root, OPENAI_API_KEY: "test", UVX_PATH: "uvx" },
-        fetch: fetchMock as unknown as typeof fetch,
-        execFile: execFileMock,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toContain("OK");
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(0);
-
-    globalFetchSpy.mockRestore();
+    unexpectedFetch.mockClear();
+    vi.spyOn(globalThis, "fetch").mockImplementation(unexpectedFetch);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    expect(unexpectedFetch).not.toHaveBeenCalled();
   });
 
-  it("inlines text files into the prompt instead of attaching a file part", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-txt-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const txtPath = join(root, "test.txt");
-    writeFileSync(txtPath, "Hello from text file.\nSecond line.\n", "utf8");
-
-    const stdout = collectStream();
-    const stderr = collectStream();
-
-    await runCli(
-      ["--model", "openai/gpt-5.2", "--timeout", "2s", "--stream", "on", "--plain", txtPath],
-      {
-        env: { HOME: root, OPENAI_API_KEY: "test" },
-        fetch: vi.fn(async () => {
-          throw new Error("unexpected fetch");
-        }) as unknown as typeof fetch,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toContain("OK");
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(1);
-    const context = mocks.streamSimple.mock.calls[0]?.[1] as {
-      messages?: Array<{ role: string; content: unknown }>;
-    };
-    expect(String(context.messages?.[0]?.content ?? "")).toContain("Hello from text file.");
-
-    globalFetchSpy.mockRestore();
+  it.each([
+    [gpt, "OPENAI_API_KEY", "Hello from text file."],
+    ["xai/grok-4-fast-non-reasoning", "XAI_API_KEY", "Hello from xAI text file."],
+  ])("inlines text in the %s prompt", async (model, key, firstLine) => {
+    const text = firstLine + "\nSecond line.";
+    const result = await runLocal("test.txt", text + "\n", model, { [key]: "test" }, [
+      "--stream",
+      "on",
+      "--plain",
+    ]);
+    expect(result).toContain("OK");
+    expect(mocks.streamSimple).toHaveBeenCalledOnce();
+    expect(mocks.streamSimple.mock.calls[0][1].messages[0].content).toContain(text);
   });
 
-  it("allows xAI models to summarize local text files (inlined prompt)", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-txt-xai-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "grok-4-fast-non-reasoning": {
-          input_cost_per_token: 0.0000002,
-          output_cost_per_token: 0.0000008,
-        },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const txtPath = join(root, "test.txt");
-    writeFileSync(txtPath, "Hello from xAI text file.\nSecond line.\n", "utf8");
-
-    const stdout = collectStream();
-    const stderr = collectStream();
-
-    await runCli(
-      [
-        "--model",
-        "xai/grok-4-fast-non-reasoning",
-        "--timeout",
-        "2s",
-        "--stream",
-        "on",
-        "--plain",
-        txtPath,
-      ],
-      {
-        env: { HOME: root, XAI_API_KEY: "test" },
-        fetch: vi.fn(async () => {
-          throw new Error("unexpected fetch");
-        }) as unknown as typeof fetch,
-        stdout: stdout.stream,
-        stderr: stderr.stream,
-      },
-    );
-
-    expect(stdout.getText()).toContain("OK");
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(1);
-    const context = mocks.streamSimple.mock.calls[0]?.[1] as {
-      messages?: Array<{ role: string; content: unknown }>;
-    };
-    expect(String(context.messages?.[0]?.content ?? "")).toContain("Hello from xAI text file.");
-
-    globalFetchSpy.mockRestore();
-  });
-
-  it("rejects local text files that exceed the input token limit", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-token-limit-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": {
-          max_input_tokens: 10,
-          input_cost_per_token: 0.00000175,
-          output_cost_per_token: 0.000014,
-        },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const txtPath = join(root, "test.txt");
-    writeFileSync(txtPath, "A".repeat(2000), "utf8");
-
-    const stdout = collectStream();
-    const stderr = collectStream();
-
+  it.each([
+    { flags: ["--stream", "on", "--plain"], text: "A".repeat(2000) },
+    { flags: [], text: "hello ".repeat(50) },
+  ])("rejects text beyond the model input limit with $flags", async ({ flags, text }) => {
     await expect(
-      runCli(
-        ["--model", "openai/gpt-5.2", "--timeout", "2s", "--stream", "on", "--plain", txtPath],
-        {
-          env: { HOME: root, OPENAI_API_KEY: "test" },
-          fetch: vi.fn(async () => {
-            throw new Error("unexpected fetch");
-          }) as unknown as typeof fetch,
-          stdout: stdout.stream,
-          stderr: stderr.stream,
-        },
+      runLocal("test.txt", text, gpt, { OPENAI_API_KEY: "test" }, flags, 10),
+    ).rejects.toThrow(/Input token count.*input limit/i);
+    expect(mocks.streamSimple).not.toHaveBeenCalled();
+  });
+
+  it("rejects files above the 10 MB limit before tokenization", async () => {
+    const bytes = Buffer.alloc(10 * 1024 * 1024 + 1, "a");
+    await expect(
+      runLocal(
+        "huge.txt",
+        bytes,
+        gpt,
+        { OPENAI_API_KEY: "test" },
+        ["--stream", "on", "--plain"],
+        10,
       ),
-    ).rejects.toThrow(/Input token count/i);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(0);
-
-    globalFetchSpy.mockRestore();
+    ).rejects.toThrow(/Text file too large.*Limit is 10 MB/i);
+    expect(mocks.streamSimple).not.toHaveBeenCalled();
   });
 
-  it("rejects local text files above the 10 MB limit before tokenizing", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-size-limit-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": { input_cost_per_token: 0.00000175, output_cost_per_token: 0.000014 },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const txtPath = join(root, "huge.txt");
-    writeFileSync(txtPath, Buffer.alloc(10 * 1024 * 1024 + 1, "a"));
-
-    const run = () =>
-      runCli(
-        ["--model", "openai/gpt-5.2", "--timeout", "2s", "--stream", "on", "--plain", txtPath],
-        {
-          env: { HOME: root, OPENAI_API_KEY: "test" },
-          fetch: vi.fn(async () => {
-            throw new Error("unexpected fetch");
-          }) as unknown as typeof fetch,
-          stdout: collectStream().stream,
-          stderr: collectStream().stream,
-        },
-      );
-
-    await expect(run()).rejects.toThrow(/Text file too large/i);
-    await expect(run()).rejects.toThrow(/10 MB/i);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(0);
-
-    globalFetchSpy.mockRestore();
-  });
-
-  it("errors early for zip archives with a helpful message", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-zip-"));
-    const zipPath = join(root, "JetBrainsMono-2.304.zip");
-    // ZIP local file header: PK\x03\x04
-    writeFileSync(zipPath, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]));
-
-    const run = () =>
-      runCli(["--model", "google/gemini-3-flash-preview", "--timeout", "2s", zipPath], {
-        env: { HOME: root },
-        fetch: vi.fn(async () => {
-          throw new Error("unexpected fetch");
-        }) as unknown as typeof fetch,
-        stdout: collectStream().stream,
-        stderr: collectStream().stream,
-      });
-
-    await expect(run()).rejects.toThrow(/Unsupported file type/i);
-    await expect(run()).rejects.toThrow(/application\/zip/i);
-    await expect(run()).rejects.toThrow(/unzip/i);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(0);
-  });
-
-  it("errors when a text file exceeds the size limit", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-large-"));
-    const txtPath = join(root, "large.txt");
-    const oversizeBytes = 10 * 1024 * 1024 + 1;
-    writeFileSync(txtPath, Buffer.alloc(oversizeBytes, "a"));
-
-    const run = () =>
-      runCli(["--model", "openai/gpt-5.2", "--timeout", "2s", txtPath], {
-        env: { OPENAI_API_KEY: "test" },
-        fetch: vi.fn(async () => {
-          throw new Error("unexpected fetch");
-        }) as unknown as typeof fetch,
-        stdout: collectStream().stream,
-        stderr: collectStream().stream,
-      });
-
-    await expect(run()).rejects.toThrow(/Text file too large/i);
-    await expect(run()).rejects.toThrow(/Limit is 10 MB/i);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(0);
-  });
-
-  it("errors when a text file exceeds the model input token limit", async () => {
-    mocks.streamSimple.mockClear();
-
-    const root = mkdtempSync(join(tmpdir(), "summarize-asset-local-tokens-"));
-    const cacheDir = join(root, ".summarize", "cache");
-    mkdirSync(cacheDir, { recursive: true });
-
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.json"),
-      JSON.stringify({
-        "gpt-5.2": {
-          max_input_tokens: 10,
-          input_cost_per_token: 0.00000175,
-          output_cost_per_token: 0.000014,
-        },
-      }),
-      "utf8",
-    );
-    writeFileSync(
-      join(cacheDir, "litellm-model_prices_and_context_window.meta.json"),
-      JSON.stringify({ fetchedAtMs: Date.now() }),
-      "utf8",
-    );
-
-    const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      throw new Error("unexpected LiteLLM catalog fetch");
-    });
-
-    const txtPath = join(root, "tokens.txt");
-    writeFileSync(txtPath, "hello ".repeat(50), "utf8");
-
-    const run = () =>
-      runCli(["--model", "openai/gpt-5.2", "--timeout", "2s", txtPath], {
-        env: { HOME: root, OPENAI_API_KEY: "test" },
-        fetch: vi.fn(async () => {
-          throw new Error("unexpected fetch");
-        }) as unknown as typeof fetch,
-        stdout: collectStream().stream,
-        stderr: collectStream().stream,
-      });
-
-    await expect(run()).rejects.toThrow(/token count/i);
-    await expect(run()).rejects.toThrow(/input limit/i);
-    expect(mocks.streamSimple).toHaveBeenCalledTimes(0);
-
-    globalFetchSpy.mockRestore();
+  it("explains how to handle ZIP archives before model selection", async () => {
+    const header = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0]);
+    await expect(
+      runLocal("archive.zip", header, "google/gemini-3-flash-preview", {}, []),
+    ).rejects.toThrow(/Unsupported file type.*application\/zip[\s\S]*unzip/i);
+    expect(mocks.streamSimple).not.toHaveBeenCalled();
   });
 });

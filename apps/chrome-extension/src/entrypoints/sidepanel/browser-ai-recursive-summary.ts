@@ -77,6 +77,7 @@ export async function summarizeRecursively({
   }
 
   const inputQuota = session.inputQuota;
+  let chunkSize = Math.ceil(text.length / 2);
   if (
     typeof inputQuota === "number" &&
     Number.isFinite(inputQuota) &&
@@ -86,50 +87,20 @@ export async function summarizeRecursively({
     const usage = await session.measureInputUsage(text, context ? { context } : undefined);
     if (usage <= inputQuota) return await session.summarize(text, { context, signal });
     const targetChars = Math.max(1_000, Math.floor((text.length * inputQuota * 0.8) / usage));
-    const chunks = splitNear(text, Math.min(targetChars, Math.ceil(text.length / 2)));
-    const partials: string[] = [];
-    for (const chunk of chunks) {
-      partials.push(
-        await summarizeRecursively({
-          session,
-          text: chunk,
-          context,
-          signal,
-          depth: depth + 1,
-        }),
-      );
+    chunkSize = Math.min(targetChars, chunkSize);
+  } else {
+    try {
+      return await session.summarize(text, { context, signal });
+    } catch (error) {
+      if (!isBrowserAiQuotaError(error) || text.length < 2_000) throw error;
     }
-    return await summarizeRecursively({
-      session,
-      text: partials.join("\n"),
-      context,
-      signal,
-      depth: depth + 1,
-    });
   }
 
-  try {
-    return await session.summarize(text, { context, signal });
-  } catch (error) {
-    if (!isBrowserAiQuotaError(error) || text.length < 2_000) throw error;
-    const partials: string[] = [];
-    for (const chunk of splitNear(text, Math.ceil(text.length / 2))) {
-      partials.push(
-        await summarizeRecursively({
-          session,
-          text: chunk,
-          context,
-          signal,
-          depth: depth + 1,
-        }),
-      );
-    }
-    return await summarizeRecursively({
-      session,
-      text: partials.join("\n"),
-      context,
-      signal,
-      depth: depth + 1,
-    });
+  const next = (part: string) =>
+    summarizeRecursively({ session, text: part, context, signal, depth: depth + 1 });
+  const partials: string[] = [];
+  for (const chunk of splitNear(text, chunkSize)) {
+    partials.push(await next(chunk));
   }
+  return next(partials.join("\n"));
 }

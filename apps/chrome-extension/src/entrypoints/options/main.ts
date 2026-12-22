@@ -1,6 +1,5 @@
 import { availableUiLocales } from "@steipete/summarize-core/localization/messages";
 import type { CacheStats } from "@steipete/summarize-core/runtime";
-import { uiNumber } from "../../lib/i18n";
 import { setText as setUiText, message as uiMessage } from "../../lib/i18n";
 import { applyExtensionLocale, resolveExtensionLocale } from "../../lib/i18n";
 import { createModelPresetsController } from "../../lib/model-presets";
@@ -20,6 +19,7 @@ import { createProcessesViewer } from "./processes-viewer";
 import type { createSkillsController } from "./skills-controller";
 import {
   applyBuildInfo,
+  formatBytes,
   copyTokenToClipboard,
   createAutomationPermissionsController,
   createStatusController,
@@ -49,12 +49,10 @@ const resolveActiveTab = () => resolveActiveOptionsTab(elements.tabButtons);
 let isInitializing = true;
 const { setStatus, flashStatus } = createStatusController(elements.statusEl);
 type SkillsController = ReturnType<typeof createSkillsController>;
-let skillsController: SkillsController | null = null;
 let skillsControllerPromise: Promise<SkillsController> | null = null;
 let skillsLoadPromise: Promise<void> | null = null;
 
 const getSkillsController = async () => {
-  if (skillsController) return skillsController;
   if (!skillsControllerPromise) {
     skillsControllerPromise = import("./skills-controller")
       .then(({ createSkillsController }) => {
@@ -71,7 +69,6 @@ const getSkillsController = async () => {
           flashStatus,
         });
         controller.bind();
-        skillsController = controller;
         return controller;
       })
       .catch((error) => {
@@ -241,19 +238,6 @@ refreshRuntimeStatus = (token = elements.tokenEl.value) => {
   void checkDaemonStatus(token);
 };
 
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  const precision = value >= 10 || unitIndex === 0 ? 0 : 1;
-  return `${uiNumber(value, { minimumFractionDigits: precision, maximumFractionDigits: precision, useGrouping: false })} ${units[unitIndex]}`;
-}
-
 async function sendBrowserCacheMessage(type: "browser-cache:stats" | "browser-cache:clear") {
   return (await chrome.runtime.sendMessage({ type })) as {
     ok?: boolean;
@@ -270,7 +254,7 @@ function renderBrowserCacheStatus(stats: CacheStats | null | undefined) {
     elements.browserCacheStatusEl,
     uiMessage("cache.stats", () => ({
       count: stats.totalEntries,
-      size: formatBytes(stats.sizeBytes),
+      size: formatBytes(stats.sizeBytes, "GB"),
       days: 30,
     })),
   );

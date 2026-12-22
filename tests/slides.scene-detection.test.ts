@@ -7,18 +7,16 @@ const mocks = vi.hoisted(() => ({
   runProcessCaptureBuffer: vi.fn(),
 }));
 
-vi.mock("../src/slides/process.js", () => ({
+vi.mock("../src/slides/process.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/slides/process.js")>()),
   runProcess: mocks.runProcess,
   runProcessCapture: mocks.runProcessCapture,
   runProcessCaptureBuffer: mocks.runProcessCaptureBuffer,
-  runWithConcurrency: async <T>(tasks: Array<() => Promise<T>>) =>
-    Promise.all(tasks.map((task) => task())),
 }));
 
 import { detectSlideTimestamps } from "../src/slides/frame-extraction.js";
 import {
   adjustTimestampWithinSegment,
-  applyMaxSlidesFilter,
   applyMinDurationFilter,
   buildIntervalTimestamps,
   buildSceneSegments,
@@ -27,9 +25,9 @@ import {
   detectSceneTimestamps,
   filterTimestampsByMinDuration,
   findSceneSegment,
-  mergeTimestamps,
+  selectSlideTimestamps,
   parseShowinfoTimestamp,
-  probeVideoInfo,
+  probeVideoDuration,
   resolveFfmpegVfrArgs,
   selectTimestampTargets,
 } from "../src/slides/scene-detection.js";
@@ -53,7 +51,6 @@ describe("slides scene detection", () => {
     ]);
 
     expect(filterTimestampsByMinDuration([5, 1, 1.4, 4], 1.5)).toEqual([1, 4]);
-    expect(mergeTimestamps([1, 5], [1.2, 10], 2)).toEqual([1, 5, 10]);
 
     const removed: string[] = [];
     const warnings: string[] = [];
@@ -149,16 +146,6 @@ describe("slides scene detection", () => {
       ],
       workers: 4,
       onSegmentProgress: (completed, total) => progress.push([completed, total]),
-      runWithConcurrency: async (tasks, _workers, onProgress) => {
-        const results = [];
-        let completed = 0;
-        for (const task of tasks) {
-          results.push(await task());
-          completed += 1;
-          onProgress?.(completed, tasks.length);
-        }
-        return results;
-      },
     });
 
     expect(timestamps).toEqual([1, 21]);
@@ -254,66 +241,38 @@ describe("slides scene detection", () => {
     expect(warnings).toEqual(["Auto-tuned scene threshold from 0.3 to 0.05"]);
   });
 
-  it("parses ffprobe output and falls back to format duration", async () => {
+  it("uses the last valid video duration, then the format duration", async () => {
+    const probe = () =>
+      probeVideoDuration({ ffprobePath: "ffprobe", inputPath: "fixture.mp4", timeoutMs: 99999 });
     mocks.runProcessCapture.mockResolvedValueOnce(
       JSON.stringify({
         streams: [
+          { codec_type: "video", duration: "9" },
+          { codec_type: "video", duration: "12.5" },
           { codec_type: "audio", duration: "1" },
-          { codec_type: "video", width: 1920, height: 1080, duration: "12.5" },
+          { codec_type: "video", duration: "N/A" },
         ],
-      }),
-    );
-    await expect(
-      probeVideoInfo({ ffprobePath: "ffprobe", inputPath: "/tmp/video.mp4", timeoutMs: 99999 }),
-    ).resolves.toEqual({
-      durationSeconds: 12.5,
-      width: 1920,
-      height: 1080,
-    });
-
-    mocks.runProcessCapture.mockResolvedValueOnce(
-      JSON.stringify({
-        streams: [{ codec_type: "video", width: 1280, height: 720 }],
         format: { duration: "90" },
       }),
     );
-    await expect(
-      probeVideoInfo({ ffprobePath: "ffprobe", inputPath: "/tmp/video.mp4", timeoutMs: 99999 }),
-    ).resolves.toEqual({
-      durationSeconds: 90,
-      width: 1280,
-      height: 720,
-    });
-
+    expect(await probe()).toBe(12.5);
+    mocks.runProcessCapture.mockResolvedValueOnce(
+      JSON.stringify({ streams: [{ codec_type: "video" }], format: { duration: "90" } }),
+    );
+    expect(await probe()).toBe(90);
     mocks.runProcessCapture.mockRejectedValueOnce(new Error("boom"));
-    await expect(
-      probeVideoInfo({ ffprobePath: "ffprobe", inputPath: "/tmp/video.mp4", timeoutMs: 99999 }),
-    ).resolves.toEqual({
-      durationSeconds: null,
-      width: null,
-      height: null,
-    });
+    expect(await probe()).toBeNull();
   });
 
-  it("trims extra slides when maxSlides is exceeded", () => {
+  it("spaces scenes before capping placeholder count when duration is unknown", () => {
     const warnings: string[] = [];
-    const removed: string[] = [];
-    expect(
-      applyMaxSlidesFilter(
-        [
-          { index: 1, timestamp: 0, imagePath: "a.png" },
-          { index: 2, timestamp: 10, imagePath: "b.png" },
-          { index: 3, timestamp: 20, imagePath: "c.png" },
-        ],
-        2,
-        warnings,
-        (file) => removed.push(file),
-      ),
-    ).toEqual([
-      { index: 1, timestamp: 0, imagePath: "a.png" },
-      { index: 2, timestamp: 10, imagePath: "b.png" },
-    ]);
-    expect(removed).toEqual(["c.png"]);
+    const settings = { maxSlides: 2, minDurationSeconds: 2 };
+    expect(selectSlideTimestamps([10, 1.2, 5, 1], null, settings, warnings)).toEqual([1, 5]);
     expect(warnings).toEqual(["Trimmed slides to max 2"]);
+    expect(() => selectSlideTimestamps([], null, settings, [])).toThrow("No slides detected");
+    expect(selectSlideTimestamps([], 60, settings, [])).toEqual([0, 30]);
+    expect(
+      selectSlideTimestamps([0, 0.05, 0.25], null, { ...settings, minDurationSeconds: 0 }, []),
+    ).toEqual([0, 0.25]);
   });
 });

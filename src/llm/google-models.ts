@@ -1,6 +1,5 @@
 type GoogleModelInfo = {
   name: string;
-  displayName?: string;
   supportedGenerationMethods?: string[];
 };
 
@@ -16,18 +15,9 @@ function normalizeModelId(id: string): string {
 
 function isProbablyUnstableGoogleModelId(modelId: string): boolean {
   const id = modelId.toLowerCase();
-  if (id.includes("preview")) return true;
-  if (id.includes("exp")) return true;
-  if (id.includes("alpha")) return true;
-  if (id.includes("beta")) return true;
-  if (id.startsWith("gemini-3")) return true;
-  return false;
-}
-
-function withTimeoutSignal(timeoutMs: number): { signal: AbortSignal; cleanup: () => void } {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  return { signal: controller.signal, cleanup: () => clearTimeout(timeout) };
+  return (
+    id.startsWith("gemini-3") || ["preview", "exp", "alpha", "beta"].some((tag) => id.includes(tag))
+  );
 }
 
 async function listGoogleModels({
@@ -39,19 +29,15 @@ async function listGoogleModels({
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<GoogleModelInfo[]> {
-  const { signal, cleanup } = withTimeoutSignal(timeoutMs);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchImpl(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { signal },
+      { signal: controller.signal },
     );
     if (!res.ok) {
-      let bodyText = "";
-      try {
-        bodyText = await res.text();
-      } catch {
-        bodyText = "";
-      }
+      const bodyText = await res.text().catch(() => "");
       const snippet = bodyText.trim().slice(0, 200);
       const suffix = snippet.length > 0 ? `: ${snippet}` : "";
       throw new Error(`Google ListModels failed (${res.status} ${res.statusText})${suffix}`);
@@ -59,25 +45,15 @@ async function listGoogleModels({
     const json = (await res.json()) as GoogleListModelsResponse;
     return Array.isArray(json.models) ? json.models : [];
   } finally {
-    cleanup();
+    clearTimeout(timeout);
   }
 }
 
-function pickSuggestions(models: GoogleModelInfo[], limit: number): string[] {
-  const prefer = (s: string) => s.toLowerCase();
-  const ids = models
-    .map((m) => normalizeModelId(m.name))
-    .filter(Boolean)
-    .sort((a, b) => {
-      const aa = prefer(a);
-      const bb = prefer(b);
-      const score = (id: string) =>
-        (id.includes("flash") ? 0 : 10) +
-        (id.includes("3.0") || id.includes("3") ? 0 : 5) +
-        (id.includes("preview") ? 2 : 0);
-      return score(aa) - score(bb);
-    });
-  return ids.slice(0, Math.max(1, limit));
+function suggestionScore(model: string) {
+  const id = model.toLowerCase();
+  return (
+    (id.includes("flash") ? 0 : 10) + (id.includes("3") ? 0 : 5) + (id.includes("preview") ? 2 : 0)
+  );
 }
 
 export async function resolveGoogleModelForUsage({
@@ -125,21 +101,18 @@ export async function resolveGoogleModelForUsage({
     const methods = Array.isArray(candidate.supportedGenerationMethods)
       ? candidate.supportedGenerationMethods
       : [];
-    if (noPreview && !exact) {
-      return {
-        resolvedModelId: normalizeModelId(candidate.name),
-        supportedMethods: methods,
-        note: `Resolved ${requestedModelId} → ${normalizeModelId(candidate.name)} via ListModels`,
-      };
-    }
+    const resolvedModelId = normalizeModelId(candidate.name);
     return {
-      resolvedModelId: normalizeModelId(candidate.name),
+      resolvedModelId,
       supportedMethods: methods,
-      note: null,
+      note: exact ? null : `Resolved ${requestedModelId} → ${resolvedModelId} via ListModels`,
     };
   }
-
-  const suggestions = pickSuggestions(models, 5);
+  const suggestions = models
+    .map((model) => normalizeModelId(model.name))
+    .filter(Boolean)
+    .sort((a, b) => suggestionScore(a) - suggestionScore(b))
+    .slice(0, 5);
   const hint =
     suggestions.length > 0
       ? `Try one of: ${suggestions.map((id) => `google/${id}`).join(", ")}`

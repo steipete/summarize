@@ -7,6 +7,8 @@ function byId<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
+export type OptionsElements = ReturnType<typeof getOptionsElements>;
+
 export function getOptionsElements() {
   const tabsRoot = byId<HTMLDivElement>("tabs");
 

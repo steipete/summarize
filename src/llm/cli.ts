@@ -10,34 +10,7 @@ import { runOpenCodeCli } from "./cli-runners/opencode.js";
 import { runPiCli } from "./cli-runners/pi.js";
 import { runAgyCli, runCopilotCli } from "./cli-runners/plain.js";
 import type { CliRunResult, ResolvedCliRunOptions } from "./cli-runners/types.js";
-
-const DEFAULT_BINARIES: Record<CliProvider, string> = {
-  claude: "claude",
-  codex: "codex",
-  gemini: "gemini",
-  agent: "agent",
-  openclaw: "openclaw",
-  opencode: "opencode",
-  copilot: "copilot",
-  agy: "agy",
-  pi: "pi",
-  devin: "devin",
-  grok: "grok",
-};
-
-const PROVIDER_PATH_ENV: Record<CliProvider, string> = {
-  claude: "CLAUDE_PATH",
-  codex: "CODEX_PATH",
-  gemini: "GEMINI_PATH",
-  agent: "AGENT_PATH",
-  openclaw: "OPENCLAW_PATH",
-  opencode: "OPENCODE_PATH",
-  copilot: "COPILOT_PATH",
-  agy: "AGY_PATH",
-  pi: "PI_PATH",
-  devin: "DEVIN_PATH",
-  grok: "GROK_PATH",
-};
+import { getCliProviderProfile } from "./provider-registry.js";
 
 type RunCliModelOptions = {
   provider: CliProvider;
@@ -57,14 +30,6 @@ type RunCliModelOptions = {
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 
-function getCliProviderConfig(
-  provider: CliProvider,
-  config: CliConfig | null | undefined,
-): CliConfig[CliProvider] | undefined {
-  if (!config) return undefined;
-  return config[provider];
-}
-
 export function isCliDisabled(
   provider: CliProvider,
   config: CliConfig | null | undefined,
@@ -77,13 +42,13 @@ export function resolveCliBinary(
   config: CliConfig | null | undefined,
   env: Record<string, string | undefined>,
 ): string {
-  const providerConfig = getCliProviderConfig(provider, config);
+  const providerConfig = config?.[provider];
   if (isNonEmptyString(providerConfig?.binary)) return providerConfig.binary.trim();
-  const pathKey = PROVIDER_PATH_ENV[provider];
+  const pathKey = getCliProviderProfile(provider).pathEnv;
   if (isNonEmptyString(env[pathKey])) return env[pathKey].trim();
   const envKey = `SUMMARIZE_CLI_${provider.toUpperCase()}`;
   if (isNonEmptyString(env[envKey])) return env[envKey].trim();
-  return DEFAULT_BINARIES[provider];
+  return provider;
 }
 
 export async function runCliModel({
@@ -100,7 +65,7 @@ export async function runCliModel({
   systemPrompt,
   signal,
 }: RunCliModelOptions): Promise<CliRunResult> {
-  const providerConfig = getCliProviderConfig(provider, config);
+  const providerConfig = config?.[provider];
   const requestedModel = isNonEmptyString(model)
     ? model.trim()
     : isNonEmptyString(providerConfig?.model)

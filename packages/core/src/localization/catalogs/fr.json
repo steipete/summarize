@@ -155,7 +155,7 @@
   "refresh.begin": "Modèles gratuits : démarrage…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "En cache",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Échec du modèle principal. Essai du modèle de secours…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "Erreur de l’API xurl : {hasMessage, select, true {{message}} other {échec de la requête}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl est installé, mais n’est pas autorisé à effectuer cette requête. Exécutez « xurl auth status » et configurez les identifiants OAuth, ou installez « bird » comme solution de secours.} other {}}",
   "error.slidesFailedDefault": "Le traitement des diapositives a échoué.",
-  "error.extractStdin": "--extract n’est pas pris en charge pour une entrée standard transmise par un tube",
   "error.stdinStreamMissing": "L’exécution depuis l’entrée standard nécessite un flux d’entrée lisible",
-  "error.extractLocalFiles": "Pour les fichiers locaux, --extract prend uniquement en charge les médias (MP3, MP4, WAV, etc.) et les PDF",
   "error.stdinChunkType": "Type de bloc d’entrée standard non pris en charge : {type}",
   "error.stdinTooLarge": "L’entrée standard dépasse la taille maximale de {maxMb, number, ::.0} Mo",
   "error.stdinEmpty": "L’entrée standard est vide",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Valeur non prise en charge pour {label} : {raw} (minimum {min, number}{unit, select, chars { {min, plural, one {caractère} other {caractères}}} other {}})",
   "error.optionRange": "Valeur non prise en charge pour {label} : {raw} (plage {min, number}–{max, number})",
   "error.configField": "Fichier de configuration {path} invalide : « {field} » {constraint, select, string {doit être une chaîne de caractères} other {ne doit pas être vide}}.",
+  "error.configTimeout": "Fichier de configuration {path} invalide : « timeout » doit être une durée comme 30s, 2m ou 5000ms (valeur reçue : {value}).",
   "error.modelIdMissing": "Identifiant de modèle manquant{afterPrefix, select, true { après le préfixe du fournisseur} other {}}",
   "error.modelProvider": "Fournisseur de modèle « {provider} » non pris en charge. Utilisez xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/... ou ollama/..."
 }

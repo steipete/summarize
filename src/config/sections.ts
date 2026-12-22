@@ -4,12 +4,13 @@ import { CLI_PROVIDERS } from "../llm/provider-registry.js";
 import { isCliThemeName, listCliThemes } from "../tty/theme.js";
 import { LEGACY_API_KEY_ENV_MAP } from "./legacy-api-keys.js";
 import {
+  definedFields,
   isRecord,
   parseModelRequestOptions,
   parseCliProvider,
   parseLoggingFormat,
   parseLoggingLevel,
-  parseOptionalBaseUrl,
+  trimmedString,
   parseOptionalBoolean,
   parseOptionalNonEmptyString,
   parseOptionalNumber,
@@ -25,10 +26,14 @@ import type {
   EnvConfig,
   LoggingConfig,
   MediaCacheConfig,
-  MediaCacheVerifyMode,
   OpenAiConfig,
   VideoMode,
 } from "./types.js";
+
+function optionalSection<T extends object>(fields: T): Partial<T> | undefined {
+  const section = definedFields(fields);
+  return Object.keys(section).length ? section : undefined;
+}
 
 export function parseProviderBaseUrlConfig(
   raw: unknown,
@@ -39,7 +44,7 @@ export function parseProviderBaseUrlConfig(
   if (!isRecord(raw)) {
     throw new Error(`Invalid config file ${path}: "${providerName}" must be an object.`);
   }
-  const baseUrl = parseOptionalBaseUrl(raw.baseUrl);
+  const baseUrl = trimmedString(raw.baseUrl);
   return typeof baseUrl === "string" ? { baseUrl } : undefined;
 }
 
@@ -68,24 +73,22 @@ function parseCliProviderConfig(raw: unknown, path: string, label: string): CliP
       `Invalid config file ${path}: "cli.${label}.enabled" is not supported. Use "cli.enabled" instead.`,
     );
   }
-  const binaryValue = typeof raw.binary === "string" ? raw.binary.trim() : undefined;
-  const modelValue =
-    label === "agy" && typeof raw.model !== "undefined"
+  const binary = trimmedString(raw.binary);
+  const model =
+    label === "agy" && raw.model !== undefined
       ? parseAgyModel(raw.model)
-      : typeof raw.model === "string"
-        ? raw.model.trim()
-        : undefined;
+      : trimmedString(raw.model);
   const extraArgs =
     typeof raw.extraArgs === "undefined"
       ? undefined
       : parseStringArray(raw.extraArgs, path, `cli.${label}.extraArgs`);
   const isolated = parseOptionalBoolean(raw.isolated, path, `cli.${label}.isolated`);
-  return {
-    ...(binaryValue ? { binary: binaryValue } : {}),
-    ...(modelValue ? { model: modelValue } : {}),
-    ...(extraArgs && extraArgs.length > 0 ? { extraArgs } : {}),
-    ...(typeof isolated === "boolean" ? { isolated } : {}),
-  };
+  return definedFields({
+    binary,
+    model: model || undefined,
+    extraArgs: extraArgs?.length ? extraArgs : undefined,
+    isolated,
+  });
 }
 
 function parseCliAutoFallbackConfig(
@@ -106,78 +109,47 @@ function parseCliAutoFallbackConfig(
     typeof raw.order === "undefined"
       ? undefined
       : parseCliProviderList(raw.order, path, `cli.${label}.order`);
+  return definedFields({ enabled, onlyWhenNoApiKeys, order });
+}
+
+function cacheFields(value: Record<string, unknown>, path: string, label: "cache" | "cache.media") {
   return {
-    ...(typeof enabled === "boolean" ? { enabled } : {}),
-    ...(typeof onlyWhenNoApiKeys === "boolean" ? { onlyWhenNoApiKeys } : {}),
-    ...(Array.isArray(order) && order.length > 0 ? { order } : {}),
+    enabled: typeof value.enabled === "boolean" ? value.enabled : undefined,
+    maxMb: parseOptionalNumber(value.maxMb, path, `${label}.maxMb`, {
+      validate: (entry) => entry > 0,
+    }),
+    ttlDays: parseOptionalNumber(value.ttlDays, path, `${label}.ttlDays`, {
+      validate: (entry) => entry > 0,
+    }),
+    path: parseOptionalNonEmptyString(value.path, path, `${label}.path`),
   };
 }
 
 function parseMediaCacheConfig(raw: unknown, path: string): MediaCacheConfig | undefined {
-  if (typeof raw === "undefined") return undefined;
+  if (raw === undefined) return undefined;
   if (!isRecord(raw)) {
     throw new Error(`Invalid config file ${path}: "cache.media" must be an object.`);
   }
-  const mediaEnabled = typeof raw.enabled === "boolean" ? raw.enabled : undefined;
-  const mediaMaxMb = parseOptionalNumber(raw.maxMb, path, "cache.media.maxMb", {
-    validate: (value) => value > 0,
-  });
-  const mediaTtlDays = parseOptionalNumber(raw.ttlDays, path, "cache.media.ttlDays", {
-    validate: (value) => value > 0,
-  });
-  const mediaPath = parseOptionalNonEmptyString(raw.path, path, "cache.media.path");
-  const verifyRaw = typeof raw.verify === "string" ? raw.verify.trim().toLowerCase() : "";
-  const verify =
-    verifyRaw === "none" || verifyRaw === "size" || verifyRaw === "hash"
-      ? (verifyRaw as MediaCacheVerifyMode)
-      : verifyRaw.length > 0
-        ? (() => {
-            throw new Error(
-              `Invalid config file ${path}: "cache.media.verify" must be one of "none", "size", "hash".`,
-            );
-          })()
-        : undefined;
-
-  return typeof mediaEnabled === "boolean" ||
-    mediaMaxMb ||
-    mediaTtlDays ||
-    mediaPath ||
-    typeof verify === "string"
-    ? {
-        ...(typeof mediaEnabled === "boolean" ? { enabled: mediaEnabled } : {}),
-        ...(typeof mediaMaxMb === "number" ? { maxMb: mediaMaxMb } : {}),
-        ...(typeof mediaTtlDays === "number" ? { ttlDays: mediaTtlDays } : {}),
-        ...(typeof mediaPath === "string" ? { path: mediaPath } : {}),
-        ...(typeof verify === "string" ? { verify } : {}),
-      }
-    : undefined;
+  const fields = cacheFields(raw, path, "cache.media");
+  const verify = trimmedString(raw.verify)?.toLowerCase();
+  if (verify !== undefined && verify !== "none" && verify !== "size" && verify !== "hash") {
+    throw new Error(
+      `Invalid config file ${path}: "cache.media.verify" must be one of "none", "size", "hash".`,
+    );
+  }
+  return optionalSection<MediaCacheConfig>({ ...fields, verify });
 }
 
 export function parseCacheConfig(root: Record<string, unknown>, path: string) {
   const value = root.cache;
-  if (typeof value === "undefined") return undefined;
+  if (value === undefined) return undefined;
   if (!isRecord(value)) {
     throw new Error(`Invalid config file ${path}: "cache" must be an object.`);
   }
-  const enabled = typeof value.enabled === "boolean" ? value.enabled : undefined;
-  const maxMb = parseOptionalNumber(value.maxMb, path, "cache.maxMb", {
-    validate: (entry) => entry > 0,
+  return optionalSection({
+    ...cacheFields(value, path, "cache"),
+    media: parseMediaCacheConfig(value.media, path),
   });
-  const ttlDays = parseOptionalNumber(value.ttlDays, path, "cache.ttlDays", {
-    validate: (entry) => entry > 0,
-  });
-  const pathValue = parseOptionalNonEmptyString(value.path, path, "cache.path");
-  const media = parseMediaCacheConfig(value.media, path);
-
-  return typeof enabled === "boolean" || maxMb || ttlDays || pathValue || media
-    ? {
-        ...(typeof enabled === "boolean" ? { enabled } : {}),
-        ...(typeof maxMb === "number" ? { maxMb } : {}),
-        ...(typeof ttlDays === "number" ? { ttlDays } : {}),
-        ...(typeof pathValue === "string" ? { path: pathValue } : {}),
-        ...(media ? { media } : {}),
-      }
-    : undefined;
 }
 
 export function parseMediaConfig(root: Record<string, unknown>) {
@@ -219,21 +191,7 @@ export function parseSlidesConfig(root: Record<string, unknown>, path: string) {
   const minDuration = parseOptionalNumber(value.minDuration, path, "slides.minDuration", {
     validate: (entry) => entry >= 0,
   });
-  return typeof enabled === "boolean" ||
-    typeof ocr === "boolean" ||
-    dir ||
-    typeof sceneThreshold === "number" ||
-    typeof max === "number" ||
-    typeof minDuration === "number"
-    ? {
-        ...(typeof enabled === "boolean" ? { enabled } : {}),
-        ...(typeof ocr === "boolean" ? { ocr } : {}),
-        ...(typeof dir === "string" ? { dir } : {}),
-        ...(typeof sceneThreshold === "number" ? { sceneThreshold } : {}),
-        ...(typeof max === "number" ? { max } : {}),
-        ...(typeof minDuration === "number" ? { minDuration } : {}),
-      }
-    : undefined;
+  return optionalSection({ enabled, ocr, dir, sceneThreshold, max, minDuration });
 }
 
 export function parseCliConfig(root: Record<string, unknown>, path: string): CliConfig | undefined {
@@ -260,44 +218,28 @@ export function parseCliConfig(root: Record<string, unknown>, path: string): Cli
       `Invalid config file ${path}: use only one of "cli.autoFallback" or legacy "cli.magicAuto".`,
     );
   }
-  const autoFallback = (() => {
-    if (typeof value.autoFallback !== "undefined") {
-      return parseCliAutoFallbackConfig(value.autoFallback, path, "autoFallback");
-    }
-    if (typeof value.magicAuto !== "undefined") {
-      return parseCliAutoFallbackConfig(value.magicAuto, path, "magicAuto");
-    }
-    return undefined;
-  })();
-  const promptOverride =
-    typeof value.promptOverride === "string" && value.promptOverride.trim().length > 0
-      ? value.promptOverride.trim()
-      : undefined;
+  const fallbackKey = value.autoFallback === undefined ? "magicAuto" : "autoFallback";
+  const autoFallback =
+    value[fallbackKey] === undefined
+      ? undefined
+      : parseCliAutoFallbackConfig(value[fallbackKey], path, fallbackKey);
+  const promptOverride = trimmedString(value.promptOverride);
   const allowTools = typeof value.allowTools === "boolean" ? value.allowTools : undefined;
-  const cwd =
-    typeof value.cwd === "string" && value.cwd.trim().length > 0 ? value.cwd.trim() : undefined;
+  const cwd = trimmedString(value.cwd);
   const extraArgs =
     typeof value.extraArgs === "undefined"
       ? undefined
       : parseStringArray(value.extraArgs, path, "cli.extraArgs");
 
-  return enabled ||
-    Object.keys(providers).length > 0 ||
-    autoFallback ||
-    promptOverride ||
-    typeof allowTools === "boolean" ||
-    cwd ||
-    (extraArgs && extraArgs.length > 0)
-    ? {
-        ...(enabled ? { enabled } : {}),
-        ...providers,
-        ...(autoFallback ? { autoFallback } : {}),
-        ...(promptOverride ? { promptOverride } : {}),
-        ...(typeof allowTools === "boolean" ? { allowTools } : {}),
-        ...(cwd ? { cwd } : {}),
-        ...(extraArgs && extraArgs.length > 0 ? { extraArgs } : {}),
-      }
-    : undefined;
+  return optionalSection({
+    enabled,
+    ...providers,
+    autoFallback,
+    promptOverride,
+    allowTools,
+    cwd,
+    extraArgs: extraArgs?.length ? extraArgs : undefined,
+  });
 }
 
 export function parseOutputConfig(root: Record<string, unknown>, path: string) {
@@ -306,10 +248,7 @@ export function parseOutputConfig(root: Record<string, unknown>, path: string) {
   if (!isRecord(value)) {
     throw new Error(`Invalid config file ${path}: "output" must be an object.`);
   }
-  const language =
-    typeof value.language === "string" && value.language.trim().length > 0
-      ? value.language.trim()
-      : undefined;
+  const language = trimmedString(value.language);
   const length = (() => {
     if (typeof value.length === "undefined") return undefined;
     if (typeof value.length !== "string") {
@@ -328,12 +267,7 @@ export function parseOutputConfig(root: Record<string, unknown>, path: string) {
     }
     return trimmed;
   })();
-  return typeof language === "string" || typeof length === "string"
-    ? {
-        ...(typeof language === "string" ? { language } : {}),
-        ...(typeof length === "string" ? { length } : {}),
-      }
-    : undefined;
+  return optionalSection({ language, length });
 }
 
 export function parseUiConfig(root: Record<string, unknown>, path: string) {
@@ -374,21 +308,7 @@ export function parseLoggingConfig(
     validate: (entry) => entry > 0,
   });
   const maxFiles = typeof parsedMaxFiles === "number" ? Math.trunc(parsedMaxFiles) : undefined;
-  return typeof enabled === "boolean" ||
-    level ||
-    format ||
-    file ||
-    typeof maxMb === "number" ||
-    typeof maxFiles === "number"
-    ? {
-        ...(typeof enabled === "boolean" ? { enabled } : {}),
-        ...(level ? { level } : {}),
-        ...(format ? { format } : {}),
-        ...(file ? { file } : {}),
-        ...(typeof maxMb === "number" ? { maxMb } : {}),
-        ...(typeof maxFiles === "number" ? { maxFiles } : {}),
-      }
-    : undefined;
+  return optionalSection({ enabled, level, format, file, maxMb, maxFiles });
 }
 
 export function parseOpenAiConfig(
@@ -400,7 +320,7 @@ export function parseOpenAiConfig(
   if (!isRecord(value)) {
     throw new Error(`Invalid config file ${path}: "openai" must be an object.`);
   }
-  const baseUrl = parseOptionalBaseUrl(value.baseUrl);
+  const baseUrl = trimmedString(value.baseUrl);
   const useChatCompletions =
     typeof value.useChatCompletions === "boolean" ? value.useChatCompletions : undefined;
   const requestOptions = parseModelRequestOptions(value, path, "openai");
@@ -412,17 +332,7 @@ export function parseOpenAiConfig(
       ? whisperUsdPerMinuteRaw
       : undefined;
 
-  return typeof baseUrl === "string" ||
-    typeof useChatCompletions === "boolean" ||
-    Object.keys(requestOptions).length > 0 ||
-    typeof whisperUsdPerMinute === "number"
-    ? {
-        ...(typeof baseUrl === "string" ? { baseUrl } : {}),
-        ...(typeof useChatCompletions === "boolean" ? { useChatCompletions } : {}),
-        ...requestOptions,
-        ...(typeof whisperUsdPerMinute === "number" ? { whisperUsdPerMinute } : {}),
-      }
-    : undefined;
+  return optionalSection({ baseUrl, useChatCompletions, ...requestOptions, whisperUsdPerMinute });
 }
 
 export function parseEnvConfig(root: Record<string, unknown>, path: string): EnvConfig | undefined {

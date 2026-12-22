@@ -7,7 +7,6 @@ export function createSlideOutputState(initialSlides: SlideExtractionResult | nu
   const slidesByIndex = new Map<number, SlideState>();
   const pending = new Map<number, Array<(value: SlideState | null) => void>>();
   let order: number[] = [];
-  let slidesDir = initialSlides?.slidesDir ?? "";
   let sourceUrl = initialSlides?.sourceUrl ?? "";
   let done = false;
 
@@ -33,17 +32,14 @@ export function createSlideOutputState(initialSlides: SlideExtractionResult | nu
     }
   };
 
-  const setMeta = (meta: { slidesDir?: string | null; sourceUrl?: string | null }) => {
-    if (meta.slidesDir) slidesDir = meta.slidesDir;
-    if (meta.sourceUrl) sourceUrl = meta.sourceUrl;
+  const setSourceUrl = (url?: string | null) => {
+    if (url) sourceUrl = url;
   };
 
   const updateFromSlides = (slides: SlideExtractionResult) => {
-    slidesDir = slides.slidesDir;
     sourceUrl = slides.sourceUrl;
     const ordered = slides.slides
       .filter((slide) => Number.isFinite(slide.timestamp))
-      .map((slide) => ({ index: slide.index, timestamp: slide.timestamp }))
       .sort((a, b) => a.timestamp - b.timestamp);
     order = ordered.map((slide) => slide.index);
     for (const slide of slides.slides) {
@@ -77,16 +73,13 @@ export function createSlideOutputState(initialSlides: SlideExtractionResult | nu
   };
 
   return {
-    setMeta,
+    setSourceUrl,
     updateFromSlides,
     updateSlideEntry,
     waitForSlide,
     markDone,
-    getSlides: () => order.map((index) => slidesByIndex.get(index)).filter(Boolean) as SlideState[],
     getSlide: (index: number) => slidesByIndex.get(index) ?? null,
     getOrder: () => order.slice(),
-    getSlidesDir: () => slidesDir,
     getSourceUrl: () => sourceUrl,
-    isDone: () => done,
   };
 }

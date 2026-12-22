@@ -4,9 +4,7 @@ import { type CliProgressCallback, emitCliMessage } from "../locale.js";
 import { downloadRemoteVideo, downloadYoutubeVideo, resolveYoutubeStreamUrl } from "./download.js";
 import {
   buildSlideTimeline,
-  buildSlidesChunkMeta,
-  emitFinalSlides,
-  emitPlaceholderSlides,
+  type SlidesChunkMeta,
   renameSlidesWithTimestamps,
   SLIDES_PROGRESS,
   writeSlidesJson,
@@ -25,14 +23,10 @@ import {
 } from "./runtime.js";
 import {
   adjustTimestampWithinSegment,
-  applyMaxSlidesFilter,
   applyMinDurationFilter,
-  buildIntervalTimestamps,
   buildSceneSegments,
-  filterTimestampsByMinDuration,
   findSceneSegment,
-  mergeTimestamps,
-  selectTimestampTargets,
+  selectSlideTimestamps,
 } from "./scene-detection.js";
 import type { SlideSettings } from "./settings.js";
 import {
@@ -41,7 +35,7 @@ import {
   readSlidesCacheIfValid,
   resolveSlidesDir,
 } from "./store.js";
-import type { SlideExtractionResult, SlideImage, SlideSource, SlideSourceKind } from "./types.js";
+import type { SlideExtractionResult, SlideImage, SlideSource } from "./types.js";
 
 export { parseShowinfoTimestamp, resolveExtractedTimestamp } from "./scene-detection.js";
 
@@ -60,16 +54,7 @@ type ExtractSlidesArgs = {
   ffmpegPath: string | null;
   tesseractPath: string | null;
   hooks?: {
-    onSlideChunk?: (chunk: {
-      slide: SlideImage;
-      meta: {
-        slidesDir: string;
-        sourceUrl: string;
-        sourceId: string;
-        sourceKind: SlideSourceKind;
-        ocrAvailable: boolean;
-      };
-    }) => void;
+    onSlideChunk?: (chunk: { slide: SlideImage; meta: SlidesChunkMeta }) => void;
     onSlidesTimeline?: ((slides: SlideExtractionResult) => void) | null;
     onSlidesProgress?: CliProgressCallback | null;
     onSlidesLog?: ((message: string) => void) | null;
@@ -143,28 +128,18 @@ export async function extractSlidesForSource({
         probeArgs: ["-version"],
       });
 
-      if (settings.ocr && !tesseractPath) {
-        const resolved = await resolveRunnableTool({
+      if (tesseractPath == null || (settings.ocr && !tesseractPath)) {
+        tesseractPath = await resolveRunnableTool({
           binary: "tesseract",
           env,
           explicitEnvKey: "TESSERACT_PATH",
           probeArgs: ["--version"],
         });
-        if (!resolved) {
-          throw new Error("Missing tesseract OCR (install tesseract or skip --slides-ocr).");
-        }
-        tesseractPath = resolved;
       }
-      const ocrEnabled = Boolean(settings.ocr && tesseractPath);
-      const ocrAvailable = Boolean(
-        tesseractPath ??
-        (await resolveRunnableTool({
-          binary: "tesseract",
-          env,
-          explicitEnvKey: "TESSERACT_PATH",
-          probeArgs: ["--version"],
-        })),
-      );
+      if (settings.ocr && !tesseractPath) {
+        throw new Error("Missing tesseract OCR (install tesseract or skip --slides-ocr).");
+      }
+      const ocrAvailable = Boolean(tesseractPath);
 
       {
         const prepareStartedAt = Date.now();
@@ -208,7 +183,7 @@ export async function extractSlidesForSource({
 
       try {
         const ffmpegStartedAt = Date.now();
-        reportSlidesProgress?.("detect", SLIDES_PROGRESS.FETCH_VIDEO + 2);
+        reportSlidesProgress?.("detect", SLIDES_PROGRESS.START_DETECTION);
         const detection = await detectSlideTimestamps({
           ffmpegPath: ffmpegBinary,
           ffprobePath: ffprobeBinary,
@@ -223,9 +198,8 @@ export async function extractSlidesForSource({
           onSegmentProgress: (completed, total) => {
             const ratio = total > 0 ? completed / total : 0;
             const mapped =
-              SLIDES_PROGRESS.FETCH_VIDEO +
-              2 +
-              ratio * (SLIDES_PROGRESS.DETECT_SCENES - (SLIDES_PROGRESS.FETCH_VIDEO + 2));
+              SLIDES_PROGRESS.START_DETECTION +
+              ratio * (SLIDES_PROGRESS.DETECT_SCENES - SLIDES_PROGRESS.START_DETECTION);
             reportSlidesProgress?.(
               "detect",
               mapped,
@@ -238,103 +212,85 @@ export async function extractSlidesForSource({
         reportSlidesProgress?.("detect", SLIDES_PROGRESS.DETECT_SCENES);
         logSlidesTiming("ffmpeg scene-detect", ffmpegStartedAt);
 
-        const interval = buildIntervalTimestamps({
-          durationSeconds: detection.durationSeconds,
-          minDurationSeconds: settings.minDurationSeconds,
-          maxSlides: settings.maxSlides,
-        });
-        const combined = mergeTimestamps(
+        const timestamps = selectSlideTimestamps(
           detection.timestamps,
-          interval?.timestamps ?? [],
-          settings.minDurationSeconds,
-        );
-        if (combined.length === 0) {
-          throw new Error("No slides detected; try adjusting slide extraction settings.");
-        }
-        const sceneSegments = buildSceneSegments(detection.timestamps, detection.durationSeconds);
-        const selected = interval?.timestamps.length
-          ? selectTimestampTargets({
-              targets: interval.timestamps,
-              sceneTimestamps: detection.timestamps,
-              minDurationSeconds: settings.minDurationSeconds,
-              intervalSeconds: interval.intervalSeconds,
-            })
-          : combined;
-        const spaced = filterTimestampsByMinDuration(selected, settings.minDurationSeconds);
-        const trimmed = applyMaxSlidesFilter(
-          spaced.map((timestamp, index) => {
-            const segment = findSceneSegment(sceneSegments, timestamp);
-            const adjusted = adjustTimestampWithinSegment(timestamp, segment);
-            return { index: index + 1, timestamp: adjusted, imagePath: "", segment };
-          }),
-          settings.maxSlides,
+          detection.durationSeconds,
+          settings,
           warnings,
-          (imagePath) => {
-            void fs.rm(imagePath, { force: true }).catch(() => {});
-          },
         );
+        const sceneSegments = buildSceneSegments(detection.timestamps, detection.durationSeconds);
+        const trimmed = timestamps.map((timestamp, index) => {
+          const segment = findSceneSegment(sceneSegments, timestamp);
+          return {
+            index: index + 1,
+            timestamp: adjustTimestampWithinSegment(timestamp, segment),
+            imagePath: "",
+            segment,
+          };
+        });
 
-        const chunkMeta = buildSlidesChunkMeta({ slidesDir, source, ocrAvailable });
-        const timelineSlides = buildSlideTimeline({
-          source,
+        const chunkMeta = {
           slidesDir,
+          sourceUrl: source.url,
+          sourceId: source.sourceId,
+          sourceKind: source.kind,
+          ocrAvailable,
+        };
+        const timeline = {
+          ...chunkMeta,
           sceneThreshold: settings.sceneThreshold,
           autoTuneThreshold: settings.autoTuneThreshold,
           autoTune: detection.autoTune,
           maxSlides: settings.maxSlides,
           minSlideDuration: settings.minDurationSeconds,
           ocrRequested: settings.ocr,
-          ocrAvailable,
-          warnings,
-          slides: trimmed,
-        });
-        hooks?.onSlidesTimeline?.(timelineSlides);
-
-        // Emit placeholders immediately so the UI can render the slide list while frames are still extracting.
-        emitPlaceholderSlides({
-          slides: trimmed,
-          meta: chunkMeta,
-          onSlideChunk: hooks?.onSlideChunk,
-        });
-
-        const formatProgressCount = (completed: number, total: number) =>
-          total > 0 ? `(${completed}/${total})` : "";
-        const reportFrameProgress = (completed: number, total: number) => {
-          const ratio = total > 0 ? completed / total : 0;
-          reportSlidesProgress?.(
-            "frames",
-            SLIDES_PROGRESS.DETECT_SCENES +
-              ratio * (SLIDES_PROGRESS.EXTRACT_FRAMES - SLIDES_PROGRESS.DETECT_SCENES),
-            formatProgressCount(completed, total),
-          );
         };
+        hooks?.onSlidesTimeline?.(buildSlideTimeline(timeline, trimmed, warnings));
+        const onSlideChunk = hooks?.onSlideChunk;
+        if (onSlideChunk) {
+          for (const { segment: _segment, ...slide } of trimmed)
+            onSlideChunk({ slide, meta: chunkMeta });
+        }
+
+        const stageProgress =
+          (phase: "frames" | "ocr", start: number, end: number) =>
+          (completed: number, total: number) => {
+            const ratio = total > 0 ? completed / total : 0;
+            reportSlidesProgress?.(
+              phase,
+              start + ratio * (end - start),
+              total > 0 ? `(${completed}/${total})` : "",
+            );
+          };
+        const reportFrameProgress = stageProgress(
+          "frames",
+          SLIDES_PROGRESS.DETECT_SCENES,
+          SLIDES_PROGRESS.EXTRACT_FRAMES,
+        );
         reportFrameProgress(0, trimmed.length);
 
-        const onSlideChunk = hooks?.onSlideChunk;
-        const extractFrames = async () =>
-          extractFramesAtTimestamps({
-            ffmpegPath: ffmpegBinary,
-            inputPath,
-            outputDir: slidesDir,
-            timestamps: trimmed.map((slide) => slide.timestamp),
-            segments: trimmed.map((slide) => slide.segment ?? null),
-            durationSeconds: detection.durationSeconds,
-            timeoutMs,
-            workers,
-            onProgress: reportFrameProgress,
-            onThumbnailProgress: (percent) => reportSlidesProgress?.("thumbnails", percent),
-            onSlide: onSlideChunk
-              ? (slide) =>
-                  onSlideChunk({
-                    slide,
-                    meta: chunkMeta,
-                  })
-              : null,
-            logSlides,
-            logSlidesTiming,
-          });
         const extractFramesStartedAt = Date.now();
-        const extractedSlides: SlideImage[] = await extractFrames();
+        const extractedSlides = await extractFramesAtTimestamps({
+          ffmpegPath: ffmpegBinary,
+          inputPath,
+          outputDir: slidesDir,
+          timestamps: trimmed.map((slide) => slide.timestamp),
+          segments: trimmed.map((slide) => slide.segment),
+          durationSeconds: detection.durationSeconds,
+          timeoutMs,
+          workers,
+          onProgress: reportFrameProgress,
+          onThumbnailProgress: (percent) => reportSlidesProgress?.("thumbnails", percent),
+          onSlide: onSlideChunk
+            ? (slide) =>
+                onSlideChunk({
+                  slide,
+                  meta: chunkMeta,
+                })
+            : null,
+          logSlides,
+          logSlidesTiming,
+        });
         const extractElapsedMs = logSlidesTiming(
           `extract frames (count=${trimmed.length}, parallel=${workers})`,
           extractFramesStartedAt,
@@ -362,18 +318,14 @@ export async function extractSlidesForSource({
         }
 
         let slidesWithOcr = renamedSlides;
-        if (ocrEnabled && tesseractPath) {
+        if (settings.ocr && tesseractPath) {
           const ocrStartedAt = Date.now();
           logSlides(`ocr start count=${renamedSlides.length} mode=parallel workers=${workers}`);
-          const ocrStartPercent = SLIDES_PROGRESS.OCR - 3;
-          const reportOcrProgress = (completed: number, total: number) => {
-            const ratio = total > 0 ? completed / total : 0;
-            reportSlidesProgress?.(
-              "ocr",
-              ocrStartPercent + ratio * (SLIDES_PROGRESS.OCR - ocrStartPercent),
-              formatProgressCount(completed, total),
-            );
-          };
+          const reportOcrProgress = stageProgress(
+            "ocr",
+            SLIDES_PROGRESS.THUMBNAILS,
+            SLIDES_PROGRESS.OCR,
+          );
           reportOcrProgress(0, renamedSlides.length);
           slidesWithOcr = await runOcrOnSlides(
             renamedSlides,
@@ -382,32 +334,15 @@ export async function extractSlidesForSource({
             reportOcrProgress,
           );
           const elapsedMs = logSlidesTiming("ocr done", ocrStartedAt);
-          if (renamedSlides.length > 0) {
-            logSlides(`ocr avgMsPerSlide=${Math.round(elapsedMs / renamedSlides.length)}`);
-          }
+          logSlides(`ocr avgMsPerSlide=${Math.round(elapsedMs / renamedSlides.length)}`);
         }
 
         reportSlidesProgress?.("finalize", SLIDES_PROGRESS.FINAL - 1);
-        emitFinalSlides({
-          slides: slidesWithOcr,
-          meta: chunkMeta,
-          onSlideChunk: hooks?.onSlideChunk,
-        });
-        const result = buildSlideTimeline({
-          source,
-          slidesDir,
-          sceneThreshold: settings.sceneThreshold,
-          autoTuneThreshold: settings.autoTuneThreshold,
-          autoTune: detection.autoTune,
-          maxSlides: settings.maxSlides,
-          minSlideDuration: settings.minDurationSeconds,
-          ocrRequested: settings.ocr,
-          ocrAvailable,
-          warnings,
-          slides: slidesWithOcr,
-        });
-
-        await writeSlidesJson(result, slidesDir);
+        if (onSlideChunk) {
+          for (const slide of slidesWithOcr) onSlideChunk({ slide, meta: chunkMeta });
+        }
+        const result = buildSlideTimeline(timeline, slidesWithOcr, warnings);
+        await writeSlidesJson(result);
         reportSlidesProgress?.("finalize", SLIDES_PROGRESS.FINAL);
         logSlidesTiming("slides total", totalStartedAt);
         return result;

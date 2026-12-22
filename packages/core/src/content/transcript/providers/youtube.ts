@@ -34,8 +34,7 @@ export const fetchTranscript = async (
     ytDlpPath: options.ytDlpPath,
     diarization,
   });
-  const canRunYtDlp = transcriptionCapabilities.canRunYtDlp;
-  const canTranscribe = transcriptionCapabilities.canTranscribe;
+  const { canRunYtDlp, canTranscribe } = transcriptionCapabilities;
   const pushHint = (hint: string, stage: TranscriptProgressStage) => {
     progress?.({ kind: "transcript-start", url, service: "youtube", hint, stage });
   };
@@ -45,7 +44,7 @@ export const fetchTranscript = async (
       "Missing yt-dlp binary for --youtube yt-dlp (set YT_DLP_PATH or install yt-dlp)",
     );
   }
-  if (mode === "yt-dlp" && !transcriptionCapabilities.canTranscribe) {
+  if (mode === "yt-dlp" && !canTranscribe) {
     throw new Error(
       "Missing transcription provider for --youtube yt-dlp (install whisper-cpp or set GROQ_API_KEY/ASSEMBLYAI_API_KEY/GEMINI_API_KEY/OPENAI_API_KEY/FAL_KEY/DEEPGRAM_API_KEY)",
     );
@@ -55,7 +54,7 @@ export const fetchTranscript = async (
       "Speaker diarization for YouTube requires yt-dlp (set YT_DLP_PATH or install yt-dlp)",
     );
   }
-  if (diarization && !transcriptionCapabilities.canTranscribe) {
+  if (diarization && !canTranscribe) {
     throw new Error(transcriptionCapabilities.missingProviderNote);
   }
 
@@ -67,13 +66,10 @@ export const fetchTranscript = async (
       (Boolean(diarization) || mode === "yt-dlp" || mode === "no-auto" || mode === "auto"));
 
   // yt-dlp and Apify fallbacks can run from the URL alone; web caption providers cannot.
-  if (!html && !canProceedWithoutWebContext) {
+  if ((!html || !effectiveVideoId) && !canProceedWithoutWebContext) {
     return { text: null, source: null, attemptedProviders };
   }
   const htmlText = html ?? "";
-  if (!effectiveVideoId && !canProceedWithoutWebContext) {
-    return { text: null, source: null, attemptedProviders };
-  }
   const durationMetadata = await resolveDurationMetadata({
     htmlText,
     effectiveVideoId,
@@ -90,7 +86,6 @@ export const fetchTranscript = async (
     effectiveVideoId,
     durationMetadata,
     canTranscribe,
-    canRunYtDlp,
     pushHint,
   };
 
@@ -100,20 +95,17 @@ export const fetchTranscript = async (
     throw new Error("Speaker diarization returned no transcript");
   }
 
-  // Try no-auto mode (skip auto-generated captions, fall back to yt-dlp)
   if (mode === "no-auto") {
     const manualTranscript = await tryManualCaptionTranscript(flow);
     if (manualTranscript) return manualTranscript;
     notes.push("No creator captions found, using audio transcription");
   }
 
-  // Try web methods (youtubei, captionTracks) if mode is 'auto' or 'web'
   if (mode === "auto" || mode === "web") {
     const transcript = await tryWebTranscript(flow);
     if (transcript) return transcript;
   }
 
-  // Try yt-dlp (audio download + cloud/local transcription) if mode is 'auto', 'no-auto', or 'yt-dlp'
   if (mode === "yt-dlp" || ((mode === "no-auto" || mode === "auto") && canRunYtDlp)) {
     const transcript = await tryYtDlpTranscript({ flow, mode });
     if (transcript) return transcript;
@@ -124,7 +116,6 @@ export const fetchTranscript = async (
     if (nativeResult) return nativeResult;
   }
 
-  // Auto mode: only try Apify after local audio fallbacks fail (last resort).
   if (mode === "auto") {
     const apifyResult = await tryApifyTranscript(
       flow,
@@ -135,7 +126,6 @@ export const fetchTranscript = async (
     if (apifyResult) return apifyResult;
   }
 
-  // Explicit apify mode: allow forcing it, but require a token.
   if (mode === "apify") {
     if (!options.apifyApiToken) {
       throw new Error("Missing APIFY_API_TOKEN for --youtube apify");

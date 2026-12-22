@@ -155,7 +155,7 @@
   "refresh.begin": "Refresh Free: starting…",
   "refresh.candidate": "- {model} Δ {latency} (n={count, number}) {metadata}",
   "finish.cached": "Cached",
-  "metrics.elapsed": "{seconds, number, ::unit/duration-second unit-width-narrow .0}",
+  "metrics.elapsed": "{seconds, number, ::measure-unit/duration-second unit-width-narrow .0}",
   "metrics.cost": "{cost, number, ::currency/USD precision-increment/0.0001}",
   "metrics.tokens": "↑{hasPrompt, select, true {{prompt, number, ::compact-short}} other {?}} ↓{hasCompletion, select, true {{completion, number, ::compact-short}} other {?}} Δ{hasTotal, select, true {{total, number, ::compact-short}} other {?}}",
   "progress.primaryFallback": "Primary failed. Trying fallback…",
@@ -163,9 +163,7 @@
   "error.sequence": "{first}; {next}",
   "error.xurlTopLevel": "xurl API error: {hasMessage, select, true {{message}} other {request failed}}{hasStatus, select, true { ({status, number, ::group-off})} other {}}{unauthorized, select, true {. xurl is installed but is not authorized for this request; run \"xurl auth status\" and configure OAuth credentials, or install \"bird\" for fallback.} other {}}",
   "error.slidesFailedDefault": "Slides failed.",
-  "error.extractStdin": "--extract is not supported for piped stdin input",
   "error.stdinStreamMissing": "Stdin execution requires a readable input stream",
-  "error.extractLocalFiles": "--extract for local files is only supported for media files (MP3, MP4, WAV, etc.) and PDF files",
   "error.stdinChunkType": "Unsupported stdin chunk type: {type}",
   "error.stdinTooLarge": "Stdin content exceeds maximum size of {maxMb, number, ::.0}MB",
   "error.stdinEmpty": "Stdin is empty",
@@ -178,6 +176,7 @@
   "error.optionMinimum": "Unsupported {label}: {raw} (minimum {min, number}{unit, select, chars { {min, plural, one {char} other {chars}}} other {}})",
   "error.optionRange": "Unsupported {label}: {raw} (range {min, number}-{max, number})",
   "error.configField": "Invalid config file {path}: \"{field}\" must {constraint, select, string {be a string} other {not be empty}}.",
+  "error.configTimeout": "Invalid config file {path}: \"timeout\" must be a duration such as 30s, 2m or 5000ms (got {value}).",
   "error.modelIdMissing": "Missing model id{afterPrefix, select, true { after provider prefix} other {}}",
   "error.modelProvider": "Unsupported model provider \"{provider}\". Use xai/..., openai/..., google/..., anthropic/..., zai/..., nvidia/..., minimax/..., github-copilot/..., or ollama/..."
 }

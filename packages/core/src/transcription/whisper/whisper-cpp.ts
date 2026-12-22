@@ -56,8 +56,7 @@ export async function transcribeWithWhisperCppFile({
   }
 
   const canUseDirectly = isWhisperCppSupportedMediaType(mediaType);
-  const canTranscode = !canUseDirectly && (await isFfmpegAvailable());
-  if (!canUseDirectly && !canTranscode) {
+  if (!canUseDirectly && !(await isFfmpegAvailable())) {
     return {
       text: null,
       provider: "whisper.cpp",
@@ -67,29 +66,18 @@ export async function transcribeWithWhisperCppFile({
       notes,
     };
   }
-  const effectivePath = (() => {
-    if (canUseDirectly) return { path: filePath, cleanup: null as (() => Promise<void>) | null };
-    if (!canTranscode) return { path: filePath, cleanup: null as (() => Promise<void>) | null };
-    const mp3Path = join(tmpdir(), `summarize-whisper-cpp-${randomUUID()}.mp3`);
-    return {
-      path: mp3Path,
-      cleanup: async () => {
-        await fs.unlink(mp3Path).catch(() => {});
-      },
-    };
-  })();
-
+  const mp3Path = canUseDirectly
+    ? null
+    : join(tmpdir(), `summarize-whisper-cpp-${randomUUID()}.mp3`);
   try {
-    if (!canUseDirectly && canTranscode) {
-      // whisper-cli supports only a few audio formats. We transcode via ffmpeg when possible to
-      // keep “any media file” working locally too.
+    if (mp3Path) {
       try {
-        await runFfmpegTranscodeToMp3({ inputPath: filePath, outputPath: effectivePath.path });
+        await runFfmpegTranscodeToMp3({ inputPath: filePath, outputPath: mp3Path });
         notes.push("whisper.cpp: transcoded media to MP3 via ffmpeg");
       } catch (error) {
         await runFfmpegTranscodeToMp3Lenient({
           inputPath: filePath,
-          outputPath: effectivePath.path,
+          outputPath: mp3Path,
         });
         notes.push("whisper.cpp: transcoded media to MP3 via ffmpeg (lenient)");
         notes.push(`whisper.cpp: strict transcode failed: ${wrapError("ffmpeg", error).message}`);
@@ -113,18 +101,19 @@ export async function transcribeWithWhisperCppFile({
       // Prevent one bad long-form window from seeding cascading repetition in later windows.
       "-mc",
       "0",
-      "--no-timestamps",
+      // Timestamp tokens let Whisper resume at segment boundaries instead of dropping words.
       "--no-prints",
       "--print-progress",
       "--output-txt",
       "--output-file",
       outputBase,
-      effectivePath.path,
+      mp3Path ?? filePath,
     ];
 
     try {
       await new Promise<void>((resolve, reject) => {
         const { proc, handle } = spawnTracked(resolveWhisperCppBinary(env), args, {
+          env: { ...process.env, ...env },
           stdio: ["ignore", "ignore", "pipe"],
           label: "whisper.cpp",
           kind: "whisper.cpp",
@@ -137,15 +126,11 @@ export async function transcribeWithWhisperCppFile({
             stderr += chunk;
           }
 
-          // Progress output from `whisper-cli --print-progress` arrives on stderr. We parse it
-          // best-effort and map to seconds when we know the total duration.
           const lines = chunk.split(/\r?\n/);
           for (const line of lines) {
             const match = line.match(/progress\s*=\s*(\d{1,3})%/i);
             if (!match) continue;
-            const raw = Number(match[1]);
-            if (!Number.isFinite(raw)) continue;
-            const pct = Math.max(0, Math.min(100, Math.round(raw)));
+            const pct = Math.min(100, Number(match[1]));
             if (pct === lastProgressPercent) continue;
             lastProgressPercent = pct;
             handle?.setProgress(pct, "transcribing");
@@ -193,7 +178,7 @@ export async function transcribeWithWhisperCppFile({
     notes.push(`whisper.cpp: model=${resolveWhisperCppModelLabelFromPath(modelPath)}`);
     return { text, provider: "whisper.cpp", error: null, notes };
   } finally {
-    await effectivePath.cleanup?.().catch(() => {});
+    if (mp3Path) await fs.unlink(mp3Path).catch(() => {});
   }
 }
 
@@ -206,6 +191,7 @@ async function isWhisperCliAvailable(env?: Record<string, string | undefined>): 
   const bin = resolveWhisperCppBinary(env);
   return new Promise((resolve) => {
     const { proc } = spawnTracked(bin, ["--help"], {
+      env: { ...process.env, ...env },
       stdio: ["ignore", "ignore", "ignore"],
       label: "whisper.cpp",
       kind: "whisper.cpp",
@@ -227,29 +213,15 @@ async function resolveWhisperCppModelPath(
 ): Promise<string | null> {
   const source = env ?? process.env;
   const override = (source[WHISPER_CPP_MODEL_PATH_ENV] ?? "").trim();
-  if (override) {
-    try {
-      const stat = await fs.stat(override);
-      return stat.isFile() ? override : null;
-    } catch {
-      return null;
-    }
-  }
-
   const home = (source.HOME ?? source.USERPROFILE ?? "").trim();
-  const cacheCandidate = home
-    ? join(home, ".summarize", "cache", "whisper-cpp", "models", "ggml-base.bin")
-    : null;
-  if (cacheCandidate) {
-    try {
-      const stat = await fs.stat(cacheCandidate);
-      if (stat.isFile()) return cacheCandidate;
-    } catch {
-      // ignore
-    }
+  if (!override && !home) return null;
+  const model =
+    override || join(home, ".summarize", "cache", "whisper-cpp", "models", "ggml-base.bin");
+  try {
+    return (await fs.stat(model)).isFile() ? model : null;
+  } catch {
+    return null;
   }
-
-  return null;
 }
 
 function resolveWhisperCppModelLabelFromPath(modelPath: string): string {

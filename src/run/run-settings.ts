@@ -25,23 +25,14 @@ import {
 import type { OutputLanguage } from "../language.js";
 import { resolveOutputLanguage } from "../language.js";
 import { CliError } from "../locale.js";
-import { formatPresetLengthGuidance, type SummaryLengthTarget } from "../prompts/index.js";
+import { formatPresetLengthGuidance } from "../prompts/index.js";
 import {
   parseOptionalBoolean,
   parseOptionalCliProviderOrder,
   parseOptionalSetting,
+  parseTranscriber,
+  type Transcriber,
 } from "./run-settings-parse.js";
-
-export type ResolvedRunSettings = {
-  lengthArg: LengthArg;
-  firecrawlMode: FirecrawlMode;
-  markdownMode: MarkdownMode;
-  preprocessMode: PreprocessMode;
-  youtubeMode: YoutubeMode;
-  timeoutMs: number;
-  retries: number;
-  maxOutputTokensArg: number | null;
-};
 
 export type RunOverrides = {
   firecrawlMode: FirecrawlMode | null;
@@ -56,12 +47,12 @@ export type RunOverrides = {
   timeoutMs: number | null;
   retries: number | null;
   maxOutputTokensArg: number | null;
-  transcriber: "auto" | "whisper" | "parakeet" | "canary" | null;
+  transcriber: Transcriber | null;
   autoCliFallbackEnabled: boolean | null;
   autoCliOrder: CliProvider[] | null;
 };
 
-export type RunOverridesInput = {
+type RunOverridesInput = {
   firecrawl?: unknown;
   markdownMode?: unknown;
   preprocess?: unknown;
@@ -77,8 +68,8 @@ export type RunOverridesInput = {
   transcriber?: unknown;
   autoCliFallback?: unknown;
   autoCliOrder?: unknown;
+  // Older extensions send magicCli aliases and obsolete remember fields.
   autoCliRememberLastSuccess?: unknown;
-  // Legacy aliases (kept for compatibility with older extensions).
   magicCliAuto?: unknown;
   magicCliOrder?: unknown;
   magicCliRememberLastSuccess?: unknown;
@@ -104,18 +95,9 @@ export function createEmptyRunOverrides(): RunOverrides {
   };
 }
 
-export function resolveSummaryLength(
-  raw: unknown,
-  fallback = "long",
-): {
-  lengthArg: LengthArg;
-  summaryLength: SummaryLengthTarget;
-} {
+export function resolveSummaryLength(raw: unknown, fallback = "long"): LengthArg {
   const value = typeof raw === "string" ? raw.trim() : "";
-  const lengthArg = parseLengthArg(value || fallback);
-  const summaryLength =
-    lengthArg.kind === "preset" ? lengthArg.preset : { maxCharacters: lengthArg.maxCharacters };
-  return { lengthArg, summaryLength };
+  return parseLengthArg(value || fallback);
 }
 
 export function buildPromptLengthInstruction(lengthArg: LengthArg): string {
@@ -158,12 +140,11 @@ export function resolveCliRunSettings({
   timeout: string;
   retries: string;
   maxOutputTokens?: string | undefined;
-}): ResolvedRunSettings {
+}) {
   const strictOverrides = resolveRunOverrides(
     {
       firecrawl,
-      markdownMode:
-        format === "markdown" ? ((markdownMode ?? markdown ?? "readability") as string) : "off",
+      markdownMode: format === "markdown" ? (markdownMode ?? markdown ?? "readability") : "off",
       preprocess,
       youtube,
       timeout,
@@ -174,7 +155,7 @@ export function resolveCliRunSettings({
   );
   const requireOverride = <T>(value: T | null, label: string): T => {
     if (value == null) {
-      throw new CliError("error.missingOverride", { label: String(label) });
+      throw new CliError("error.missingOverride", { label });
     }
     return value;
   };
@@ -208,108 +189,51 @@ export function resolveRunOverrides(
     transcriber,
     autoCliFallback,
     autoCliOrder,
-    autoCliRememberLastSuccess,
     magicCliAuto,
     magicCliOrder,
-    magicCliRememberLastSuccess,
   }: RunOverridesInput,
   options: { strict?: boolean } = {},
 ): RunOverrides {
   const strict = options.strict ?? false;
-  const timeoutMs = (() => {
-    if (typeof timeout === "number") {
-      if (Number.isFinite(timeout) && timeout > 0) {
-        return Math.floor(timeout);
-      }
-      if (strict) {
-        throw new CliError("error.timeout", { value: String(String(timeout)) });
-      }
-      return null;
-    }
-    if (typeof timeout !== "string") return null;
-    try {
-      return parseDurationMs(timeout);
-    } catch (error) {
-      if (strict) throw error;
-      return null;
-    }
-  })();
+  // The daemon accepts numeric milliseconds. The CLI parses bare strings as seconds.
+  let timeoutMs: number | null;
+  if (typeof timeout === "number") {
+    timeoutMs = Number.isFinite(timeout) && timeout > 0 ? Math.floor(timeout) : null;
+    if (strict && timeoutMs === null)
+      throw new CliError("error.timeout", { value: String(timeout) });
+  } else {
+    timeoutMs = parseOptionalSetting(timeout, parseDurationMs, strict);
+  }
 
-  const retriesResolved = (() => {
-    if (typeof retries === "number") {
-      if (Number.isFinite(retries) && Number.isInteger(retries)) {
-        try {
-          return parseRetriesArg(String(retries));
-        } catch (error) {
-          if (strict) throw error;
-          return null;
-        }
-      }
-      if (strict) {
-        throw new CliError("error.retries", { value: String(String(retries)) });
-      }
-      return null;
-    }
-    if (typeof retries !== "string") return null;
-    try {
-      return parseRetriesArg(retries);
-    } catch (error) {
-      if (strict) throw error;
-      return null;
-    }
-  })();
+  if (typeof retries === "number" && !Number.isInteger(retries)) {
+    if (strict) throw new CliError("error.retries", { value: String(retries) });
+    retries = undefined;
+  }
+  const retriesResolved = parseOptionalSetting(
+    typeof retries === "number" ? String(retries) : retries,
+    parseRetriesArg,
+    strict,
+  );
 
-  const maxOutputTokensArg = (() => {
-    if (typeof maxOutputTokens === "number") {
-      if (Number.isFinite(maxOutputTokens) && maxOutputTokens > 0) {
-        try {
-          return parseMaxOutputTokensArg(String(maxOutputTokens));
-        } catch (error) {
-          if (strict) throw error;
-          return null;
-        }
-      }
-      if (strict) {
-        throw new CliError("error.maxOutputTokens", { value: String(String(maxOutputTokens)) });
-      }
-      return null;
-    }
-    if (typeof maxOutputTokens !== "string") return null;
-    try {
-      return parseMaxOutputTokensArg(maxOutputTokens);
-    } catch (error) {
-      if (strict) throw error;
-      return null;
-    }
-  })();
-
-  const transcriberOverride = (() => {
-    if (typeof transcriber !== "string") return null;
-    const normalized = transcriber.trim().toLowerCase();
-    if (
-      normalized === "auto" ||
-      normalized === "whisper" ||
-      normalized === "parakeet" ||
-      normalized === "canary"
-    ) {
-      return normalized;
-    }
-    if (strict) {
-      throw new CliError("error.transcriber", { transcriber: String(transcriber) });
-    }
-    return null;
-  })();
-
+  if (
+    typeof maxOutputTokens === "number" &&
+    (!Number.isFinite(maxOutputTokens) || maxOutputTokens <= 0)
+  ) {
+    if (strict) throw new CliError("error.maxOutputTokens", { value: String(maxOutputTokens) });
+    maxOutputTokens = undefined;
+  }
+  const maxOutputTokensArg = parseOptionalSetting(
+    typeof maxOutputTokens === "number" ? String(maxOutputTokens) : maxOutputTokens,
+    parseMaxOutputTokensArg,
+    strict,
+  );
+  const transcriberOverride = parseTranscriber(transcriber, strict);
   const forceSummaryResolved = parseOptionalBoolean(forceSummary, strict, "--force-summary");
   const autoCliFallbackEnabled = parseOptionalBoolean(
     typeof autoCliFallback !== "undefined" ? autoCliFallback : magicCliAuto,
     strict,
     "--auto-cli-fallback",
   );
-  // Kept for backward compatibility with older extension payloads. Ignored now.
-  void autoCliRememberLastSuccess;
-  // Kept for backward compatibility with older extension payloads. Ignored now.
-  void magicCliRememberLastSuccess;
   const autoCliOrderResolved = parseOptionalCliProviderOrder(
     typeof autoCliOrder !== "undefined" ? autoCliOrder : magicCliOrder,
     strict,

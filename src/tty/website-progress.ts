@@ -1,10 +1,8 @@
-import type { LinkPreviewProgressEvent } from "@steipete/summarize-core/content";
-import { type CliLocale, createCliTranslator } from "../locale.js";
+import { createCliTranslator } from "../locale.js";
 import { formatBytes } from "./format.js";
-import type { OscProgressController } from "./osc-progress.js";
+import type { ProgressOptions, ProgressRenderer } from "./progress/display.js";
 import { createFetchHtmlProgressRenderer } from "./progress/fetch-html.js";
 import { createTranscriptProgressRenderer } from "./progress/transcript.js";
-import type { ThemeRenderer } from "./theme.js";
 
 export function createWebsiteProgress({
   enabled,
@@ -12,26 +10,12 @@ export function createWebsiteProgress({
   oscProgress,
   theme,
   locale = "en",
-}: {
-  locale?: CliLocale;
-  enabled: boolean;
-  spinner: { setText: (text: string) => void };
-  oscProgress?: OscProgressController | null;
-  theme?: ThemeRenderer | null;
-}): {
-  stop: () => void;
-  onProgress: (event: LinkPreviewProgressEvent) => void;
-} | null {
+}: ProgressOptions & { enabled: boolean }): ProgressRenderer | null {
   if (!enabled) return null;
 
-  const fetchRenderer = createFetchHtmlProgressRenderer({ spinner, oscProgress, theme, locale });
-  const transcriptRenderer = createTranscriptProgressRenderer({
-    spinner,
-    oscProgress,
-    theme,
-    locale,
-  });
-
+  const options = { spinner, oscProgress, theme, locale };
+  const fetchRenderer = createFetchHtmlProgressRenderer(options);
+  const transcriptRenderer = createTranscriptProgressRenderer(options);
   const t = createCliTranslator(locale);
   const renderMessage = (key: Parameters<typeof t>[0], values: Parameters<typeof t>[1] = {}) => {
     const text = t(key, values);
@@ -59,19 +43,33 @@ export function createWebsiteProgress({
         return;
       }
 
-      if (event.kind === "bird-done") {
+      if (
+        event.kind === "bird-done" ||
+        event.kind === "nitter-done" ||
+        event.kind === "twitter-syndication-done" ||
+        event.kind === "firecrawl-done"
+      ) {
         stopAll();
-        const label = renderTweetCliLabel(event.client);
-        if (event.ok && typeof event.textBytes === "number") {
+        const provider =
+          event.kind === "bird-done"
+            ? renderTweetCliLabel(event.client)
+            : event.kind === "nitter-done"
+              ? "Nitter"
+              : event.kind === "firecrawl-done"
+                ? "Firecrawl"
+                : "X";
+        const bytes = event.kind === "firecrawl-done" ? event.markdownBytes : event.textBytes;
+        if (event.ok && typeof bytes === "number") {
           spinner.setText(
-            renderMessage("progress.received", {
-              provider: label,
-              size: formatBytes(event.textBytes, locale),
-            }),
+            renderMessage("progress.received", { provider, size: formatBytes(bytes, locale) }),
           );
-          return;
+        } else if (event.kind === "twitter-syndication-done") {
+          spinner.setText(renderMessage("x.syndication.failed.fallback"));
+        } else if (event.kind === "firecrawl-done") {
+          spinner.setText(renderMessage("progress.noContentFallback", { provider }));
+        } else {
+          spinner.setText(renderMessage("progress.failedFallback", { provider }));
         }
-        spinner.setText(renderMessage("progress.failedFallback", { provider: label }));
         return;
       }
 
@@ -81,39 +79,9 @@ export function createWebsiteProgress({
         return;
       }
 
-      if (event.kind === "nitter-done") {
-        stopAll();
-        if (event.ok && typeof event.textBytes === "number") {
-          spinner.setText(
-            renderMessage("progress.received", {
-              provider: "Nitter",
-              size: formatBytes(event.textBytes, locale),
-            }),
-          );
-          return;
-        }
-        spinner.setText(renderMessage("progress.failedFallback", { provider: "Nitter" }));
-        return;
-      }
-
       if (event.kind === "twitter-syndication-start") {
         stopAll();
         spinner.setText(renderMessage("x.fetching.via.syndication.api"));
-        return;
-      }
-
-      if (event.kind === "twitter-syndication-done") {
-        stopAll();
-        if (event.ok && typeof event.textBytes === "number") {
-          spinner.setText(
-            renderMessage("progress.received", {
-              provider: "X",
-              size: formatBytes(event.textBytes, locale),
-            }),
-          );
-          return;
-        }
-        spinner.setText(renderMessage("x.syndication.failed.fallback"));
         return;
       }
 
@@ -133,21 +101,6 @@ export function createWebsiteProgress({
         spinner.setText(
           renderMessage("progress.scraping", { reason, reasonKind, hasReason: Boolean(reason) }),
         );
-        return;
-      }
-
-      if (event.kind === "firecrawl-done") {
-        stopAll();
-        if (event.ok && typeof event.markdownBytes === "number") {
-          spinner.setText(
-            renderMessage("progress.received", {
-              provider: "Firecrawl",
-              size: formatBytes(event.markdownBytes, locale),
-            }),
-          );
-          return;
-        }
-        spinner.setText(renderMessage("progress.noContentFallback", { provider: "Firecrawl" }));
         return;
       }
 
