@@ -57,6 +57,8 @@ printf 'Oak Street\n' | summarize - --extract --json --metrics off
 
 Read `extracted.content` from the JSON on stdout. Extraction sets `summary` to `null`. Progress, warnings and errors go to stderr.
 
+For piped input, both extraction and summaries report `input.kind` as `stdin`. If automatic model selection falls back to the original text, `llm` is `null`. Use `--force-summary` to get a nonzero exit when no model can summarize the input.
+
 ## Save defaults
 
 Put defaults in `~/.summarize/config.json`. Explicit flags override them.

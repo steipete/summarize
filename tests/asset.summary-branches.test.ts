@@ -404,7 +404,7 @@ describe("asset summary early branches", () => {
       sawOpenRouterNoAllowedProviders: false,
     });
 
-    const { ctx, stdout } = createContext({ forceSummary: true });
+    const { ctx, stdout } = createContext({ lengthArg: { kind: "chars", maxCharacters: 10 } });
 
     await summarizeAsset(ctx, {
       sourceKind: "file",
@@ -417,6 +417,7 @@ describe("asset summary early branches", () => {
       },
     });
 
+    expect(mocks.runModelAttempts).toHaveBeenCalledOnce();
     expect(stdout.getText()).toContain("Fallback content.");
   });
 });

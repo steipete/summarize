@@ -198,6 +198,7 @@ export async function resolveUrlSummaryExecution({
 
   const execution = await executeSummaryAttempts({
     attempts,
+    forceSummary: flags.forceSummary,
     isFallbackModel: model.isFallbackModel,
     isNamedModelSelection: model.isNamedModelSelection,
     wantsFreeNamedModel: model.wantsFreeNamedModel,

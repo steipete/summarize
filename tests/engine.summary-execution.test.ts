@@ -30,6 +30,7 @@ describe("executeSummaryAttempts", () => {
 
     const execution = await executeSummaryAttempts({
       attempts: [attempt],
+      forceSummary: false,
       isFallbackModel: false,
       isNamedModelSelection: false,
       wantsFreeNamedModel: false,
@@ -74,6 +75,7 @@ describe("executeSummaryAttempts", () => {
     await expect(
       executeSummaryAttempts({
         attempts: [attempt, secondAttempt],
+        forceSummary: false,
         isFallbackModel: true,
         isNamedModelSelection: false,
         wantsFreeNamedModel: false,

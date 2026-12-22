@@ -113,7 +113,7 @@ export async function presentAssetSummary(
   result: AssetSummaryResult,
 ) {
   const t = createCliTranslator(resolveCliLocaleFromEnv(ctx.envForRun));
-  if (result.outcome === "attempts-exhausted") {
+  if (result.outcome === "attempts-exhausted" && !ctx.json) {
     ctx.clearProgressForStdout();
     ctx.stdout.write(`${result.summary}\n`);
     ctx.restoreProgressAfterStdout?.();
@@ -132,7 +132,7 @@ export async function presentAssetSummary(
     const payload = {
       input: buildAssetJsonInput(ctx, args),
       env: buildRunJsonEnv(ctx.apiStatus),
-      extracted: result.extracted,
+      extracted: { ...result.extracted, source: args.sourceLabel },
       prompt: result.prompt,
       llm: result.llm,
       metrics: ctx.metricsEnabled ? finishReport : null,
@@ -268,6 +268,7 @@ export async function executeAssetSummary(
 
   const execution = await executeSummaryAttempts({
     attempts: executableAttempts,
+    forceSummary: ctx.forceSummary,
     isFallbackModel: ctx.isFallbackModel,
     isNamedModelSelection: ctx.isNamedModelSelection,
     wantsFreeNamedModel: ctx.wantsFreeNamedModel,

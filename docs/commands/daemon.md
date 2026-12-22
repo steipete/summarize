@@ -85,7 +85,7 @@ summarize daemon run --port 8787
 
 The daemon is documented in detail in [Chrome extension](../chrome-extension.md) and [Agent / daemon](../agent.md). At a glance:
 
-- `POST /v1/summarize` — start a run. Bearer-auth required. Returns `{ ok, id }` JSON (`coalesced: true` when it joins an in-flight run for the same request).
+- `POST /v1/summarize` — start a run. Bearer-auth required. Returns `{ ok, id }` JSON (`coalesced: true` when it joins an in-flight run for the same request). With `mode: "url"` and `extractOnly: true`, read `extracted.content` from the response directly.
 - `GET /v1/summarize/{id}/events` — SSE stream of progress events and the final result for a run.
 - `GET /health` — health probe (used by `status`).
 

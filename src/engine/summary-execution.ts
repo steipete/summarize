@@ -26,6 +26,7 @@ export type SummaryExecutionFailure = {
 
 export async function executeSummaryAttempts<T extends SummaryResult>({
   attempts,
+  forceSummary,
   isFallbackModel,
   isNamedModelSelection,
   wantsFreeNamedModel,
@@ -45,6 +46,7 @@ export async function executeSummaryAttempts<T extends SummaryResult>({
   rememberCliProvider,
 }: {
   attempts: ModelAttempt[];
+  forceSummary: boolean;
   isFallbackModel: boolean;
   isNamedModelSelection: boolean;
   wantsFreeNamedModel: boolean;
@@ -166,7 +168,7 @@ export async function executeSummaryAttempts<T extends SummaryResult>({
   }
 
   if (!result || !usedAttempt) {
-    if (isNamedModelSelection) {
+    if (isNamedModelSelection || forceSummary) {
       const withFreeTip = (message: string) => {
         if (!wantsFreeNamedModel) return message;
         return (

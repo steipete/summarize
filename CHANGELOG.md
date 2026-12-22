@@ -2,6 +2,13 @@
 
 ## 0.30.1 - Unreleased
 
+- CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.
+- CLI: identify piped summaries as stdin in JSON instead of reporting a deleted temporary file.
+- Docs: wrap long paths and URLs in tables so the localization and Ollama guides fit on narrow screens.
+- Security: update the extension linter to parse5 8.1.1 to address GHSA-wp8c-jm64-5g84.
+- Maintenance: update Markdown rendering in the extension and refresh Vite and Oxc tooling.
+- Release: wait for npm tarballs to become available after publication and distinguish HTTP failures from mismatched bytes.
+
 ## 0.30.0 - 2026-12-22
 
 **Highlights:** OpenAI speaker labels are gone. Switch to ElevenLabs with `--diarize elevenlabs`. OpenAI retires `whisper-1` and `gpt-4o-transcribe-diarize` on 2027-02-26. Custom Whisper-compatible servers keep `whisper-1`. The CLI now transcribes Bilibili videos and selected parts. A security fix keeps Apify tokens out of request URLs.

@@ -56,6 +56,17 @@ describe("npm release recovery", () => {
     );
   });
 
+  it.each([404, 503])(
+    "reports tarball HTTP %s without treating the version as absent",
+    async (status) => {
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(metadata))
+        .mockResolvedValueOnce(new Response(null, { status }));
+      await expect(checkExisting(pkg, request)).rejects.toThrow(`tarball returned HTTP ${status}`);
+    },
+  );
+
   it("checks both packages before allowing a partial-publish resume", async () => {
     const request = registry();
     request.mockResolvedValueOnce(new Response(null, { status: 404 }));
@@ -118,5 +129,27 @@ describe("npm publication visibility", () => {
     const waiting = expect(waitForPackage(pkg)).rejects.toThrow("not visible after publishing");
     await vi.advanceTimersByTimeAsync(600_000);
     await waiting;
+  });
+
+  it("waits for a newly published tarball after the metadata becomes visible", async () => {
+    vi.useFakeTimers();
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(metadata))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json(metadata))
+      .mockResolvedValueOnce(new Response(bytes));
+    vi.stubGlobal("fetch", request);
+    const waiting = expect(waitForPackage(pkg)).resolves.toEqual(metadata);
+    await vi.advanceTimersByTimeAsync(5000);
+    await waiting;
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not retry a tarball with the wrong bytes", async () => {
+    const request = registry(metadata, Buffer.from("different"));
+    vi.stubGlobal("fetch", request);
+    await expect(waitForPackage(pkg)).rejects.toThrow("downloaded tarball does not match");
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });
