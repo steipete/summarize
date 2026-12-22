@@ -1,4 +1,5 @@
 import { isOpenRouterBaseUrl } from "@steipete/summarize-core";
+import type { Command } from "commander";
 import { resolveRunApiStatus } from "../application/api-status.js";
 import { resolveCliExecutable } from "../application/environment.js";
 import { resolveProviderRuntimeBindings } from "../application/provider-runtime.js";
@@ -8,8 +9,7 @@ import { discoverOpenAiCompatibleModels } from "../daemon/model-discovery.js";
 import { buildModelPickerOptions } from "../daemon/models.js";
 import { getGatewayProviderProfile, type GatewayProvider } from "../llm/provider-capabilities.js";
 import { CLI_PROVIDERS, getCliProviderProfile } from "../llm/provider-registry.js";
-import { type CliLocale, createCliTranslator, resolveCliLocaleFromArgs } from "../locale.js";
-import { buildStatusHelp } from "./help.js";
+import { type CliLocale, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 
 type StatusModel = {
   selection: string;
@@ -395,42 +395,28 @@ function formatHumanStatus(report: StatusReport, verbose: boolean, locale: CliLo
 }
 
 export async function handleStatusCliRequest({
-  normalizedArgv,
+  program,
   envForRun,
   fetchImpl,
   stdout,
 }: {
-  normalizedArgv: string[];
+  program: Command;
   envForRun: Record<string, string | undefined>;
   fetchImpl: typeof fetch;
   stdout: NodeJS.WritableStream;
 }): Promise<boolean> {
-  if (normalizedArgv[0]?.toLowerCase() !== "status") return false;
-
-  const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
-  const help =
-    normalizedArgv.includes("--help") ||
-    normalizedArgv.includes("-h") ||
-    normalizedArgv.includes("help");
-  if (help) {
-    stdout.write(`${buildStatusHelp(locale)}\n`);
-    return true;
-  }
-
-  const allowed = new Set(["status", "--json", "--probe", "--verbose", "--no-color"]);
-  const unknown = normalizedArgv.find((arg) => !allowed.has(arg));
-  if (unknown)
-    throw new Error(createCliTranslator(locale)("status.unknownOption", { option: unknown }));
-
+  if (program.name() !== "status") return false;
+  const locale = resolveCliLocaleFromEnv(envForRun);
+  const opts = program.opts();
   const report = await buildStatusReport({
     env: envForRun,
     fetchImpl,
-    probe: normalizedArgv.includes("--probe"),
+    probe: Boolean(opts.probe),
   });
-  if (normalizedArgv.includes("--json")) {
+  if (opts.json) {
     stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    stdout.write(formatHumanStatus(report, normalizedArgv.includes("--verbose"), locale));
+    stdout.write(formatHumanStatus(report, Boolean(opts.verbose), locale));
   }
   return true;
 }

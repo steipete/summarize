@@ -1,4 +1,5 @@
 import { formatTimestamp } from "@steipete/summarize-core/slides";
+import type { Command } from "commander";
 import { resolveRunApiStatus } from "../application/api-status.js";
 import { hasFlag } from "../cli-args.js";
 import { loadSummarizeConfig } from "../config.js";
@@ -18,16 +19,14 @@ import {
   resolveThemeNameFromSources,
   resolveTrueColor,
 } from "../tty/theme.js";
-import { formatVersionLine } from "../version.js";
-import { parseCliProgram } from "./cli-preflight.js";
 import { writeVerbose } from "./logging.js";
 import { createMediaCacheFromConfig } from "./media-cache-state.js";
-import { argvBeforeSeparator } from "./runner-setup.js";
 import { renderSlidesInline, type SlidesRenderMode } from "./slides-render.js";
 import { isRichTty, supportsColor } from "./terminal.js";
 
 type SlidesCliContext = {
   normalizedArgv: string[];
+  program: Command;
   envForRun: Record<string, string | undefined>;
   stdout: NodeJS.WritableStream;
   stderr: NodeJS.WritableStream;
@@ -41,23 +40,12 @@ function parseRenderMode(raw: unknown): SlidesRenderMode {
 }
 
 export async function handleSlidesCliRequest(ctx: SlidesCliContext): Promise<boolean> {
-  const { normalizedArgv, envForRun, stdout, stderr } = ctx;
-  if (normalizedArgv[0]?.toLowerCase() !== "slides") return false;
+  const { normalizedArgv, envForRun, stdout, stderr, program } = ctx;
+  if (program.name() !== "slides") return false;
 
   const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
   const t = createCliTranslator(locale);
-  const program = parseCliProgram(ctx, true);
-  if (!program) return true;
-  if (program.opts().version) {
-    stdout.write(`${formatVersionLine(import.meta.url)}\n`);
-    return true;
-  }
-
   const url = program.args[0];
-  if (!url) {
-    throw new CliError("summarize.slides.requires.a.url.or.local.video.file");
-  }
-
   const opts = program.opts() as {
     slidesOcr?: boolean;
     slidesDir?: string;
@@ -73,7 +61,6 @@ export async function handleSlidesCliRequest(ctx: SlidesCliContext): Promise<boo
     verbose?: boolean;
     debug?: boolean;
   };
-  const preSeparatorArgv = argvBeforeSeparator(normalizedArgv);
 
   const renderMode = parseRenderMode(opts.render);
   if (opts.json && renderMode !== "none") {
@@ -85,7 +72,7 @@ export async function handleSlidesCliRequest(ctx: SlidesCliContext): Promise<boo
     slidesOcr: opts.slidesOcr ?? false,
     slidesDir: opts.output ?? opts.slidesDir,
     slidesSceneThreshold: opts.slidesSceneThreshold,
-    slidesSceneThresholdExplicit: hasFlag(preSeparatorArgv, "--slides-scene-threshold"),
+    slidesSceneThresholdExplicit: hasFlag(normalizedArgv, "--slides-scene-threshold"),
     slidesMax: opts.slidesMax,
     slidesMinDuration: opts.slidesMinDuration,
     cwd: process.cwd(),
@@ -94,7 +81,7 @@ export async function handleSlidesCliRequest(ctx: SlidesCliContext): Promise<boo
     throw new CliError("slides.are.disabled.enable.slides.ocr.or.check.arguments");
   }
 
-  const timeoutRaw = typeof opts.timeout === "string" && opts.timeout.trim() ? opts.timeout : "2m";
+  const timeoutRaw = opts.timeout ?? "2m";
   const timeoutMs = parseDurationMs(timeoutRaw);
   const { config } = loadSummarizeConfig({ env: envForRun });
   const mediaCache = await createMediaCacheFromConfig({

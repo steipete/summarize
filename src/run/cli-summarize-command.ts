@@ -20,7 +20,7 @@ import { writeVerbose } from "./logging.js";
 import { createMediaCacheFromConfig } from "./media-cache-state.js";
 import type { PerfTrace } from "./perf-trace.js";
 import { createProgressGate } from "./progress.js";
-import { resolveRunInput } from "./run-input.js";
+import type { InputResolution } from "./run-input.js";
 import { resolveStreamSettings } from "./run-stream.js";
 import { resolveRunnerFlags } from "./runner-flags.js";
 import { resolveRunnerSlidesSettings } from "./runner-slides.js";
@@ -30,6 +30,7 @@ import { isRichTty, supportsColor } from "./terminal.js";
 export async function executeCliSummarizeCommand(options: {
   normalizedArgv: string[];
   program: Command;
+  input: InputResolution;
   envForRun: Record<string, string | undefined>;
   fetchImpl: typeof fetch;
   execFileImpl: ExecFileFn;
@@ -54,13 +55,7 @@ export async function executeCliSummarizeCommand(options: {
   const programOpts = program.opts<Record<string, unknown>>();
 
   const cliFlagPresent = hasFlag(normalizedArgv, "--cli");
-  const { inputTarget, cliProviderArgRaw } = resolveRunInput({
-    program,
-    cliFlagPresent,
-    cliProviderArgRaw: typeof programOpts.cli === "string" ? programOpts.cli : null,
-    env: envForRun,
-    stdout,
-  });
+  const { inputTarget, cliProviderArgRaw } = options.input;
   perfTrace?.mark("plan:input");
 
   const runStartedAtMs = Date.now();

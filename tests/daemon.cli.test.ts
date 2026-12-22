@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseTestProgram } from "./helpers/cli-program.js";
 
 const mocks = vi.hoisted(() => ({
   spawn: vi.fn(),
@@ -147,7 +148,7 @@ describe("daemon cli", () => {
         text += chunk.toString();
       });
       await handleDaemonRequest({
-        normalizedArgv: ["daemon", "status"],
+        program: parseTestProgram("daemon", "status"),
         envForRun: { SUMMARIZE_LOCALE: "tr" },
         fetchImpl: vi.fn(async () => new Response("{}")) as typeof fetch,
         stdout,
@@ -175,7 +176,7 @@ describe("daemon cli", () => {
     vi.useFakeTimers();
     try {
       const request = handleDaemonRequest({
-        normalizedArgv: ["daemon", "status"],
+        program: parseTestProgram("daemon", "status"),
         envForRun: {},
         fetchImpl,
         stdout,
@@ -213,7 +214,7 @@ describe("daemon cli", () => {
     vi.useFakeTimers();
     try {
       const request = handleDaemonRequest({
-        normalizedArgv: ["daemon", "restart"],
+        program: parseTestProgram("daemon", "restart"),
         envForRun: {},
         fetchImpl,
         stdout,
@@ -251,7 +252,7 @@ describe("daemon cli", () => {
     };
 
     const handled = await handleDaemonRequest({
-      normalizedArgv: ["daemon", "run"],
+      program: parseTestProgram("daemon", "run"),
       envForRun,
       fetchImpl: fetch,
       stdout: new PassThrough(),
@@ -294,7 +295,7 @@ describe("daemon cli", () => {
     };
 
     const handled = await handleDaemonRequest({
-      normalizedArgv: ["daemon", "run", "--token", "dev-token-123456", "--port", "65535"],
+      program: parseTestProgram("daemon", "run", "--token", "dev-token-123456", "--port", "65535"),
       envForRun,
       fetchImpl: fetch,
       stdout: new PassThrough(),
@@ -332,7 +333,7 @@ describe("daemon cli", () => {
     const envForRun = { HOME: "/Users/peter", PATH: "/usr/bin:/bin" };
 
     const handled = await handleDaemonRequest({
-      normalizedArgv: ["daemon", "run", "--token=dev-token-123456", "--port=18787"],
+      program: parseTestProgram("daemon", "run", "--token=dev-token-123456", "--port=18787"),
       envForRun,
       fetchImpl: fetch,
       stdout: new PassThrough(),
@@ -367,7 +368,7 @@ describe("daemon cli", () => {
 
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}"));
     const handled = await handleDaemonRequest({
-      normalizedArgv: ["daemon", "install", "--token", "new-token-123456"],
+      program: parseTestProgram("daemon", "install", "--token", "new-token-123456"),
       envForRun: { HOME: "/Users/peter" },
       fetchImpl: fetchMock,
       stdout: new PassThrough(),
@@ -405,7 +406,7 @@ describe("daemon cli", () => {
 
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}"));
     const handled = await handleDaemonRequest({
-      normalizedArgv: ["daemon", "install", "--token", "new-token-123456"],
+      program: parseTestProgram("daemon", "install", "--token", "new-token-123456"),
       envForRun: {
         USERPROFILE: "C:\\Users\\ContainerAdministrator",
         CONTAINER_SANDBOX_MOUNT_POINT: "C:\\ContainerMappedDirectories",

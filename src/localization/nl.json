@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render wordt niet ondersteund met --json-uitvoer.",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "Dia’s zijn uitgeschakeld (schakel --slides-ocr in of controleer de argumenten).",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "Dia’s worden alleen ondersteund voor YouTube, directe video-URL’s of lokale videobestanden.",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides vereist een URL of lokaal videobestand.",
   "transcriber.setup": "Transcriptie instellen",
   "transcriber.mode": "Transcriptiemodus: {mode}",
   "to.enable.onnx.locally": "Om ONNX lokaal in te schakelen:",
@@ -115,7 +114,6 @@
   "providers": "Aanbieders:",
   "width.must.be.a.number.20": "--width moet een getal >= 20 zijn.",
   "use.either.prompt.or.prompt.file.not.both": "Gebruik --prompt of --prompt-file, niet beide.",
-  "prompt.must.not.be.empty": "Instructie mag niet leeg zijn.",
   "unable.to.resolve.cache.path.missing.home": "Kan cachepad niet bepalen (HOME ontbreekt).",
   "clear.cache.must.be.used.alone": "--clear-cache moet afzonderlijk worden gebruikt.",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "Verouderde alias voor --markdown-mode (gebruik --extract --format md --markdown-mode ...)",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}: {state, select, configured {ingesteld} available {beschikbaar} usable {bruikbaar} other {niet beschikbaar}}{hasMeta, select, true { ({hasModel, select, true {model {model}} other {}}{modelComma, select, true {, } other {}}{details}{detailsComma, select, true {, } other {}}{hasSource, select, true {via {source}} other {}})} other {}}",
   "status.compatibleApi": "OpenAI-compatibele API{hasHost, select, true { ({host})} other {}}",
   "status.deepgram": "Deepgram-transcriptie",
-  "status.unknownOption": "Onbekende status-optie: {option}",
   "help.heading.usage": "Gebruik:",
   "help.heading.arguments": "Argumenten:",
   "help.heading.options": "Opties:",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "Gebouwde CLI niet gevonden in {paths}. Voer eerst ‘pnpm build:cli’ (of ‘pnpm build’) uit, of gebruik --dev om een ontwikkeldaemon te installeren.",
   "service.healthUnreachable": "Daemon niet bereikbaar op {address}",
   "error.githubModelsRetired": "De provider github-copilot is stopgezet: GitHub Models is op 30 juli 2026 gesloten. Kies een andere provider in de modelinstellingen. GitHub Copilot CLI blijft beschikbaar als cli/copilot.",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Gebruik een CLI-aanbieder: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (gelijk aan --model cli/<provider>). Indien weggelaten: automatische selectie met CLI ingeschakeld."
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Gebruik een CLI-aanbieder: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (gelijk aan --model cli/<provider>). Indien weggelaten: automatische selectie met CLI ingeschakeld.",
+  "error.optionValue": "{flag} vereist een waarde. Gebruik {option}=waarde als deze met een streepje begint of zet -- voor een positioneel argument.",
+  "error.blankArgument": "Geef een niet-leeg argument op. Zet -- voor een pad dat met een streepje begint."
 }

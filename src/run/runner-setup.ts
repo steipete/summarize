@@ -1,13 +1,8 @@
 import fs from "node:fs/promises";
 import { isDirectMediaUrl } from "@steipete/summarize-core/content/url";
 import { clearCacheFiles, DEFAULT_CACHE_MAX_MB, resolveCachePath } from "../cache.js";
-import { loadSummarizeConfig, mergeConfigEnv } from "../config.js";
-import {
-  CliError,
-  type CliLocale,
-  createCliTranslator,
-  resolveCliLocaleFromEnv,
-} from "../locale.js";
+import { loadSummarizeConfig } from "../config.js";
+import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import { formatVersionLine } from "../version.js";
 
 export function prepareRunEnvironment(
@@ -17,11 +12,9 @@ export function prepareRunEnvironment(
   const normalizedArgv = normalizeMediaInputArgv(argv);
   const preSeparatorArgv = argvBeforeSeparator(normalizedArgv);
   const noColorFlag = preSeparatorArgv.includes("--no-color");
-  let envForRun: Record<string, string | undefined> = noColorFlag
+  const envForRun: Record<string, string | undefined> = noColorFlag
     ? { ...inputEnv, NO_COLOR: "1", FORCE_COLOR: "0" }
     : { ...inputEnv };
-  const { config: bootstrapConfig } = loadSummarizeConfig({ env: envForRun });
-  envForRun = mergeConfigEnv({ env: envForRun, config: bootstrapConfig });
   return { normalizedArgv, preSeparatorArgv, envForRun };
 }
 
@@ -30,7 +23,7 @@ export function argvBeforeSeparator(argv: readonly string[]): string[] {
   return separatorIndex === -1 ? [...argv] : argv.slice(0, separatorIndex);
 }
 
-export function stripCliLocaleArgs(argv: readonly string[], locale: CliLocale = "en"): string[] {
+export function stripCliLocaleArgs(argv: readonly string[]): string[] {
   const stripped: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -39,18 +32,10 @@ export function stripCliLocaleArgs(argv: readonly string[], locale: CliLocale = 
       break;
     }
     if (arg === "--locale") {
-      if (!argv[index + 1]?.trim() || argv[index + 1].startsWith("-")) {
-        throw new Error(createCliTranslator(locale)("error.localeRequired"));
-      }
-      index += 1;
+      if (argv[index + 1] !== undefined && !argv[index + 1].startsWith("-")) index++;
       continue;
     }
-    if (arg.startsWith("--locale=")) {
-      if (!arg.slice("--locale=".length).trim()) {
-        throw new Error(createCliTranslator(locale)("error.localeRequired"));
-      }
-      continue;
-    }
+    if (arg.startsWith("--locale=")) continue;
     stripped.push(arg);
   }
   return stripped;
@@ -128,12 +113,7 @@ export async function resolvePromptOverride({
     return trimmed;
   }
 
-  if (!promptArg) return null;
-  const trimmed = promptArg.trim();
-  if (!trimmed) {
-    throw new CliError("prompt.must.not.be.empty");
-  }
-  return trimmed;
+  return promptArg?.trim() ?? null;
 }
 
 export async function handleCacheUtilityFlags({

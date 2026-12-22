@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render 不支援搭配 --json 輸出使用。",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "投影片功能已停用，請啟用 --slides-ocr 或檢查參數。",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "投影片僅支援 YouTube、影片直連網址與本機影片檔案。",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides 需要網址或本機影片檔案。",
   "transcriber.setup": "轉錄設定",
   "transcriber.mode": "轉錄模式：{mode}",
   "to.enable.onnx.locally": "在本機啟用 ONNX 的步驟：",
@@ -115,7 +114,6 @@
   "providers": "服務供應商：",
   "width.must.be.a.number.20": "--width 必須是大於或等於 20 的數值。",
   "use.either.prompt.or.prompt.file.not.both": "請只使用 --prompt 或 --prompt-file 其中一項，不可同時使用。",
-  "prompt.must.not.be.empty": "提示詞不可空白。",
   "unable.to.resolve.cache.path.missing.home": "無法判定快取路徑（未設定 HOME）。",
   "clear.cache.must.be.used.alone": "--clear-cache 必須單獨使用。",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "--markdown-mode 的已棄用別名（請使用 --extract --format md --markdown-mode ...）",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}：{state, select, configured {已設定} available {可用} usable {可使用} other {無法使用}}{hasMeta, select, true {（{hasModel, select, true {模型 {model}} other {}}{modelComma, select, true {，} other {}}{details}{detailsComma, select, true {，} other {}}{hasSource, select, true {來源：{source}} other {}}）} other {}}",
   "status.compatibleApi": "OpenAI 相容 API{hasHost, select, true {（{host}）} other {}}",
   "status.deepgram": "Deepgram 轉錄",
-  "status.unknownOption": "未知的 status 選項：{option}",
   "help.heading.usage": "用法：",
   "help.heading.arguments": "引數：",
   "help.heading.options": "選項：",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "在 {paths} 找不到建置後的 CLI。請先執行「pnpm build:cli」（或「pnpm build」），或使用 --dev 安裝開發版常駐程式。",
   "service.healthUnreachable": "無法連線至 {address} 的常駐程式",
   "error.githubModelsRetired": "github-copilot 供應商已停用：GitHub Models 已於 2026 年 7 月 30 日關閉。請在模型設定中選擇其他供應商。GitHub Copilot CLI 仍可透過 cli/copilot 使用。",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用 CLI 供應商：claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（相當於 --model cli/<provider>）。省略供應商時，會在包含 CLI 的範圍內自動選擇。"
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用 CLI 供應商：claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（相當於 --model cli/<provider>）。省略供應商時，會在包含 CLI 的範圍內自動選擇。",
+  "error.optionValue": "{flag} 需要一個值。如果值以連字號開頭，請使用 {option}=值，或在位置引數前加上 --。",
+  "error.blankArgument": "請提供非空白引數。在以連字號開頭的路徑前加上 --。"
 }

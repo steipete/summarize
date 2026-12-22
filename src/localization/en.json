@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render is not supported with --json output.",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "Slides are disabled (enable --slides-ocr or check arguments).",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "Slides are only supported for YouTube, direct video URLs, or local video files.",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides requires a URL or local video file.",
   "transcriber.setup": "Transcriber setup",
   "transcriber.mode": "Transcriber mode: {mode}",
   "to.enable.onnx.locally": "To enable ONNX locally:",
@@ -115,7 +114,6 @@
   "providers": "Providers:",
   "width.must.be.a.number.20": "--width must be a number >= 20.",
   "use.either.prompt.or.prompt.file.not.both": "Use either --prompt or --prompt-file (not both).",
-  "prompt.must.not.be.empty": "Prompt must not be empty.",
   "unable.to.resolve.cache.path.missing.home": "Unable to resolve cache path (missing HOME).",
   "clear.cache.must.be.used.alone": "--clear-cache must be used alone.",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "Deprecated alias for --markdown-mode (use --extract --format md --markdown-mode ...)",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}: {state, select, configured {configured} available {available} usable {usable} other {unavailable}}{hasMeta, select, true { ({hasModel, select, true {model {model}} other {}}{modelComma, select, true {, } other {}}{details}{detailsComma, select, true {, } other {}}{hasSource, select, true {via {source}} other {}})} other {}}",
   "status.compatibleApi": "OpenAI-compatible API{hasHost, select, true { ({host})} other {}}",
   "status.deepgram": "Deepgram transcription",
-  "status.unknownOption": "Unknown status option: {option}",
   "help.heading.usage": "Usage:",
   "help.heading.arguments": "Arguments:",
   "help.heading.options": "Options:",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "Cannot find built CLI at {paths}. Run \"pnpm build:cli\" (or \"pnpm build\") first, or pass --dev to install a dev daemon.",
   "service.healthUnreachable": "Daemon not reachable at {address}",
   "error.githubModelsRetired": "The github-copilot provider is retired: GitHub Models shut down on July 30, 2026. Choose another provider in your model setting. GitHub Copilot CLI remains available as cli/copilot.",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Use a CLI provider: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (equivalent to --model cli/<provider>). If omitted, use auto selection with CLI enabled."
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Use a CLI provider: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (equivalent to --model cli/<provider>). If omitted, use auto selection with CLI enabled.",
+  "error.optionValue": "{flag} needs a value. Use {option}=value for a leading dash or put -- before a positional argument.",
+  "error.blankArgument": "Supply a nonblank argument. Put -- before a path starting with a dash."
 }

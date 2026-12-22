@@ -424,10 +424,10 @@ export function buildStatusHelp(locale: CliLocale = "en"): string {
   ].join("\n");
 }
 
-export function buildDaemonHelp(locale: CliLocale = "en"): string {
+export function buildDaemonHelp(locale: CliLocale = "en", command?: string): string {
   const t = createCliTranslator(locale);
   return [
-    t("help.usage.summarize.daemon.command.options"),
+    t("help.usage.summarize.daemon.command.options").replace("<command>", command ?? "<command>"),
     "",
     t("commands"),
     t("help.install.install.upgrade.daemon.autostart.config.and.the.chrome.native.messaging.host"),

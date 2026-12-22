@@ -1,6 +1,6 @@
-import { CommanderError, type Command } from "commander";
-import { readCliOptionValue } from "../cli-args.js";
-import { CliError, resolveCliLocaleFromArgs } from "../locale.js";
+import { Command } from "commander";
+import { validateCliValues } from "../cli-args.js";
+import { CliError, resolveCliLocaleFromArgs, type CliLocale } from "../locale.js";
 import { refreshFree } from "../refresh-free.js";
 import {
   applyHelpStyle,
@@ -12,6 +12,7 @@ import {
   buildStatusHelp,
   buildTranscriberHelp,
 } from "./help.js";
+import { argvBeforeSeparator, stripCliLocaleArgs } from "./runner-setup.js";
 
 type HelpContext = {
   normalizedArgv: string[];
@@ -20,48 +21,63 @@ type HelpContext = {
   stderr: NodeJS.WritableStream;
 };
 
-function configureCliProgram(
-  { normalizedArgv, envForRun, stdout, stderr }: HelpContext,
-  slides: boolean,
-): Command {
-  const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
-  const program = slides ? buildSlidesProgram(locale) : buildProgram(locale);
-  program.configureOutput({
-    writeOut: (str) => {
-      stdout.write(str);
-    },
-    writeErr: (str) => {
-      stderr.write(str);
-    },
-  });
-  if (slides) applyHelpStyle(program, envForRun, stdout);
-  else attachRichHelp(program, envForRun, stdout);
+function parsePort(raw: string) {
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new CliError("error.daemonPort");
+  return port;
+}
+
+const daemonOptions = () => new Command().option("--port <port>", "", parsePort);
+
+const cliPrograms = {
+  "": buildProgram,
+  slides: buildSlidesProgram,
+  status: () =>
+    new Command().option("--json").option("--probe").option("--verbose").option("--no-color"),
+  "refresh-free": () =>
+    new Command()
+      .option("--runs <count>")
+      .option("--smart <count>")
+      .option("--min-params <count>")
+      .option("--max-age-days <days>")
+      .option("--set-default")
+      .option("--verbose")
+      .option("--debug")
+      .option("--no-color"),
+  "transcriber setup": () =>
+    new Command().option("--model <name>").option("--theme <name>").option("--no-color"),
+  "daemon install": () =>
+    daemonOptions().requiredOption("--token <token>").option("--dev").option("--extension-id <id>"),
+  "daemon run": () => daemonOptions().option("--token <token>"),
+  "daemon status": () => new Command(),
+  "daemon restart": () => new Command(),
+  "daemon uninstall": () => new Command(),
+  "daemon native-host": () =>
+    new Command()
+      .option("--extension-id <id>")
+      .option("--parent-window <handle>")
+      .argument("<origin>"),
+} satisfies Record<string, (locale: CliLocale) => Command>;
+
+type CommandPath = keyof typeof cliPrograms;
+export const commandPaths = Object.keys(cliPrograms) as CommandPath[];
+
+export function buildCliProgram(path: CommandPath, locale: CliLocale = "en") {
+  const program = cliPrograms[path](locale);
+  if (path) program.name(path).option("--locale <locale>");
   return program;
 }
 
-export function parseCliProgram(ctx: HelpContext, slides = false): Command | null {
-  const program = configureCliProgram(ctx, slides);
-  program.exitOverride();
-  try {
-    program.parse(slides ? ctx.normalizedArgv.slice(1) : ctx.normalizedArgv, { from: "user" });
-    return program;
-  } catch (error) {
-    if (error instanceof CommanderError && error.code === "commander.helpDisplayed") return null;
-    throw error;
-  }
-}
-
-export function handleHelpRequest(ctx: HelpContext): boolean {
+function showHelp(ctx: HelpContext, topic?: string, sub?: string) {
   const { normalizedArgv, envForRun, stdout } = ctx;
-  if (normalizedArgv[0]?.toLowerCase() !== "help") return false;
   const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
-  const topic = normalizedArgv[1]?.toLowerCase();
+  const helpEnv = { ...envForRun, SUMMARIZE_LOCALE: locale };
   switch (topic) {
     case "refresh-free":
       stdout.write(`${buildRefreshFreeHelp(locale)}\n`);
       break;
     case "daemon":
-      stdout.write(`${buildDaemonHelp(locale)}\n`);
+      stdout.write(`${buildDaemonHelp(locale, sub)}\n`);
       break;
     case "status":
       stdout.write(`${buildStatusHelp(locale)}\n`);
@@ -69,39 +85,86 @@ export function handleHelpRequest(ctx: HelpContext): boolean {
     case "transcriber":
       stdout.write(`${buildTranscriberHelp(locale)}\n`);
       break;
-    default:
-      configureCliProgram(ctx, topic === "slides").outputHelp();
+    default: {
+      const program = topic === "slides" ? buildSlidesProgram(locale) : buildProgram(locale);
+      program.configureOutput({
+        writeOut: (str) => {
+          stdout.write(str);
+        },
+      });
+      if (topic === "slides") applyHelpStyle(program, helpEnv, stdout);
+      else attachRichHelp(program, helpEnv, stdout);
+      program.outputHelp();
+    }
   }
-  return true;
+}
+
+export function parseCliProgram(ctx: HelpContext): Command | null {
+  const { normalizedArgv, stdout, stderr } = ctx;
+  const argv = stripCliLocaleArgs(normalizedArgv);
+  const before = argvBeforeSeparator(argv);
+  const words = before.filter((arg) => arg !== "--help" && arg !== "-h");
+  const helpFlag = words.length !== before.length;
+  const helpCommand = words[0]?.toLowerCase() === "help";
+  if (helpCommand) words.shift();
+  const topic = words[0]?.toLowerCase();
+  const sub = words[1]?.toLowerCase();
+  const path =
+    commandPaths.find(
+      (name) =>
+        name && name.split(" ").every((part, index) => part === words[index]?.toLowerCase()),
+    ) ?? "";
+  const nested = topic === "daemon" || topic === "transcriber";
+  const commandSize = path.split(" ").length;
+  const topicHelp =
+    (nested && sub === "help") || (path && path !== "slides" && words[commandSize] === "help");
+  if (helpFlag || helpCommand || topicHelp) {
+    showHelp(ctx, topic, path ? sub : undefined);
+    return null;
+  }
+
+  const program = buildCliProgram(path);
+  program
+    .helpOption(false)
+    .exitOverride()
+    .configureOutput({
+      writeOut: (str) => {
+        stdout.write(str);
+      },
+      writeErr: (str) => {
+        stderr.write(str);
+      },
+    });
+  program.on("option:version", () => {
+    for (const argument of program.registeredArguments) argument.argOptional();
+  });
+  // Validate the original order so stripping --locale cannot hide a missing value.
+  validateCliValues(program, normalizedArgv);
+  if (nested && !path) {
+    if (sub && topic === "transcriber")
+      throw new CliError("error.transcriberCommand", { subcommand: sub });
+    showHelp(ctx, topic);
+    throw Object.assign(new Error(topic), { exitCode: 1, silent: true });
+  }
+  program.parse(path ? argv.slice(commandSize) : normalizedArgv, { from: "user" });
+  return program;
 }
 
 export async function handleRefreshFreeRequest({
-  normalizedArgv,
+  program,
   envForRun,
   fetchImpl,
   stdout,
   stderr,
-}: HelpContext & { fetchImpl: typeof fetch }): Promise<boolean> {
-  if (normalizedArgv[0]?.toLowerCase() !== "refresh-free") return false;
-
-  const verbose = normalizedArgv.includes("--verbose") || normalizedArgv.includes("--debug");
-  const setDefault = normalizedArgv.includes("--set-default");
-  const help =
-    normalizedArgv.includes("--help") ||
-    normalizedArgv.includes("-h") ||
-    normalizedArgv.includes("help");
-
-  if (help) {
-    stdout.write(`${buildRefreshFreeHelp(resolveCliLocaleFromArgs(normalizedArgv, envForRun))}\n`);
-    return true;
-  }
-
-  const runs = Number(readCliOptionValue(normalizedArgv, "--runs") ?? 2);
-  const smart = Number(readCliOptionValue(normalizedArgv, "--smart") ?? 3);
-  const minParams = Number(
-    readCliOptionValue(normalizedArgv, "--min-params")?.replace(/b$/i, "") ?? 27,
-  );
-  const maxAgeDays = Number(readCliOptionValue(normalizedArgv, "--max-age-days") ?? 180);
+}: HelpContext & { program: Command; fetchImpl: typeof fetch }): Promise<boolean> {
+  if (program.name() !== "refresh-free") return false;
+  const opts = program.opts();
+  const verbose = Boolean(opts.verbose || opts.debug);
+  const setDefault = Boolean(opts.setDefault);
+  const runs = Number(opts.runs ?? 2);
+  const smart = Number(opts.smart ?? 3);
+  const minParams = Number(opts.minParams?.trim().replace(/b$/i, "") ?? 27);
+  const maxAgeDays = Number(opts.maxAgeDays ?? 180);
   if (!Number.isFinite(runs) || runs < 0) throw new CliError("error.invalidRuns");
   if (!Number.isFinite(smart) || smart < 0) throw new CliError("error.invalidSmart");
   if (!Number.isFinite(minParams) || minParams < 0) throw new CliError("error.invalidMinParams");
