@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { handleTranscriberCliRequest } from "../src/run/transcriber-cli.js";
+import { parseTestProgram } from "./helpers/cli-program.js";
 import { captureStream } from "./helpers/streams.js";
 
 describe("transcriber setup", () => {
   it.each(["parakeet", "canary"])("prints a runnable command template for %s", async (model) => {
     const stdout = captureStream();
     await handleTranscriberCliRequest({
-      normalizedArgv: ["transcriber", "setup", "--model", model],
+      program: parseTestProgram("transcriber", "setup", "--model", model),
       envForRun: {
         SUMMARIZE_LOCALE: "en",
         PATH: "",
@@ -26,7 +27,7 @@ describe("transcriber setup", () => {
   it("omits the setup example when a command is already configured", async () => {
     const stdout = captureStream();
     await handleTranscriberCliRequest({
-      normalizedArgv: ["transcriber", "setup", "--model", "canary"],
+      program: parseTestProgram("transcriber", "setup", "--model", "canary"),
       envForRun: {
         PATH: "",
         SUMMARIZE_ONNX_PARAKEET_CMD: "synthetic-onnx {input}",

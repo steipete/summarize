@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render не поддерживается с выводом --json.",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "Слайды отключены (включите --slides-ocr или проверьте аргументы).",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "Слайды поддерживаются только для YouTube, прямых ссылок на видео и локальных видеофайлов.",
-  "summarize.slides.requires.a.url.or.local.video.file": "Для summarize slides нужен URL или локальный видеофайл.",
   "transcriber.setup": "Настройка расшифровки",
   "transcriber.mode": "Режим расшифровки: {mode}",
   "to.enable.onnx.locally": "Чтобы включить локальный ONNX:",
@@ -115,7 +114,6 @@
   "providers": "Провайдеры:",
   "width.must.be.a.number.20": "--width должно быть числом >= 20.",
   "use.either.prompt.or.prompt.file.not.both": "Используйте --prompt или --prompt-file, но не оба сразу.",
-  "prompt.must.not.be.empty": "Инструкция не может быть пустой.",
   "unable.to.resolve.cache.path.missing.home": "Не удалось определить путь к кешу (не задан HOME).",
   "clear.cache.must.be.used.alone": "--clear-cache нужно использовать отдельно.",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "Устаревший псевдоним --markdown-mode (используйте --extract --format md --markdown-mode ...)",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}: {state, select, configured {настроен} available {доступен} usable {готов к работе} other {недоступен}}{hasMeta, select, true { ({hasModel, select, true {модель {model}} other {}}{modelComma, select, true {, } other {}}{details}{detailsComma, select, true {, } other {}}{hasSource, select, true {через {source}} other {}})} other {}}",
   "status.compatibleApi": "OpenAI-совместимый API{hasHost, select, true { ({host})} other {}}",
   "status.deepgram": "Расшифровка Deepgram",
-  "status.unknownOption": "Неизвестный параметр status: {option}",
   "help.heading.usage": "Использование:",
   "help.heading.arguments": "Аргументы:",
   "help.heading.options": "Параметры:",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "Собранный CLI не найден по путям {paths}. Сначала выполните «pnpm build:cli» (или «pnpm build») либо укажите --dev для установки службы разработки.",
   "service.healthUnreachable": "Фоновая служба недоступна по адресу {address}",
   "error.githubModelsRetired": "Провайдер github-copilot больше не поддерживается: GitHub Models закрыт 30 июля 2026 года. Выберите другого провайдера в настройках модели. GitHub Copilot CLI по-прежнему доступен как cli/copilot.",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Использовать CLI-провайдера: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (эквивалент --model cli/<provider>). Если не указан, используется автоматический выбор с включённым CLI."
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Использовать CLI-провайдера: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (эквивалент --model cli/<provider>). Если не указан, используется автоматический выбор с включённым CLI.",
+  "error.optionValue": "Для {flag} нужно указать значение. Если оно начинается с дефиса, используйте {option}=значение или поставьте -- перед позиционным аргументом.",
+  "error.blankArgument": "Укажите непустой аргумент. Перед путём, начинающимся с дефиса, поставьте --."
 }

@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render 不支持与 --json 输出一起使用。",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "幻灯片功能已禁用，请启用 --slides-ocr 或检查参数。",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "幻灯片仅支持 YouTube、视频直链和本地视频文件。",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides 需要 URL 或本地视频文件。",
   "transcriber.setup": "转录设置",
   "transcriber.mode": "转录模式：{mode}",
   "to.enable.onnx.locally": "在本地启用 ONNX 的步骤：",
@@ -115,7 +114,6 @@
   "providers": "提供商：",
   "width.must.be.a.number.20": "--width 必须是大于或等于 20 的数值。",
   "use.either.prompt.or.prompt.file.not.both": "请只使用 --prompt 或 --prompt-file 中的一项，不可同时使用。",
-  "prompt.must.not.be.empty": "提示词不能为空。",
   "unable.to.resolve.cache.path.missing.home": "无法确定缓存路径（未设置 HOME）。",
   "clear.cache.must.be.used.alone": "--clear-cache 必须单独使用。",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "--markdown-mode 的已弃用别名（请使用 --extract --format md --markdown-mode ...）",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}：{state, select, configured {已配置} available {可用} usable {可使用} other {不可用}}{hasMeta, select, true {（{hasModel, select, true {模型 {model}} other {}}{modelComma, select, true {，} other {}}{details}{detailsComma, select, true {，} other {}}{hasSource, select, true {来源：{source}} other {}}）} other {}}",
   "status.compatibleApi": "OpenAI 兼容 API{hasHost, select, true {（{host}）} other {}}",
   "status.deepgram": "Deepgram 转录",
-  "status.unknownOption": "未知的 status 选项：{option}",
   "help.heading.usage": "用法：",
   "help.heading.arguments": "参数：",
   "help.heading.options": "选项：",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "在 {paths} 找不到构建后的 CLI。请先运行“pnpm build:cli”（或“pnpm build”），或使用 --dev 安装开发版守护进程。",
   "service.healthUnreachable": "无法连接 {address} 上的守护进程",
   "error.githubModelsRetired": "github-copilot 提供商已停用：GitHub Models 已于 2026 年 7 月 30 日关闭。请在模型设置中选择其他提供商。GitHub Copilot CLI 仍可通过 cli/copilot 使用。",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用 CLI 提供商：claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（等同于 --model cli/<provider>）。省略提供商时，会在包含 CLI 的范围内自动选择。"
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用 CLI 提供商：claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（等同于 --model cli/<provider>）。省略提供商时，会在包含 CLI 的范围内自动选择。",
+  "error.optionValue": "{flag} 需要一个值。如果值以连字符开头，请使用 {option}=值，或在位置参数前加上 --。",
+  "error.blankArgument": "请提供非空参数。在以连字符开头的路径前加上 --。"
 }

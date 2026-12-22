@@ -2,6 +2,7 @@
 
 ## 0.30.1 - Unreleased
 
+- CLI: fix a bug where `--extract --prompt --help note.txt` could print private file contents instead of help. Reject missing or blank values before reading config or starting a command.
 - CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.
 - CLI: identify piped summaries as stdin in JSON instead of reporting a deleted temporary file.
 - Docs: wrap long paths and URLs in tables so the localization and Ollama guides fit on narrow screens.

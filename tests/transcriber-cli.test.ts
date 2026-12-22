@@ -1,5 +1,7 @@
 import { Writable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseCliProgram } from "../src/run/cli-preflight.js";
+import { parseTestProgram } from "./helpers/cli-program.js";
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
@@ -45,7 +47,7 @@ describe("transcriber cli", () => {
   it("ignores non-transcriber commands", async () => {
     const out = collectStream();
     const handled = await handleTranscriberCliRequest({
-      normalizedArgv: ["noop"],
+      program: parseTestProgram("noop"),
       envForRun: {},
       stdout: out.stream,
       stderr: out.stream,
@@ -56,13 +58,13 @@ describe("transcriber cli", () => {
 
   it("prints help for transcriber help", async () => {
     const out = collectStream();
-    const handled = await handleTranscriberCliRequest({
+    const handled = parseCliProgram({
       normalizedArgv: ["transcriber", "help"],
       envForRun: {},
       stdout: out.stream,
       stderr: out.stream,
     });
-    expect(handled).toBe(true);
+    expect(handled).toBeNull();
     const text = out.getText();
     expect(text).toMatch(/Transcriber/i);
     expect(text).toContain(`Auto selection: ${AUTO_ORDER}.`);
@@ -74,7 +76,7 @@ describe("transcriber cli", () => {
 
     const out = collectStream();
     const handled = await handleTranscriberCliRequest({
-      normalizedArgv: ["transcriber", "setup"],
+      program: parseTestProgram("transcriber", "setup"),
       envForRun: {},
       stdout: out.stream,
       stderr: out.stream,
@@ -92,7 +94,7 @@ describe("transcriber cli", () => {
 
     const out = collectStream();
     const handled = await handleTranscriberCliRequest({
-      normalizedArgv: ["transcriber", "setup"],
+      program: parseTestProgram("transcriber", "setup"),
       envForRun: { SUMMARIZE_ONNX_PARAKEET_CMD: '["sherpa-onnx"]' },
       stdout: out.stream,
       stderr: out.stream,
@@ -106,7 +108,7 @@ describe("transcriber cli", () => {
   it("throws on invalid --model", async () => {
     await expect(
       handleTranscriberCliRequest({
-        normalizedArgv: ["transcriber", "setup", "--model", "nope"],
+        program: parseTestProgram("transcriber", "setup", "--model", "nope"),
         envForRun: {},
         stdout: collectStream().stream,
         stderr: collectStream().stream,

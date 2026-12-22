@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render, --json çıktısıyla desteklenmez.",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "Slaytlar devre dışı (--slides-ocr seçeneğini etkinleştirin veya bağımsız değişkenleri kontrol edin).",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "Slaytlar yalnızca YouTube, doğrudan video URL'leri veya yerel video dosyaları için desteklenir.",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides için bir URL veya yerel video dosyası gerekir.",
   "transcriber.setup": "Döküm oluşturucu kurulumu",
   "transcriber.mode": "Döküm oluşturucu modu: {mode}",
   "to.enable.onnx.locally": "ONNX'i yerelde etkinleştirmek için:",
@@ -115,7 +114,6 @@
   "providers": "Sağlayıcılar:",
   "width.must.be.a.number.20": "--width en az 20 olan bir sayı olmalıdır.",
   "use.either.prompt.or.prompt.file.not.both": "--prompt veya --prompt-file seçeneklerinden yalnızca birini kullanın (ikisini birden değil).",
-  "prompt.must.not.be.empty": "İstem boş olamaz.",
   "unable.to.resolve.cache.path.missing.home": "Önbellek yolu çözümlenemedi (HOME eksik).",
   "clear.cache.must.be.used.alone": "--clear-cache tek başına kullanılmalıdır.",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "--markdown-mode için kullanımdan kaldırılmış diğer ad (--extract --format md --markdown-mode ... kullanın)",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}: {state, select, configured {yapılandırıldı} available {kullanılabilir} usable {kullanılabilir} other {kullanılamıyor}}{hasMeta, select, true { ({hasModel, select, true {model {model}} other {}}{modelComma, select, true {, } other {}}{details}{detailsComma, select, true {, } other {}}{hasSource, select, true {{source} aracılığıyla} other {}})} other {}}",
   "status.compatibleApi": "OpenAI uyumlu API{hasHost, select, true { ({host})} other {}}",
   "status.deepgram": "Deepgram döküm oluşturma",
-  "status.unknownOption": "Bilinmeyen status seçeneği: {option}",
   "help.heading.usage": "Kullanım:",
   "help.heading.arguments": "Bağımsız değişkenler:",
   "help.heading.options": "Seçenekler:",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "Derlenmiş CLI bulunamadı: {paths}. Önce \"pnpm build:cli\" (veya \"pnpm build\") çalıştırın ya da geliştirme daemon’u kurmak için --dev kullanın.",
   "service.healthUnreachable": "{address} adresindeki daemon’a erişilemiyor",
   "error.githubModelsRetired": "github-copilot sağlayıcısı kullanımdan kaldırıldı: GitHub Models 30 Temmuz 2026 tarihinde kapandı. Model ayarlarından başka bir sağlayıcı seçin. GitHub Copilot CLI, cli/copilot olarak kullanılabilir.",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Bir CLI sağlayıcısı kullan: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (--model cli/<provider> ile eşdeğer). Belirtilmezse CLI etkin otomatik seçim kullanılır."
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Bir CLI sağlayıcısı kullan: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (--model cli/<provider> ile eşdeğer). Belirtilmezse CLI etkin otomatik seçim kullanılır.",
+  "error.optionValue": "{flag} için bir değer gerekiyor. Değer tireyle başlıyorsa {option}=değer kullanın veya konumsal bağımsız değişkenin önüne -- koyun.",
+  "error.blankArgument": "Boş olmayan bir bağımsız değişken belirtin. Tireyle başlayan yolların önüne -- koyun."
 }

@@ -2,19 +2,18 @@ import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { readCliOptionValue } from "../cli-args.js";
+import type { Command } from "commander";
 import { loadSummarizeConfig } from "../config.js";
-import { CliError, createCliTranslator, resolveCliLocaleFromArgs } from "../locale.js";
+import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import {
   createThemeRenderer,
   resolveThemeNameFromSources,
   resolveTrueColor,
 } from "../tty/theme.js";
-import { buildTranscriberHelp } from "./help.js";
 import { supportsColor } from "./terminal.js";
 
 type TranscriberCliContext = {
-  normalizedArgv: string[];
+  program: Command;
   envForRun: Record<string, string | undefined>;
   stdout: NodeJS.WritableStream;
 };
@@ -72,31 +71,18 @@ const resolveWhisperCppModelPath = (env: Record<string, string | undefined>): st
 };
 
 export async function handleTranscriberCliRequest({
-  normalizedArgv,
+  program,
   envForRun,
   stdout,
 }: TranscriberCliContext): Promise<boolean> {
-  if (normalizedArgv[0]?.toLowerCase() !== "transcriber") return false;
-
-  const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
+  if (program.name().split(" ")[0] !== "transcriber") return false;
+  const locale = resolveCliLocaleFromEnv(envForRun);
   const t = createCliTranslator(locale);
-  const subcommand = normalizedArgv[1]?.toLowerCase() ?? "help";
-  const help =
-    subcommand === "help" || normalizedArgv.includes("--help") || normalizedArgv.includes("-h");
-
-  if (help) {
-    stdout.write(`${buildTranscriberHelp(locale)}\n`);
-    return true;
-  }
-
-  if (subcommand !== "setup") {
-    throw new CliError("error.transcriberCommand", { subcommand });
-  }
-
-  const model = parseModel(readCliOptionValue(normalizedArgv, "--model"));
+  const opts = program.opts();
+  const model = parseModel(opts.model);
   const { config } = loadSummarizeConfig({ env: envForRun });
   const themeName = resolveThemeNameFromSources({
-    cli: readCliOptionValue(normalizedArgv, "--theme"),
+    cli: opts.theme,
     env: envForRun.SUMMARIZE_THEME,
     config: config?.ui?.theme,
   });
