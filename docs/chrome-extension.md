@@ -247,7 +247,7 @@ Problem: daemon must be secured; extension must discover and pair with it.
     - `extractOnly?: boolean` (when `true`, returns extracted content without summarizing; requires `mode: "url"`)
     - `text?: string` (required for `mode: "page"`; optional for `auto`)
     - `truncated?: boolean` (optional; indicates extracted `text` was shortened)
-  - 200 JSON: `{ ok: true, id }`
+  - A summary returns `{ ok: true, id }` for streaming. An extract-only request returns `{ ok: true, extracted }` directly, with optional `slides` and no event stream.
 - `GET /v1/summarize/<id>/slides/events`
   - Headers: `Authorization: Bearer <token>`
   - SSE stream of slide updates (`slides`, `status`, `done`, `error`) independent of summary stream.
