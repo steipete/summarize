@@ -487,7 +487,7 @@ Notes:
 Notes:
 
 - `openai.baseUrl` overrides the OpenAI-compatible API endpoint. Use this for proxies, gateways, or OpenAI-compatible APIs. Env `OPENAI_BASE_URL` takes precedence.
-- `openai.whisperUsdPerMinute` is only used to estimate transcription cost in the finish-line metrics when Whisper transcription runs via OpenAI.
+- `openai.whisperUsdPerMinute` overrides the transcription cost estimate. [OpenAI pricing](https://developers.openai.com/api/docs/models/gpt-transcribe) defaults to $0.0045 per minute for `gpt-transcribe`. Compatible `whisper-1` endpoints retain the $0.006 estimate. See [transcription endpoint selection](media.md#openai-transcription).
 
 ## Provider base URLs
 

@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -33,6 +33,34 @@ function resolveTestConfigStateWithEnv(
 }
 
 describe("run config", () => {
+  it("keeps a text-only gateway out of transcription and honors rate overrides", () => {
+    const home = mkdtempSync(join(tmpdir(), "summarize-endpoint-"));
+    const dir = join(home, ".summarize");
+    mkdirSync(dir);
+    const path = join(dir, "config.json");
+    const baseUrl = "https://gateway.example/v1";
+    try {
+      const envForRun: Record<string, string | undefined> = { HOME: home };
+      writeFileSync(path, JSON.stringify({ openai: { baseUrl } }));
+      const config = resolveConfigState({ envForRun, input: createRunConfigInput() });
+      expect(envForRun.OPENAI_WHISPER_BASE_URL).toBeUndefined();
+      expect(envForRun.OPENAI_BASE_URL).toBeUndefined();
+      expect(config.openaiWhisperUsdPerMinute).toBe(0.0045);
+      expect(
+        resolveTestConfigStateWithEnv({ HOME: home, OPENAI_BASE_URL: baseUrl })
+          .openaiWhisperUsdPerMinute,
+      ).toBe(0.006);
+      expect(
+        resolveTestConfigStateWithEnv({ HOME: home, OPENAI_BASE_URL: "https://api.openai.com/v1" })
+          .openaiWhisperUsdPerMinute,
+      ).toBe(0.0045);
+      writeFileSync(path, JSON.stringify({ openai: { whisperUsdPerMinute: 0.012 } }));
+      expect(resolveTestConfigStateWithEnv({ HOME: home }).openaiWhisperUsdPerMinute).toBe(0.012);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("maps --fast to OpenAI request overrides and --thinking to the cross-provider CLI override", () => {
     const state = resolveTestConfigState({ fast: true, thinking: "mid" });
     expect(state.openaiRequestOptionsOverride).toEqual({

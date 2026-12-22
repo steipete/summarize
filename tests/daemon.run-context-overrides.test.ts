@@ -206,10 +206,10 @@ describe("daemon/flow-context (overrides)", () => {
   it("scopes the shared transcript cache by diarization mode", async () => {
     const home = makeTempHome();
     const get = vi.fn(async () => ({
-      content: "Speaker A: cached openai",
+      content: "Speaker 1: cached",
       source: "yt-dlp",
       expired: false,
-      metadata: { diarizationProvider: "openai", speakerLabels: true },
+      metadata: { diarizationProvider: "elevenlabs", speakerLabels: true },
     }));
     const set = vi.fn(async () => {});
     const store: CacheStore = {
@@ -245,7 +245,7 @@ describe("daemon/flow-context (overrides)", () => {
         videoMode: null,
         embeddedVideoMode: null,
         transcriptTimestamps: null,
-        transcriptDiarization: "openai",
+        transcriptDiarization: "elevenlabs",
         forceSummary: null,
         timeoutMs: null,
         retries: null,
@@ -260,7 +260,7 @@ describe("daemon/flow-context (overrides)", () => {
 
     await ctx.cache.store?.transcriptCache.get({ url: "https://example.com/video" });
     expect(get).toHaveBeenCalledWith({
-      url: "summarize-diarize:openai:https://example.com/video",
+      url: "summarize-diarize:elevenlabs:https://example.com/video",
     });
   });
 
@@ -289,7 +289,7 @@ describe("daemon/flow-context (overrides)", () => {
         videoMode: null,
         embeddedVideoMode: null,
         transcriptTimestamps: null,
-        transcriptDiarization: "openai",
+        transcriptDiarization: "elevenlabs",
         forceSummary: null,
         timeoutMs: null,
         retries: null,

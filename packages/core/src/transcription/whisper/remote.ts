@@ -15,7 +15,7 @@ import {
   type TranscriptionRun,
 } from "./request.js";
 import type { WhisperTranscriptionResult } from "./types.js";
-import { formatBytes, readFirstBytes } from "./utils.js";
+import { formatBytes } from "./utils.js";
 
 function withMergedNotes(
   result: WhisperTranscriptionResult,
@@ -56,7 +56,10 @@ export async function transcribeWithRemoteFallbacks(
     const remaining = providers.slice(index + 1);
     if (run.source.kind === "file" && (provider === "openai" || provider === "fal")) {
       const source = run.source;
-      let partialRead = false;
+      if (provider === "fal" && !source.mediaType.toLowerCase().startsWith("audio/")) {
+        notes.push(`Skipping FAL transcription: unsupported mediaType ${source.mediaType}`);
+        continue;
+      }
       if (provider === "openai" && fileSize! > MAX_OPENAI_UPLOAD_BYTES) {
         if (await isFfmpegAvailable()) {
           return withMergedNotes(
@@ -68,26 +71,24 @@ export async function transcribeWithRemoteFallbacks(
             notes,
           );
         }
-        notes.push(
-          `Media too large for Whisper upload (${formatBytes(fileSize!)}); install ffmpeg to enable chunked transcription`,
+        const error = new Error(
+          `Media too large for OpenAI upload (${formatBytes(fileSize!)}). Install ffmpeg to enable chunked transcription.`,
         );
-        if (remaining.includes("deepgram")) {
+        notes.push(error.message);
+        lastFailure = { provider, error };
+        if (remaining.length) {
           notes.push(
             `Falling back to ${formatCloudFallbackTargets(remaining)} without truncating the media`,
           );
-          continue;
         }
-        partialRead = true;
+        continue;
       }
       run.source = {
         kind: "bytes",
-        bytes: partialRead
-          ? await readFirstBytes(source.filePath, MAX_OPENAI_UPLOAD_BYTES)
-          : new Uint8Array(await fs.readFile(source.filePath)),
+        bytes: new Uint8Array(await fs.readFile(source.filePath)),
         mediaType: source.mediaType,
         filename: source.filename,
       };
-      lastFailure = null;
     }
 
     const attempt = await attemptRemoteProvider(

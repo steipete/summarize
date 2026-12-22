@@ -46,17 +46,18 @@ summarize --extract "https://www.youtube.com/watch?v=I845O57ZSy4&t=11s"
 
 ## Speaker labels
 
-`--diarize [auto|elevenlabs|openai]` forces audio transcription so the output can identify speaker changes:
+`--diarize`, `--diarize auto` and `--diarize elevenlabs` use ElevenLabs Scribe v2
+to detect speaker changes. Set `ELEVENLABS_API_KEY` before requesting labels.
 
 ```bash
 summarize "https://www.youtube.com/watch?v=..." --extract --diarize
-summarize "https://www.youtube.com/watch?v=..." --extract --diarize openai --timestamps
+summarize "https://www.youtube.com/watch?v=..." --extract --diarize elevenlabs --timestamps
 ```
 
-- `auto`: ElevenLabs Scribe v2 first, then OpenAI `gpt-4o-transcribe-diarize`.
-- `elevenlabs`: requires `ELEVENLABS_API_KEY`.
-- `openai`: requires `OPENAI_API_KEY`.
-- YouTube diarization requires `yt-dlp` and downloads audio only. With `--slides`, one yt-dlp invocation downloads separate audio-only and video-only streams so diarization uploads audio while slide extraction reuses video without a merge. Local media diarization does not require `yt-dlp`; local video audio is extracted with native or bundled FFmpeg before upload and reused across provider fallbacks. OpenAI uploads are compressed to stay under its size limit when possible, and long recordings are split into bounded chunks with offset timestamps and distinct chunk-local labels.
+YouTube diarization requires `yt-dlp` and downloads audio only. With `--slides`, one
+invocation downloads separate audio and video streams. ElevenLabs receives the audio,
+and slide extraction reuses the video. Local media needs no `yt-dlp`. Native or
+bundled FFmpeg extracts audio from local video before upload when available.
 
 ## Speaker identification
 

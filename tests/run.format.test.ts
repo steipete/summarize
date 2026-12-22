@@ -25,7 +25,21 @@ describe("run/format", () => {
     expect(formatUSD(Number.NaN)).toBe("n/a");
   });
 
-  it("estimates OpenAI whisper transcription cost only for valid whisper runs", () => {
+  it.each(["yt-dlp", "youtube-media", "whisper"])(
+    "prices OpenAI audio acquired by %s",
+    (transcriptSource) => {
+      expect(
+        estimateWhisperTranscriptionCostUsd({
+          transcriptSource,
+          transcriptionProvider: "openai",
+          mediaDurationSeconds: 120,
+          openaiWhisperUsdPerMinute: 0.0045,
+        }),
+      ).toBeCloseTo(0.009, 6);
+    },
+  );
+
+  it("estimates OpenAI transcription cost only for valid transcription runs", () => {
     expect(
       estimateWhisperTranscriptionCostUsd({
         transcriptSource: "captions",

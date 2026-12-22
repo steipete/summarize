@@ -1,4 +1,3 @@
-import { promises as fs } from "node:fs";
 import { MAX_ERROR_DETAIL_CHARS } from "./constants.js";
 
 export async function readErrorDetail(response: Response): Promise<string | null> {
@@ -53,17 +52,6 @@ export function ensureWhisperFilenameExtension(name: string, mediaType: string):
                 : "mp3";
 
   return `${base}.${ext}`;
-}
-
-export async function readFirstBytes(filePath: string, maxBytes: number): Promise<Uint8Array> {
-  const handle = await fs.open(filePath, "r");
-  try {
-    const buffer = Buffer.allocUnsafe(maxBytes);
-    const read = await handle.read(buffer, 0, maxBytes, 0);
-    return new Uint8Array(buffer.slice(0, read.bytesRead));
-  } finally {
-    await handle.close().catch(() => {});
-  }
 }
 
 export function formatBytes(bytes: number): string {

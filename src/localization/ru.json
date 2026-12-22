@@ -7,7 +7,7 @@
   "output.language.auto.match.source.en.de.english.german.default.auto.configurable.in.summarize.config.json.via.output.language": "Язык результата: auto (как в источнике), en, de, english, german, ... (по умолчанию: auto; настраивается через output.language в ~/.summarize/config.json)",
   "youtube.transcript.source.auto.web.no.auto.skip.auto.generated.captions.yt.dlp.apify": "Источник расшифровки YouTube: auto, web, no-auto (пропускать автоматические субтитры), yt-dlp, apify",
   "local.transcription.stage.auto.default.whisper.parakeet.canary.groq.still.runs.first.when.keyed": "Локальная расшифровка: auto (по умолчанию), whisper, parakeet, canary; при наличии ключа Groq всё равно используется первым",
-  "add.speaker.labels.to.youtube.or.direct.audio.video.auto.elevenlabs.then.openai.elevenlabs.openai": "Добавить метки говорящих для YouTube или прямого аудио/видео: auto (ElevenLabs, затем OpenAI), elevenlabs, openai.",
+  "help.diarize": "Добавить метки говорящих в видео YouTube или прямые аудио- и видеозаписи с помощью ElevenLabs.",
   "resolve.diarization.labels.to.real.names.using.timestamp.anchors.and.openai.context": "Сопоставить метки говорящих с реальными именами по временным отметкам и контексту OpenAI.",
   "keep.generic.diarization.labels.even.when.speaker.identification.is.configured": "Сохранять общие метки говорящих, даже если настроено определение имён.",
   "speaker.profile.from.summarize.config.json.implies.identify.speakers": "Профиль говорящих из ~/.summarize/config.json (включает --identify-speakers).",

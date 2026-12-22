@@ -2,6 +2,8 @@
 
 ## 0.29.3 - Unreleased
 
+- **Breaking change:** Removed OpenAI speaker diarization. Use `--diarize auto` or `--diarize elevenlabs` with `ELEVENLABS_API_KEY`. OpenAI text models can still identify speakers (#584).
+- Transcription: use `gpt-transcribe` for OpenAI audio files, keep `whisper-1` for compatible endpoints, and avoid partial transcripts from oversized uploads (#584).
 - CLI: transcribe Bilibili BV videos with `--video-mode transcript`, including language-prefixed links and the selected `?p=` part (#541, thanks @vincent-peng).
 - YouTube: keep Apify tokens out of request URLs by sending them in the Authorization header (#579, thanks @ofri-peretz).
 

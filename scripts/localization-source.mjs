@@ -160,7 +160,6 @@ export const invariantLabels = new Set([
   "Whisper",
   "Whisper.cpp",
   "Whisper/Groq",
-  "Whisper/OpenAI",
   "Whisper/FAL",
   "AssemblyAI",
   "Gemini",

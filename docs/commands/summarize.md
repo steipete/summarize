@@ -62,7 +62,7 @@ Without input, `summarize` prints concise help and exits with status `1`. Use `s
 : Include timestamps in transcripts when available.
 
 `--diarize [provider]`
-: Add speaker labels to YouTube, local audio/video, or direct media URLs. Provider: `auto`, `elevenlabs`, or `openai`.
+: Add speaker labels to YouTube, local audio/video, or direct media URLs. Both `auto` and `elevenlabs` use ElevenLabs Scribe v2 and require `ELEVENLABS_API_KEY`.
 
 `--identify-speakers` / `--no-identify-speakers`
 : Resolve generic speaker labels using timestamp anchors, remembered mappings and optional OpenAI inference. Requires `--diarize` to identify speakers. See [speaker identification](../youtube.md#speaker-identification).

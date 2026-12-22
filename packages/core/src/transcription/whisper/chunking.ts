@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EmptyTranscriptError } from "./decode-retry.js";
 import { runFfmpegSegment } from "./ffmpeg.js";
 import type {
   TranscriptionProvider,
@@ -62,7 +63,11 @@ export async function transcribeChunkedFile({
         filename: name,
       });
       if (!usedProvider && result.provider) usedProvider = result.provider;
-      if (result.error && !result.text) {
+      if (
+        result.error &&
+        !result.text &&
+        !(result.provider === "openai" && result.error instanceof EmptyTranscriptError)
+      ) {
         return { text: null, provider: usedProvider, error: result.error, notes };
       }
       if (result.text) parts.push(result.text);
@@ -79,6 +84,14 @@ export async function transcribeChunkedFile({
       });
     }
 
+    if (!parts.length) {
+      return {
+        text: null,
+        provider: usedProvider,
+        error: new EmptyTranscriptError("No speech found in audio chunks"),
+        notes,
+      };
+    }
     return { text: parts.join("\n\n"), provider: usedProvider, error: null, notes };
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});

@@ -21,7 +21,7 @@ When `--transcriber auto` is set (default), summarize tries providers in this or
 2. **Local ONNX** (Parakeet or Canary), then `whisper.cpp` — fully offline. ONNX needs the env vars from this command.
 3. **AssemblyAI / Gemini / OpenAI / FAL / Deepgram** — cloud fallbacks, in that order, gated by their respective API keys.
 
-`OPENAI_WHISPER_BASE_URL` changes the endpoint used by the OpenAI transcription stage; it is not a separate provider in the order above.
+OpenAI uses `gpt-transcribe`. Set `OPENAI_WHISPER_BASE_URL` for a compatible server using `whisper-1`. See [OpenAI transcription](../media.md#openai-transcription).
 
 ## Subcommand
 

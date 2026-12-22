@@ -114,18 +114,19 @@ async function attemptOpenAi(
   chunkBytes?: TranscriptionChunking["bytes"],
 ): Promise<ProviderResult> {
   const { options, notes } = run;
-  let input = source;
-  let truncated = false;
-  if (source.bytes.byteLength > MAX_OPENAI_UPLOAD_BYTES && chunkBytes && options.openaiApiKey) {
-    if (await isFfmpegAvailable()) return { kind: "result", result: await chunkBytes(source) };
-    notes.push(
-      `Media too large for Whisper upload (${formatBytes(source.bytes.byteLength)}); transcribing first ${formatBytes(MAX_OPENAI_UPLOAD_BYTES)} only (install ffmpeg for full transcription)`,
-    );
-    input = { ...source, bytes: source.bytes.slice(0, MAX_OPENAI_UPLOAD_BYTES) };
-    truncated = true;
+  if (source.bytes.byteLength > MAX_OPENAI_UPLOAD_BYTES) {
+    if (chunkBytes && (await isFfmpegAvailable())) {
+      return { kind: "result", result: await chunkBytes(source) };
+    }
+    return {
+      kind: "error",
+      error: new Error(
+        `Media too large for OpenAI upload (${formatBytes(source.bytes.byteLength)}). Install ffmpeg to enable chunked transcription.`,
+      ),
+    };
   }
   const attempt = await transcribeWithDecodeRetry({
-    source: input,
+    source,
     provider: "openai",
     notes,
     transcribe: (input) =>
@@ -133,6 +134,6 @@ async function attemptOpenAi(
         env: options.env,
       }),
   });
-  run.source = truncated && attempt.kind === "error" ? source : attempt.source;
+  run.source = attempt.source;
   return attempt;
 }

@@ -1,3 +1,4 @@
+import { resolveOpenAiTranscription } from "../../openai/base-url.js";
 import { ASSEMBLYAI_TRANSCRIPTION_MODEL_ID } from "./assemblyai.js";
 
 export type CloudProvider = "assemblyai" | "gemini" | "openai" | "fal" | "deepgram";
@@ -6,7 +7,11 @@ type CloudProviderDescriptor = {
   provider: CloudProvider;
   label: string;
   standaloneLabel: string;
-  modelId: (args: { geminiModelId: string; deepgramModelId: string }) => string;
+  modelId: (args: {
+    geminiModelId: string;
+    deepgramModelId: string;
+    env?: Record<string, string | undefined>;
+  }) => string;
 };
 
 type CloudProviderKeyState = {
@@ -41,8 +46,8 @@ const CLOUD_PROVIDER_DESCRIPTORS: readonly CloudProviderDescriptor[] = [
   {
     provider: "openai",
     label: "OpenAI",
-    standaloneLabel: "Whisper/OpenAI",
-    modelId: () => "whisper-1",
+    standaloneLabel: "OpenAI",
+    modelId: ({ env }) => resolveOpenAiTranscription({ env }).model,
   },
   {
     provider: "fal",
@@ -104,13 +109,15 @@ export function buildCloudModelIdChain({
   availability,
   geminiModelId,
   deepgramModelId,
+  env,
 }: {
   availability: CloudProviderAvailability;
   geminiModelId: string;
   deepgramModelId: string;
+  env?: Record<string, string | undefined>;
 }): string | null {
   const parts = resolveCloudProviderOrderFromAvailability(availability).map((provider) =>
-    getCloudProviderDescriptor(provider).modelId({ geminiModelId, deepgramModelId }),
+    getCloudProviderDescriptor(provider).modelId({ geminiModelId, deepgramModelId, env }),
   );
   return parts.length > 0 ? parts.join("->") : null;
 }

@@ -58,13 +58,13 @@ describe("tty transcript progress renderer", () => {
       url: "https://example.com",
       service: "podcast",
       providerHint: "openai->fal",
-      modelId: "whisper-1->fal-ai/wizper",
+      modelId: "gpt-transcribe->fal-ai/wizper",
       totalDurationSeconds: 44,
       parts: 3,
     });
 
     const first = setText.mock.calls.at(-1)?.[0] ?? "";
-    expect(first).toContain("Whisper/OpenAI, whisper-1");
+    expect(first).toContain("OpenAI, gpt-transcribe");
     expect(first).not.toContain("FAL");
     expect(first).toContain("44s");
 
@@ -157,7 +157,7 @@ describe("tty transcript progress renderer", () => {
       service: "podcast",
       providerHint: "groq->assemblyai->gemini->openai",
       modelId:
-        "groq/whisper-large-v3-turbo->assemblyai/universal-2->google/gemini-2.5-flash->whisper-1",
+        "groq/whisper-large-v3-turbo->assemblyai/universal-2->google/gemini-2.5-flash->gpt-transcribe",
       totalDurationSeconds: 10,
       parts: null,
     });
@@ -208,7 +208,7 @@ describe("tty transcript progress renderer", () => {
       url: "https://example.com",
       service: "podcast",
       providerHint: "openai",
-      modelId: "whisper-1",
+      modelId: "gpt-transcribe",
       totalDurationSeconds: 100,
       parts: 10,
     });

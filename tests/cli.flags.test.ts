@@ -55,9 +55,9 @@ describe("cli flag parsing", () => {
 
   it("keeps explicit diarization providers intact", () => {
     const url = "https://www.youtube.com/watch?v=abcdefghijk";
-    expect(normalizeMediaInputArgv(["--diarize", "openai", url])).toEqual([
+    expect(normalizeMediaInputArgv(["--diarize", "elevenlabs", url])).toEqual([
       "--diarize",
-      "openai",
+      "elevenlabs",
       url,
     ]);
   });
@@ -174,7 +174,7 @@ describe("cli flag parsing", () => {
   });
 
   it.each([
-    ["--diarize", parseDiarizationMode, ["auto", "elevenlabs", "openai"]],
+    ["--diarize", parseDiarizationMode, ["auto", "elevenlabs"]],
     ["--youtube", parseYoutubeMode, ["auto", "web", "apify", "yt-dlp", "no-auto"]],
     ["--embedded-video", parseEmbeddedVideoMode, ["auto", "off", "prefer", "both"]],
     ["--video-mode", parseVideoMode, ["auto", "transcript", "understand"]],

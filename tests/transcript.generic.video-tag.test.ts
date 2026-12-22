@@ -9,7 +9,7 @@ import { fetchTranscript } from "../packages/core/src/content/transcript/provide
 const { fetchTranscriptWithYtDlp } = vi.hoisted(() => ({
   fetchTranscriptWithYtDlp: vi.fn(async () => ({
     text: "yt-dlp transcript",
-    provider: "openai",
+    provider: "elevenlabs",
     notes: [],
     error: null,
     segments: [{ startMs: 0, endMs: 1000, speaker: "Speaker A", text: "Hello" }],
@@ -30,6 +30,7 @@ const buildOptions = (overrides?: Partial<Parameters<typeof fetchTranscript>[1]>
   groqApiKey: null,
   falApiKey: null,
   openaiApiKey: "test",
+  elevenlabsApiKey: "test",
   resolveTwitterCookies: null,
   onProgress: null,
   ...overrides,
@@ -101,14 +102,14 @@ describe("generic transcript provider (video tag fallback)", () => {
       { url: "https://cdn.example.com/interview.mp4", html: null, resourceKey: null },
       buildOptions({
         mediaTranscriptMode: "prefer",
-        transcriptDiarization: "openai",
+        transcriptDiarization: "elevenlabs",
       }),
     );
 
     expect(fetchTranscriptWithYtDlp).toHaveBeenCalledWith(
       expect.objectContaining({
         url: "https://cdn.example.com/interview.mp4",
-        diarization: "openai",
+        diarization: "elevenlabs",
       }),
     );
     expect(result.segments).toEqual([
@@ -116,8 +117,8 @@ describe("generic transcript provider (video tag fallback)", () => {
     ]);
     expect(result.metadata).toMatchObject({
       speakerLabels: true,
-      diarizationProvider: "openai",
-      transcriptionProvider: "openai",
+      diarizationProvider: "elevenlabs",
+      transcriptionProvider: "elevenlabs",
     });
   });
 
@@ -134,7 +135,7 @@ describe("generic transcript provider (video tag fallback)", () => {
         buildOptions({
           ytDlpPath: null,
           mediaTranscriptMode: "prefer",
-          transcriptDiarization: "openai",
+          transcriptDiarization: "elevenlabs",
         }),
       );
 
@@ -142,7 +143,7 @@ describe("generic transcript provider (video tag fallback)", () => {
         expect.objectContaining({
           ytDlpPath: null,
           url,
-          diarization: "openai",
+          diarization: "elevenlabs",
         }),
       );
       expect(result.text).toBe("yt-dlp transcript");
@@ -174,7 +175,7 @@ describe("generic transcript provider (video tag fallback)", () => {
     expect(result).toMatchObject({
       source: "yt-dlp",
       text: "yt-dlp transcript",
-      metadata: { provider: "generic", kind: "video", transcriptionProvider: "openai" },
+      metadata: { provider: "generic", kind: "video", transcriptionProvider: "elevenlabs" },
     });
   });
 

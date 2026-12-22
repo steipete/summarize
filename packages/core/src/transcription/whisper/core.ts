@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transcribeChunkedFile } from "./chunking.js";
-import { DEFAULT_SEGMENT_SECONDS, MAX_OPENAI_UPLOAD_BYTES } from "./constants.js";
+import { DEFAULT_SEGMENT_SECONDS, MAX_GROQ_UPLOAD_BYTES } from "./constants.js";
 import { transcribeWithDecodeRetry } from "./decode-retry.js";
 import {
   transcribeMediaBytesWithDiarization,
@@ -21,7 +21,7 @@ import {
   type TranscriptionRun,
   type TranscriptionSource,
 } from "./request.js";
-import type { WhisperTranscriptionResult } from "./types.js";
+import { assertDiarizationPreference, type WhisperTranscriptionResult } from "./types.js";
 import { formatBytes, wrapError } from "./utils.js";
 
 export function transcribeMediaWithWhisper({
@@ -60,14 +60,12 @@ async function transcribe(
 ): Promise<WhisperTranscriptionResult> {
   const run = createTranscriptionRun(source, options);
   const settings = run.options;
+  assertDiarizationPreference(settings.diarization);
   if (settings.diarization) {
     const request = {
       mediaType: source.mediaType,
       filename: source.filename,
-      preference: settings.diarization,
       elevenlabsApiKey: settings.elevenlabsApiKey ?? null,
-      openaiApiKey: settings.openaiApiKey,
-      env: settings.env,
       totalDurationSeconds: settings.totalDurationSeconds,
       onProgress: settings.onProgress,
     };
@@ -149,7 +147,7 @@ async function transcribeGroqFileFirst(
   chunking: TranscriptionChunking,
 ): Promise<WhisperTranscriptionResult> {
   const stat = await fs.stat(source.filePath);
-  if (stat.size <= MAX_OPENAI_UPLOAD_BYTES) {
+  if (stat.size <= MAX_GROQ_UPLOAD_BYTES) {
     const bytes = new Uint8Array(await fs.readFile(source.filePath));
     try {
       const text = await transcribeWithGroq(

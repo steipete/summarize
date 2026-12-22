@@ -1,20 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 
 describe("transcription/whisper openai", () => {
-  it("calls OpenAI Whisper and preserves/ensures a filename extension", async () => {
+  it("calls GPT-Transcribe and preserves/ensures a filename extension", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const body = init?.body as unknown;
       expect(body).toBeInstanceOf(FormData);
 
       const form = body as FormData;
-      expect(form.get("model")).toBe("whisper-1");
+      expect(form.get("model")).toBe("gpt-transcribe");
+      expect(form.has("language")).toBe(false);
+      expect(form.has("languages[]")).toBe(false);
+      expect(form.has("response_format")).toBe(false);
 
       const file = form.get("file") as unknown as { name?: unknown };
       expect(file).toBeTruthy();
       expect(typeof file.name).toBe("string");
       expect(file.name).toBe("clip.mp4");
 
-      return new Response(JSON.stringify({ text: "hello" }), {
+      return new Response(JSON.stringify({ text: " hello ", languages: [{ code: "en" }] }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -42,6 +45,18 @@ describe("transcription/whisper openai", () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+
+  it.each([
+    { baseUrl: "https://api.openai.com/v1/", model: "gpt-transcribe", usdPerMinute: 0.0045 },
+    { baseUrl: "https://api.openai.com.example.org/v1", model: "whisper-1", usdPerMinute: 0.006 },
+    { baseUrl: "http://localhost:8123/v1", model: "whisper-1", usdPerMinute: 0.006 },
+  ])("keeps model and price aligned for $baseUrl", async ({ baseUrl, model, usdPerMinute }) => {
+    const { resolveOpenAiTranscription } = await import("../packages/core/src/openai/base-url.js");
+    expect(resolveOpenAiTranscription({ explicitBaseUrl: baseUrl })).toMatchObject({
+      model,
+      usdPerMinute,
+    });
   });
 
   it.each([
@@ -76,9 +91,12 @@ describe("transcription/whisper openai", () => {
       expectedUrl: "https://api.openai.com/v1/audio/transcriptions",
     },
   ])("$label", async ({ env, expectedUrl }) => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input.toString();
       expect(url).toBe(expectedUrl);
+      expect((init?.body as FormData).get("model")).toBe(
+        expectedUrl.startsWith("https://api.openai.com/") ? "gpt-transcribe" : "whisper-1",
+      );
       return new Response(JSON.stringify({ text: "ok" }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -133,7 +151,7 @@ describe("transcription/whisper openai", () => {
 
       expect(result.text).toBeNull();
       expect(result.provider).toBe("openai");
-      expect(result.error?.message).toContain("empty text");
+      expect(result.error?.message).toContain("missing text");
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

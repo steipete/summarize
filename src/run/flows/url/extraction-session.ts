@@ -139,7 +139,7 @@ export function createUrlExtractionSession({
               format: options.format,
               markdownMode: options.markdownMode ?? null,
               transcriptTimestamps: options.transcriptTimestamps ?? false,
-              transcriptDiarization: options.transcriptDiarization ?? null,
+              transcriptDiarization: options.transcriptDiarization ? "elevenlabs" : null,
               speakerIdentification: speakers
                 ? {
                     sourceKey: speakers.sourceKey,

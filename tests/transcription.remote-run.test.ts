@@ -117,6 +117,16 @@ describe("source-aware remote transcription", () => {
     expect(run.notes.join(" ")).toContain("Skipping FAL transcription");
   });
 
+  it("keeps an oversized video intact and skips ineligible audio-only fallbacks", async () => {
+    mocks.stat.mockResolvedValue({ size: 25_000_001 });
+    const run = createRun({ openaiApiKey: "test", falApiKey: "test" });
+    run.source.mediaType = "video/mp4";
+    const result = await transcribeWithRemoteFallbacks(run, chunking);
+    expect(result.error?.message).toContain("Install ffmpeg");
+    expect(mocks.readFile).not.toHaveBeenCalled();
+    expect(mocks.fal).not.toHaveBeenCalled();
+  });
+
   it("treats a failed chunk result as terminal instead of retrying another provider", async () => {
     mocks.ffmpeg.mockResolvedValue(true);
     const failure = new Error("chunk failed");

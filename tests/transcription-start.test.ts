@@ -3,6 +3,7 @@ import { resolveTranscriptionConfig } from "../packages/core/src/content/transcr
 import { ASSEMBLYAI_TRANSCRIPTION_MODEL_ID } from "../packages/core/src/transcription/whisper/assemblyai.js";
 
 const whisperMock = vi.hoisted(() => ({
+  ELEVENLABS_DIARIZATION_MODEL: "scribe_v2",
   isWhisperCppReady: vi.fn(),
   resolveWhisperCppModelNameForDisplay: vi.fn(),
 }));
@@ -80,6 +81,29 @@ describe("transcription startup", () => {
     expect(startInfo.modelId).toBe("onnx/parakeet");
   });
 
+  it("reports the actual custom endpoint transcription model", async () => {
+    whisperMock.isWhisperCppReady.mockResolvedValue(false);
+    const info = await resolveTranscriptionStartInfo({
+      env: { OPENAI_WHISPER_BASE_URL: "https://proxy.example/v1" },
+      openaiApiKey: "test",
+    });
+    expect(info.modelId).toBe("whisper-1");
+  });
+
+  it("auto diarization requires ElevenLabs and advertises only Scribe", async () => {
+    const options = { env: {}, openaiApiKey: "test", diarization: "auto" as const };
+    expect(await resolveTranscriptionStartInfo(options)).toMatchObject({
+      providerHint: "unknown",
+      modelId: null,
+    });
+    expect(
+      await resolveTranscriptionStartInfo({
+        ...options,
+        transcription: { elevenlabsApiKey: "test" },
+      }),
+    ).toMatchObject({ providerHint: "elevenlabs", modelId: "elevenlabs/scribe_v2" });
+  });
+
   it("reports openai->fal when both keys present", async () => {
     whisperMock.isWhisperCppReady.mockResolvedValue(false);
     whisperMock.resolveWhisperCppModelNameForDisplay.mockResolvedValue(null);
@@ -93,7 +117,7 @@ describe("transcription startup", () => {
 
     expect(startInfo.availability.hasAnyProvider).toBe(true);
     expect(startInfo.providerHint).toBe("openai->fal");
-    expect(startInfo.modelId).toBe("whisper-1->fal-ai/wizper");
+    expect(startInfo.modelId).toBe("gpt-transcribe->fal-ai/wizper");
   });
 
   it("reports Gemini when only a Gemini key is present", async () => {
@@ -165,7 +189,7 @@ describe("transcription startup", () => {
 
     expect(startInfo.providerHint).toBe("groq->assemblyai->gemini->openai");
     expect(startInfo.modelId).toBe(
-      `groq/whisper-large-v3-turbo->${ASSEMBLYAI_TRANSCRIPTION_MODEL_ID}->google/gemini-2.5-flash->whisper-1`,
+      `groq/whisper-large-v3-turbo->${ASSEMBLYAI_TRANSCRIPTION_MODEL_ID}->google/gemini-2.5-flash->gpt-transcribe`,
     );
   });
 

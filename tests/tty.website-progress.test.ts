@@ -177,12 +177,12 @@ describe("tty website progress", () => {
       url: "https://podcasts.example/episode",
       service: "podcast",
       providerHint: "openai",
-      modelId: "whisper-1",
+      modelId: "gpt-transcribe",
       totalDurationSeconds: 3600,
       parts: 6,
     });
     expect(setText).toHaveBeenLastCalledWith(
-      expect.stringContaining("Transcribing (podcast, Whisper/OpenAI, whisper-1"),
+      expect.stringContaining("Transcribing (podcast, OpenAI, gpt-transcribe"),
     );
 
     vi.setSystemTime(288_000);
@@ -225,11 +225,11 @@ describe("tty website progress", () => {
       url: "https://podcasts.example/episode",
       service: "podcast",
       providerHint: "openai->fal",
-      modelId: "whisper-1->fal-ai/wizper",
+      modelId: "gpt-transcribe->fal-ai/wizper",
       totalDurationSeconds: 44,
       parts: null,
     });
-    expect(setText).toHaveBeenLastCalledWith(expect.stringContaining("Whisper/OpenAI, whisper-1"));
+    expect(setText).toHaveBeenLastCalledWith(expect.stringContaining("OpenAI, gpt-transcribe"));
     expect(setText).toHaveBeenLastCalledWith(expect.not.stringContaining("FAL"));
     expect(setText).toHaveBeenLastCalledWith(expect.stringContaining("44s"));
 

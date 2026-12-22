@@ -2,6 +2,8 @@ import { isFfmpegAvailable, transcodeBytesToMp3 } from "./ffmpeg.js";
 import type { ProviderResult, TranscriptionBytes } from "./request.js";
 import { wrapError } from "./utils.js";
 
+export class EmptyTranscriptError extends Error {}
+
 export function isMediaDecodeError(error: Error): boolean {
   const msg = error.message.toLowerCase();
   return (
@@ -35,7 +37,7 @@ export async function transcribeWithDecodeRetry({
   try {
     const text = await transcribe(source);
     if (text) return success(text);
-    failure = new Error(`${label} transcription returned empty text`);
+    failure = new EmptyTranscriptError(`${label} transcription returned empty text`);
   } catch (error) {
     failure = wrapError(`${label} transcription failed`, error);
   }
@@ -51,7 +53,9 @@ export async function transcribeWithDecodeRetry({
         };
         const text = await transcribe(converted);
         if (text) return success(text, converted);
-        failure = new Error(`${label} transcription returned empty text after ffmpeg transcode`);
+        failure = new EmptyTranscriptError(
+          `${label} transcription returned empty text after ffmpeg transcode`,
+        );
         source = converted;
       } catch (error) {
         notes.push(
