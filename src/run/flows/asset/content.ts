@@ -21,18 +21,18 @@ export function readAssetText(attachment: AssetAttachment) {
 export async function convertAssetToMarkdown(
   ctx: AssetConversionContext,
   attachment: AssetAttachment,
-  bytes: Uint8Array,
 ) {
+  if (!attachment.bytes) throw new CliError("error.preprocessMissingBytes");
   if (!hasUvxCli(ctx.env)) {
     throw withUvxTip(
-      new CliError("error.preprocessMissing", { mediaType: String(attachment.mediaType) }),
+      new CliError("error.preprocessMissing", { mediaType: attachment.mediaType }),
       ctx.env,
     );
   }
   let converted: Awaited<ReturnType<typeof convertToMarkdownWithMarkitdown>>;
   try {
     converted = await convertToMarkdownWithMarkitdown({
-      bytes,
+      bytes: attachment.bytes,
       filenameHint: attachment.filename,
       mediaTypeHint: attachment.mediaType,
       uvxCommand: ctx.envForRun.UVX_PATH,
@@ -44,8 +44,8 @@ export async function convertAssetToMarkdown(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new CliError("error.preprocessFailed", {
-      mediaType: String(attachment.mediaType),
-      message: String(message),
+      mediaType: attachment.mediaType,
+      message,
     });
   }
   assertTextSize(Buffer.byteLength(converted.markdown, "utf8"), "markdown");

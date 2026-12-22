@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { transcribeWithOnnxCli, transcribeWithOnnxCliFile } from "../onnx-cli.js";
-import { resolveOnnxModelPreference } from "./preferences.js";
+import {
+  resolvePreferredOnnxModel,
+  transcribeWithOnnxCli,
+  transcribeWithOnnxCliFile,
+} from "../onnx-cli.js";
 import { emitInitialProgress, type TranscriptionRun } from "./request.js";
 import type { WhisperTranscriptionResult } from "./types.js";
 import { ensureWhisperFilenameExtension, wrapError } from "./utils.js";
@@ -13,7 +16,7 @@ export async function transcribeWithLocalOnnx(
   run: TranscriptionRun,
 ): Promise<WhisperTranscriptionResult | null> {
   const { source, options, notes } = run;
-  const model = resolveOnnxModelPreference(options.env);
+  const model = resolvePreferredOnnxModel(options.env);
   if (!model) return null;
   const request = {
     model,
@@ -42,19 +45,19 @@ export async function transcribeWithLocalWhisper(
   const { source, options, notes } = run;
   if (!(await isWhisperCppReady(options.env))) return null;
   if (source.kind === "file") emitInitialProgress(run);
-  const tempFile =
-    source.kind === "bytes"
-      ? join(
+  const filePath =
+    source.kind === "file"
+      ? source.filePath
+      : join(
           tmpdir(),
           `summarize-whisper-local-${randomUUID()}-${ensureWhisperFilenameExtension(source.filename?.trim() ? basename(source.filename.trim()) : "media", source.mediaType)}`,
-        )
-      : null;
+        );
   try {
-    if (tempFile && source.kind === "bytes") await fs.writeFile(tempFile, source.bytes);
+    if (source.kind === "bytes") await fs.writeFile(filePath, source.bytes);
     let result: WhisperTranscriptionResult;
     try {
       result = await transcribeWithWhisperCppFile({
-        filePath: source.kind === "file" ? source.filePath : tempFile!,
+        filePath,
         mediaType: source.mediaType,
         totalDurationSeconds: options.totalDurationSeconds,
         onProgress: options.onProgress,
@@ -74,6 +77,6 @@ export async function transcribeWithLocalWhisper(
       notes.push(`whisper.cpp failed; falling back to remote Whisper: ${result.error.message}`);
     return null;
   } finally {
-    if (tempFile) await fs.unlink(tempFile).catch(() => {});
+    if (source.kind === "bytes") await fs.unlink(filePath).catch(() => {});
   }
 }

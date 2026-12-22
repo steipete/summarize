@@ -1,4 +1,3 @@
-export { sumNumbersOrNull } from "../shared/numbers.js";
 export { resolveTargetCharacters } from "../shared/summary-length.js";
 
 export function formatOptionalString(value: string | null | undefined): string {

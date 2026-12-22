@@ -7,6 +7,7 @@ import {
   messageText,
   parseSse,
   providerHttpError,
+  providerStreamError,
   safeJsonObject,
   type DirectStreamEvent,
   type ProviderStreamOptions,
@@ -83,6 +84,8 @@ export async function* streamGoogle(
   const toolCalls: ToolCall[] = [];
   for await (const event of parseSse(response)) {
     const payload = safeJsonObject(event.data);
+    const streamError = providerStreamError(event.event, payload, "Google stream failed.");
+    if (streamError) throw streamError;
     const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
     for (const rawCandidate of candidates) {
       if (!rawCandidate || typeof rawCandidate !== "object") continue;

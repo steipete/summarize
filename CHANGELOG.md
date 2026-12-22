@@ -1,9 +1,57 @@
 # Changelog
 
-## 0.26.2 - Unreleased
+## 0.29.3 - Unreleased
 
-- Update stabilized extraction, provider, media, browser-test, and Oxc dependencies while retaining the Node 24 floor and security patches. Thanks @dependabot!
+- YouTube: keep Apify tokens out of request URLs by sending them in the Authorization header (#579, thanks @ofri-peretz).
+
+## 0.29.2 - 2026-12-21
+
+**Highlights:** Podcast episodes with published Podcasting 2.0 JSON transcripts now retain speaker names and timestamps without audio transcription. This release also includes two minimatch security fixes for extension tooling.
+
+- Podcasts: use published Podcasting 2.0 JSON transcripts with speaker names and timestamps instead of falling back to audio transcription (#611, thanks @kvnloo).
+- Security: pin minimatch 11.0.13 in extension tooling to address GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 (#615).
+- Maintenance: update provider, media, browser, and build dependencies after the seven-day hold, including the grouped updates from #610.
+
+## 0.29.1 - 2026-12-12
+
+**Highlights:** Select GPT-6.3 Astra in the CLI or browser, see provider errors in Direct mode, and get security fixes for css-what.
+
+- OpenAI: select GPT-6.3 Astra in the CLI or browser picker with built-in pricing, reasoning checks, and Fast support. Existing model pins and defaults are unchanged.
+- Browser Direct mode: surface provider stream errors instead of returning empty answers or executing incomplete tool calls for Anthropic, Google, and OpenAI-compatible providers (#598, thanks @SebTardif).
+- OpenRouter: align Direct Auto and CLI Markdown fallbacks with the native OpenAI Luna default, preserving explicit pins and custom Direct endpoints and disabling reasoning for Luna tool calls (#601, thanks @Anandb71).
+- Security: require patched css-what across all selector consumers to prevent selector injection and stack exhaustion on deeply nested selectors.
+- Maintenance: refresh stabilized provider, HTTP, media, browser-test, Oxc, and GitHub Actions dependencies; replace the Windows escaping backport with patched upstream cross-spawn while retaining Node 24 and the seven-day adoption hold (#596, #597, thanks @dependabot).
+
+## 0.29.0 - 2026-12-09
+
+**Highlights:** Manual page summaries from the browser context menu, persistent CLI request timeouts, and reliable configured slide extraction defaults.
+
+- Browser: add a localized page context-menu action that opens the panel for one manual summary without changing Auto, with tab/navigation guards (#509, thanks @BlackHoleExelion).
+
+- Daemon slides: inherit numeric extraction defaults from config while preserving request overrides, explicit browser/API OCR opt-in, and confined artifact paths (#590, thanks @cmce6171).
+
+- CLI config: support a persistent request `timeout`, with explicit `--timeout` flags taking precedence and the two-minute default preserved (#578, thanks @curtisholtt).
+
+## 0.28.0 - 2026-12-05
+
+**Highlights:** Current OpenAI and Claude models, cheaper OpenAI defaults, reliable browser summaries, and local-document extraction.
+
+- Models: add GPT-6.2 Astra/Sol, GPT-6.1 Terra, and Claude Fable 5.2, Opus 5.5, and Haiku 5.5 with current pricing, limits, reasoning controls, and browser picker entries; preserve Sonnet 5.5 defaults and older served model configs.
+- Defaults: use GPT-6 Luna for OpenAI auto summaries and direct browser requests, and GPT-6.2 Sol for fast presets before GPT-5 mini retires; route browser GPT-6 tool calls through Responses.
+- Models: omit retired Claude models from the picker and document upcoming OpenAI retirements.
+
+- CLI extraction: support local text, Office documents, and stdin; preserve piped-input identity and honor character limits for local files and direct media while retaining full transcripts for summaries and caches (#586, #588, thanks @officialasishkumar).
+
+## 0.27.0 - 2026-12-05
+
+**Highlights:** Sonnet 5.5 defaults across CLI and browser requests, Windows command-injection and RSA security fixes, and reliable localized elapsed-time metrics.
+
+- Anthropic: replace the retired Sonnet 4.5 defaults with Sonnet 5.5 and adapt CLI, document, and direct browser requests to its thinking and sampling requirements (#582).
+- Security: backport cross-spawn's Windows command/argument-injection fixes while preserving the seven-day dependency hold, and update stabilized node-forge to reject unsupported RSA private keys.
 - Preserve localized elapsed-time metrics with the updated ICU parser by using explicit measure-unit skeletons in all 14 locales.
+- Maintenance: update stabilized provider, HTTP, media, localization, browser typings, and Oxc/test dependencies while retaining Node 24 and security overrides (#580, thanks @dependabot).
+- Update stabilized extraction, provider, media, browser-test, and Oxc dependencies while retaining the Node 24 floor and security patches. Thanks @dependabot!
+- Docs: add a local Rapid-MLX example for the OpenAI-compatible provider (#581, thanks @raullenchai).
 
 ## 0.26.1 - 2026-11-15
 

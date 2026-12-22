@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import JSON5 from "json5";
-import { execCliWithInput } from "../cli-exec.js";
+import { execCliWithInput, hasAnyFlag } from "../cli-exec.js";
 import { parseDevinOutputFromAtif } from "../cli-provider-output.js";
 import type { CliRunResult, ResolvedCliRunOptions } from "./types.js";
 
@@ -43,10 +43,6 @@ const DEVIN_ALL_TOOLS = [
 
 // i18n-ignore: matches Devin CLI's own onboarding banner text
 const DEVIN_BANNER_LINE = /welcome to devin cli/i;
-
-function hasAnyFlag(args: string[], flags: string[]): boolean {
-  return args.some((arg) => flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`)));
-}
 
 function devinHomeDir(env: Record<string, string | undefined>): string {
   return env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
@@ -244,26 +240,20 @@ export async function runDevinCli(options: ResolvedCliRunOptions): Promise<CliRu
               : {}),
           }
         : options.env;
-    const { stdout } = await execCliWithInput({
-      execFileImpl: options.execFileImpl,
-      cmd: options.binary,
+    const stdout = await execCliWithInput({
+      ...options,
       args,
-      input: "",
-      timeoutMs: options.timeoutMs,
       env,
       cwd: isolatedCwd ?? options.cwd,
-      signal: options.signal,
     });
     const atifRaw = await fs.readFile(atifPath, "utf8").catch(() => "");
     if (atifRaw.trim()) {
-      const parsed = (() => {
-        try {
-          return parseDevinOutputFromAtif(atifRaw);
-        } catch {
-          return null;
-        }
-      })();
-      if (parsed?.text) return parsed;
+      try {
+        const result = parseDevinOutputFromAtif(atifRaw);
+        if (result.text) return result;
+      } catch {
+        // An interrupted export may contain incomplete JSON.
+      }
     }
     // Only trusted-mode stdout is a usable fallback: an isolated run has a
     // fresh home, which prints a "Welcome to Devin CLI!" banner on every run.

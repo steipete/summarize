@@ -253,13 +253,17 @@ describe("sidepanel summary stream runtime", () => {
 
     capturedOptions?.onRememberUrl?.("https://example.com/remember");
     capturedOptions?.onSummaryFromCache?.(null);
-    capturedOptions?.onMetrics?.("summary");
+    capturedOptions?.onMetrics?.("summary", undefined);
+    capturedOptions?.onMetrics?.("detailed", []);
 
     expect(calls.rememberUrl).toHaveBeenCalledWith("https://example.com/remember");
     expect(calls.handleSummaryFromCache).toHaveBeenCalledWith(null);
     expect(calls.headerArmProgress).not.toHaveBeenCalled();
     expect(calls.headerStopProgress).not.toHaveBeenCalled();
-    expect(calls.refreshSummaryMetrics).toHaveBeenCalledWith("summary", undefined);
+    expect(calls.refreshSummaryMetrics.mock.calls).toEqual([
+      ["summary", undefined],
+      ["detailed", []],
+    ]);
   });
 
   it("keeps prior meta fields when partial metadata arrives", () => {

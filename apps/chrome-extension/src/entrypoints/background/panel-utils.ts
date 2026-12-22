@@ -1,17 +1,16 @@
+import { buildSlideTextFallback } from "@steipete/summarize-core/slides";
 import type { OptionsTab } from "../../lib/options-tabs";
 import { isPanelContentUrl } from "../../lib/panel-url";
-import type { SummaryLength } from "../../lib/runtime-contracts";
 import {
-  buildSlideTextFallback,
-  parseTranscriptTimedText,
-  type SlideTimelineEntry,
+  createTimeline,
+  formatSlideTimestamp,
+  resolveSlidesLengthArg,
 } from "../../lib/slides-text";
 
 const optionsWindowSize = { width: 940, height: 680 };
 const optionsWindowMin = { width: 820, height: 560 };
 const optionsWindowMargin = 20;
 const MAX_SLIDE_OCR_CHARS = 8000;
-const SUMMARY_LENGTHS = new Set(["short", "medium", "long", "xl", "xxl"]);
 
 export type SlidesPayload = {
   sourceUrl: string;
@@ -27,49 +26,6 @@ export type SlidesPayload = {
   }>;
 };
 
-export function formatSlideTimestamp(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(safe / 3600);
-  const m = Math.floor((safe % 3600) / 60);
-  const s = safe % 60;
-  const mm = m.toString().padStart(2, "0");
-  const ss = s.toString().padStart(2, "0");
-  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
-}
-
-function resolveLengthArg(
-  length: string | null | undefined,
-): { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number } {
-  const normalized = (length ?? "").trim().toLowerCase();
-  if (SUMMARY_LENGTHS.has(normalized)) {
-    return { kind: "preset", preset: normalized as SummaryLength };
-  }
-  const custom = normalized.match(/^(\d+(?:\.\d+)?)(k|m)?$/);
-  if (!custom) return { kind: "preset", preset: "medium" };
-  const value = Number(custom[1]);
-  if (!Number.isFinite(value) || value <= 0) return { kind: "preset", preset: "medium" };
-  const unit = custom[2] ?? "";
-  const multiplier = unit === "m" ? 1_000_000 : unit === "k" ? 1_000 : 1;
-  return { kind: "chars", maxCharacters: Math.round(value * multiplier) };
-}
-
-function buildTranscriptSlidesText(
-  slides: SlidesPayload,
-  length: string | null | undefined,
-): Map<number, string> {
-  if (parseTranscriptTimedText(slides.transcriptTimedText).length === 0) return new Map();
-  const timeline: SlideTimelineEntry[] = slides.slides.map((slide) => ({
-    index: slide.index,
-    timestamp: Number.isFinite(slide.timestamp) ? slide.timestamp : Number.NaN,
-  }));
-  const lengthArg = resolveLengthArg(length);
-  return buildSlideTextFallback({
-    slides: timeline,
-    transcriptTimedText: slides.transcriptTimedText ?? null,
-    lengthArg,
-  });
-}
-
 export function buildSlidesText(
   slides: SlidesPayload | null,
   allowOcr: boolean,
@@ -78,14 +34,18 @@ export function buildSlidesText(
   if (!slides || slides.slides.length === 0) return null;
   let remaining = MAX_SLIDE_OCR_CHARS;
   const lines: string[] = [];
-  const transcriptTextBySlide = buildTranscriptSlidesText(slides, length);
+  const transcriptTextBySlide = slides.transcriptTimedText
+    ? buildSlideTextFallback({
+        slides: createTimeline(slides.slides),
+        transcriptTimedText: slides.transcriptTimedText,
+        lengthArg: resolveSlidesLengthArg(length ?? "", "medium"),
+      })
+    : null;
   for (const slide of slides.slides) {
     const text =
-      (allowOcr ? slide.ocrText?.trim() : "") || transcriptTextBySlide.get(slide.index)?.trim();
+      (allowOcr ? slide.ocrText?.trim() : "") || transcriptTextBySlide?.get(slide.index)?.trim();
     if (!text) continue;
-    const timestamp = Number.isFinite(slide.timestamp)
-      ? formatSlideTimestamp(slide.timestamp)
-      : null;
+    const timestamp = formatSlideTimestamp(slide.timestamp);
     const label = timestamp ? `@ ${timestamp}` : "";
     const entry = `Slide ${slide.index} ${label}:\n${text}`.trim();
     if (entry.length > remaining && lines.length > 0) break;
@@ -138,7 +98,10 @@ export async function openOptionsWindow(tab?: OptionsTab) {
   void chrome.runtime.openOptionsPage();
 }
 
-export async function getActiveTab(windowId?: number): Promise<chrome.tabs.Tab | null> {
+export async function getActiveTab(
+  windowId?: number,
+  requireActive = false,
+): Promise<chrome.tabs.Tab | null> {
   const query =
     typeof windowId === "number"
       ? { active: true, windowId }
@@ -147,6 +110,7 @@ export async function getActiveTab(windowId?: number): Promise<chrome.tabs.Tab |
   if (isPanelContentUrl(activeTab?.url)) {
     return activeTab;
   }
+  if (requireActive) return null;
 
   const fallbackTabs = await chrome.tabs.query(
     typeof windowId === "number" ? { windowId } : { currentWindow: true },

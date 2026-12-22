@@ -4,7 +4,28 @@ import { fileURLToPath } from "node:url";
 
 declare const __dirname: string | undefined;
 
-export const FALLBACK_VERSION = "0.26.1";
+export const FALLBACK_VERSION = "0.29.2";
+
+function moduleDirectory(importMetaUrl?: string): string {
+  if (typeof importMetaUrl === "string" && importMetaUrl.trim()) {
+    try {
+      return path.dirname(fileURLToPath(importMetaUrl));
+    } catch {
+      // Bundled entrypoints can have a non-file module URL.
+    }
+  }
+  return typeof __dirname === "string" && __dirname ? __dirname : process.cwd();
+}
+
+function* ancestors(startDir: string) {
+  let dir = startDir;
+  for (let depth = 0; depth < 10; depth++) {
+    yield dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+}
 
 export function resolvePackageVersion(importMetaUrl?: string): string {
   const injected =
@@ -13,22 +34,8 @@ export function resolvePackageVersion(importMetaUrl?: string): string {
       : "";
   if (injected.length > 0) return injected;
 
-  const startDir = (() => {
-    if (typeof importMetaUrl === "string" && importMetaUrl.trim().length > 0) {
-      try {
-        return path.dirname(fileURLToPath(importMetaUrl));
-      } catch {
-        // ignore
-      }
-    }
-
-    if (typeof __dirname === "string" && __dirname.length > 0) return __dirname;
-
-    return process.cwd();
-  })();
-  let dir = startDir;
-
-  for (let i = 0; i < 10; i += 1) {
+  const startDir = moduleDirectory(importMetaUrl);
+  for (const dir of ancestors(startDir)) {
     const candidate = path.join(dir, "package.json");
     try {
       const raw = fs.readFileSync(candidate, "utf8");
@@ -37,22 +44,15 @@ export function resolvePackageVersion(importMetaUrl?: string): string {
         return json.version.trim();
       }
     } catch {
-      // ignore
+      // Continue past missing or malformed manifests.
     }
-
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
   }
 
   return FALLBACK_VERSION;
 }
 
-function truncateSha(sha: string, length = 8): string {
-  const trimmed = sha.trim();
-  if (!trimmed) return "";
-  if (trimmed.length <= length) return trimmed;
-  return trimmed.slice(0, length);
+function truncateSha(sha: string): string {
+  return sha.trim().slice(0, 8);
 }
 
 function readShortSha(filePath: string): string | null {
@@ -69,7 +69,7 @@ function resolveGitCommonDir(gitDir: string): string {
     const raw = fs.readFileSync(path.join(gitDir, "commondir"), "utf8").trim();
     if (raw) return path.isAbsolute(raw) ? raw : path.resolve(gitDir, raw);
   } catch {
-    // ignore
+    // A normal checkout stores refs directly under its Git directory.
   }
 
   return gitDir;
@@ -102,7 +102,7 @@ function resolveGitRef(gitDir: string, ref: string): string | null {
         }
       }
     } catch {
-      // ignore
+      // A worktree can have packed refs only in the common directory.
     }
   }
 
@@ -120,8 +120,7 @@ function resolveGitShaFromGitDir(gitDir: string): string | null {
 
   if (!head) return null;
   if (!head.startsWith("ref:")) {
-    const sha = truncateSha(head);
-    return sha.length > 0 ? sha : null;
+    return truncateSha(head);
   }
 
   const ref = head.replace(/^ref:\s*/i, "").trim();
@@ -129,21 +128,12 @@ function resolveGitShaFromGitDir(gitDir: string): string | null {
   return resolveGitRef(gitDir, ref);
 }
 
-function findNearestPackageRoot(startDir: string): string | null {
-  let dir = startDir;
-  for (let i = 0; i < 10; i += 1) {
-    try {
-      if (fs.statSync(path.join(dir, "package.json")).isFile()) return dir;
-    } catch {
-      // ignore
-    }
-
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
+function statIfReadable(file: string) {
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
   }
-
-  return null;
 }
 
 export function resolveGitSha(importMetaUrl?: string): string | null {
@@ -153,48 +143,35 @@ export function resolveGitSha(importMetaUrl?: string): string | null {
       : "";
   if (injected.length > 0) return truncateSha(injected);
 
-  const startDir = (() => {
-    if (typeof importMetaUrl === "string" && importMetaUrl.trim().length > 0) {
-      try {
-        return path.dirname(fileURLToPath(importMetaUrl));
-      } catch {
-        // ignore
-      }
-    }
+  const startDir = moduleDirectory(importMetaUrl);
 
-    if (typeof __dirname === "string" && __dirname.length > 0) return __dirname;
-
-    return process.cwd();
-  })();
-
-  const packageRoot = typeof importMetaUrl === "string" ? findNearestPackageRoot(startDir) : null;
-  let dir = startDir;
-  for (let i = 0; i < 10; i += 1) {
+  for (const dir of ancestors(startDir)) {
     const dotGit = path.join(dir, ".git");
-    try {
-      const stat = fs.statSync(dotGit);
-      if (stat.isDirectory()) {
-        const sha = resolveGitShaFromGitDir(dotGit);
-        if (sha) return sha;
-      } else if (stat.isFile()) {
-        // Worktrees/submodules can have a file with: `gitdir: /path/to/actual/dir`
-        const txt = fs.readFileSync(dotGit, "utf8");
-        const match = txt.match(/gitdir:\s*(.+)\s*$/i);
-        const gitDir = match?.[1]?.trim();
-        if (gitDir) {
-          const resolved = path.isAbsolute(gitDir) ? gitDir : path.resolve(dir, gitDir);
-          const sha = resolveGitShaFromGitDir(resolved);
+    const stat = statIfReadable(dotGit);
+    if (stat?.isDirectory()) {
+      const sha = resolveGitShaFromGitDir(dotGit);
+      if (sha) return sha;
+    } else if (stat?.isFile()) {
+      try {
+        const pointer = fs
+          .readFileSync(dotGit, "utf8")
+          .match(/gitdir:\s*(.+)\s*$/i)?.[1]
+          ?.trim();
+        if (pointer) {
+          const sha = resolveGitShaFromGitDir(path.resolve(dir, pointer));
           if (sha) return sha;
         }
+      } catch {
+        // An unreadable worktree pointer cannot supply a SHA.
       }
-    } catch {
-      // ignore
     }
 
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    if (packageRoot && dir === packageRoot) break;
-    dir = parent;
+    // A dependency must never report the Git SHA of its enclosing project.
+    if (
+      typeof importMetaUrl === "string" &&
+      statIfReadable(path.join(dir, "package.json"))?.isFile()
+    )
+      break;
   }
 
   return null;

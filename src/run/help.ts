@@ -233,11 +233,7 @@ export function buildProgram(locale: CliLocale = "en") {
         ),
       ),
     )
-    .option(
-      "--extract",
-      t("print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported"),
-      false,
-    )
+    .option("--extract", t("help.option.extract"), false)
     .addOption(
       new Option("--extract-only", t("help.option.deprecated.alias.for.extract")).hideHelp(),
     )
@@ -366,8 +362,8 @@ ${heading(t("examples"))}
   ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize slides "https://www.youtube.com/watch?v=..." --render auto')} ${dim(`# ${t("slides.only.mode.with.inline.thumbnails")}`)}
   ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ "summarize transcriber setup")} ${dim(`# ${t("configure.local.onnx.transcription.parakeet.canary")}`)}
   ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ "summarize status")} ${dim(`# ${t("show.configured.and.usable.model.providers")}`)}
-  ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --length 20k --max-output-tokens 2k --timeout 2m --model openai/gpt-5-mini')}
-  ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --model openai/gpt-5.5 --fast --thinking medium')}
+  ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --length 20k --max-output-tokens 2k --timeout 2m --model openai/gpt-6-luna')}
+  ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --model openai/gpt-6.2-sol --fast --thinking medium')}
   ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --model openai/gpt-5.4 --service-tier fast --thinking low')}
   ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --model mymodel')} ${dim(`# ${t("config.preset")}`)}
   ${cmd(/* i18n-ignore: Executable CLI example; descriptions use message keys. */ 'summarize "https://example.com" --json --verbose')}

@@ -2,49 +2,36 @@ import {
   coerceSummaryWithSlides,
   interleaveSlidesIntoTranscript,
 } from "@steipete/summarize-core/slides";
-import { render as renderMarkdownAnsi } from "markdansi";
 import {
   readLastSuccessfulCliProvider,
   writeLastSuccessfulCliProvider,
 } from "../../../application/cli-fallback-state.js";
-import {
-  toUrlSummaryPresentationResolution,
-  type UrlSummaryPresentationResolution,
-} from "../../../application/url-result.js";
+import type { UrlSummaryPresentationResolution } from "../../../application/url-result.js";
 import type { ExtractedLinkContent } from "../../../content/index.js";
 import type { RunMetricsReport } from "../../../costs.js";
+import { resolveUrlSummaryExecution } from "../../../engine/web-summary.js";
 import {
-  resolveUrlSummaryExecution,
-  type UrlSummaryResolution,
-} from "../../../engine/web-summary.js";
-import { cliMessage } from "../../../locale.js";
-import { createCliTranslator, resolveCliLocaleFromEnv } from "../../../locale.js";
-import type { CliMessage } from "../../../locale.js";
+  type CliMessage,
+  cliMessage,
+  createCliTranslator,
+  resolveCliLocaleFromEnv,
+} from "../../../locale.js";
+import type { SlideExtractionResult } from "../../../slides/index.js";
 import type { FinishLabel } from "../../finish-line-types.js";
 import { buildExtractFinishLabel, writeFinishLine } from "../../finish-line.js";
 import { writeVerbose } from "../../logging.js";
-import { prepareMarkdownForTerminal } from "../../markdown.js";
-import { isRichTty, markdownRenderWidth, supportsColor } from "../../terminal.js";
+import { writeTerminalText } from "../../terminal-output.js";
 import type { UrlExtractionUi } from "./extract.js";
 import type { SlidesTerminalOutput } from "./slides-output.js";
 import { formatSourceMetricsHeader } from "./source-metrics.js";
 import { buildFinishExtras, pickModelForFinishLine } from "./summary-finish.js";
-import { writeUrlJsonOutput } from "./summary-json.js";
+import { type UrlOutput, writeUrlJsonOutput } from "./summary-json.js";
 import type { UrlFlowContext } from "./types.js";
 
-type SlidesResult = Awaited<
-  ReturnType<typeof import("../../../slides/index.js").extractSlidesForSource>
->;
-
-type ExtractedUrlOutputArgs = {
-  ctx: UrlFlowContext;
-  url: string;
-  extracted: ExtractedLinkContent;
+type ExtractedUrlOutputArgs = UrlOutput & {
   extractionUi: UrlExtractionUi;
-  prompt: string;
-  effectiveMarkdownMode: "off" | "auto" | "llm" | "readability";
   transcriptionCostLabel: string | null;
-  slides?: SlidesResult | null;
+  slidesOutput?: SlidesTerminalOutput | null;
 };
 
 async function writeUrlMetricsFinishLine({
@@ -89,21 +76,14 @@ async function writeUrlMetricsFinishLine({
   });
 }
 
-async function outputSummaryFromExtractedContent({
-  ctx,
-  url,
-  extracted,
-  extractionUi,
-  prompt,
-  effectiveMarkdownMode,
-  transcriptionCostLabel,
-  slides,
-  footerLabel,
-  verboseMessage,
-}: ExtractedUrlOutputArgs & {
-  footerLabel?: string | null;
-  verboseMessage?: string | null;
-}) {
+async function outputSummaryFromExtractedContent(
+  output: ExtractedUrlOutputArgs,
+  {
+    footerLabel,
+    verboseMessage,
+  }: Extract<UrlSummaryPresentationResolution, { kind: "use-extracted" }>,
+) {
+  const { ctx, extracted, extractionUi, transcriptionCostLabel } = output;
   const { io, flags, model, hooks } = ctx;
 
   hooks.clearProgressForStdout();
@@ -111,12 +91,7 @@ async function outputSummaryFromExtractedContent({
 
   if (flags.json) {
     const finishReport = await writeUrlJsonOutput({
-      ctx,
-      url,
-      extracted,
-      effectiveMarkdownMode,
-      prompt,
-      slides,
+      ...output,
       summary: extracted.content,
       llm: null,
     });
@@ -145,19 +120,16 @@ async function outputSummaryFromExtractedContent({
   }
 }
 
-export async function outputExtractedUrl({
-  ctx,
-  url,
-  extracted,
-  extractionUi,
-  prompt,
-  effectiveMarkdownMode,
-  transcriptionCostLabel,
-  slides,
-  slidesOutput,
-}: ExtractedUrlOutputArgs & {
-  slidesOutput?: SlidesTerminalOutput | null;
-}) {
+export async function outputExtractedUrl(output: ExtractedUrlOutputArgs) {
+  const {
+    ctx,
+    extracted,
+    extractionUi,
+    effectiveMarkdownMode,
+    transcriptionCostLabel,
+    slides,
+    slidesOutput,
+  } = output;
   const { io, flags, model, hooks } = ctx;
 
   hooks.clearProgressForStdout();
@@ -171,12 +143,7 @@ export async function outputExtractedUrl({
 
   if (flags.json) {
     const finishReport = await writeUrlJsonOutput({
-      ctx,
-      url,
-      extracted,
-      effectiveMarkdownMode,
-      prompt,
-      slides,
+      ...output,
       summary: null,
       llm: null,
     });
@@ -191,93 +158,35 @@ export async function outputExtractedUrl({
     return;
   }
 
-  const extractCandidate =
-    flags.transcriptTimestamps &&
-    extracted.transcriptTimedText &&
-    extracted.transcriptSource &&
-    extracted.content.toLowerCase().startsWith("transcript:")
-      ? /* i18n-ignore: Stable extracted-content heading, independent of interface locale. */ `Transcript:\n${extracted.transcriptTimedText}`
-      : extracted.content;
+  const timed = extracted.transcriptTimedText
+    ? /* i18n-ignore: Stable extracted-content heading, independent of interface locale. */ `Transcript:\n${extracted.transcriptTimedText}`
+    : null;
   const sourceMetricsHeader = formatSourceMetricsHeader(
     extracted.sourceMetrics,
-    resolveCliLocaleFromEnv(ctx.io.env),
+    resolveCliLocaleFromEnv(io.env),
   );
-  const extractWithMetrics = sourceMetricsHeader
-    ? `${sourceMetricsHeader}\n\n${extractCandidate}`
-    : extractCandidate;
-
-  const slideTags =
-    slides?.slides && slides.slides.length > 0
-      ? slides.slides.map((slide) => `[slide:${slide.index}]`).join("\n")
-      : "";
-
-  if (slidesOutput && slides?.slides && slides.slides.length > 0) {
-    const transcriptText = extracted.transcriptTimedText
-      ? `Transcript:\n${extracted.transcriptTimedText}`
-      : null;
-    const interleaved = transcriptText
-      ? interleaveSlidesIntoTranscript({
-          transcriptTimedText: transcriptText,
-          slides: slides.slides.map((slide) => ({
-            index: slide.index,
-            timestamp: slide.timestamp,
-          })),
-        })
-      : `${extractWithMetrics.trimEnd()}\n\n${slideTags}`;
-    const interleavedWithMetrics =
-      transcriptText && sourceMetricsHeader
-        ? `${sourceMetricsHeader}\n\n${interleaved}`
-        : interleaved;
-    await slidesOutput.renderFromText(interleavedWithMetrics);
-    hooks.restoreProgressAfterStdout?.();
-    const slideFooter = slides
-      ? [
-          createCliTranslator(resolveCliLocaleFromEnv(io.envForRun))("footer.slides", {
-            count: slides.slides.length,
+  const withHeader = (text: string) =>
+    sourceMetricsHeader ? `${sourceMetricsHeader}\n\n${text}` : text;
+  const renderSlides = slidesOutput && slides?.slides.length ? slidesOutput : null;
+  if (renderSlides && slides) {
+    const content = timed
+      ? withHeader(
+          interleaveSlidesIntoTranscript({
+            transcriptTimedText: timed,
+            slides: slides.slides.map(({ index, timestamp }) => ({ index, timestamp })),
           }),
-        ]
-      : [];
-    hooks.writeViaFooter([...extractionUi.footerParts, ...slideFooter]);
-    const report = flags.shouldComputeReport ? await hooks.buildReport() : null;
-    if (flags.metricsEnabled && report) {
-      const costUsd = await hooks.estimateCostUsd();
-      writeFinishLine({
-        stderr: io.stderr,
-        env: io.envForRun,
-        elapsedMs: Date.now() - flags.runStartedAtMs,
-        label: finishLabel,
-        model: finishModel,
-        report,
-        costUsd,
-        detailed: flags.metricsDetailed,
-        extraParts: buildFinishExtras({
-          extracted,
-          metricsDetailed: flags.metricsDetailed,
-          transcriptionCostLabel,
-        }),
-        color: flags.verboseColor,
-      });
-    }
-    return;
-  }
-
-  const renderedExtract =
-    flags.format === "markdown" && !flags.plain && isRichTty(io.stdout)
-      ? renderMarkdownAnsi(prepareMarkdownForTerminal(extractWithMetrics), {
-          width: markdownRenderWidth(io.stdout, io.env),
-          wrap: true,
-          color: supportsColor(io.stdout, io.envForRun),
-          hyperlinks: true,
-        })
-      : extractWithMetrics;
-
-  if (flags.format === "markdown" && !flags.plain && isRichTty(io.stdout)) {
-    io.stdout.write(`\n${renderedExtract.replace(/^\n+/, "")}`);
+        )
+      : `${withHeader(extracted.content).trimEnd()}\n\n${slides.slides.map((slide) => `[slide:${slide.index}]`).join("\n")}`;
+    await renderSlides.renderFromText(content);
   } else {
-    io.stdout.write(renderedExtract);
-  }
-  if (!renderedExtract.endsWith("\n")) {
-    io.stdout.write("\n");
+    const content =
+      flags.transcriptTimestamps &&
+      timed &&
+      extracted.transcriptSource &&
+      extracted.content.toLowerCase().startsWith("transcript:")
+        ? timed
+        : extracted.content;
+    writeTerminalText(io, withHeader(content), flags.format, flags.plain);
   }
   hooks.restoreProgressAfterStdout?.();
   const slideFooter = slides
@@ -296,7 +205,7 @@ export async function outputExtractedUrl({
     transcriptionCostLabel,
     label: finishLabel,
     model: finishModel,
-    clearProgress: true,
+    clearProgress: !renderSlides,
   });
 }
 
@@ -314,13 +223,11 @@ export async function executeExtractedUrlSummary({
   extracted: ExtractedLinkContent;
   prompt: string;
   onModelChosen?: ((modelId: string) => void) | null;
-  slides?: Awaited<
-    ReturnType<typeof import("../../../slides/index.js").extractSlidesForSource>
-  > | null;
+  slides?: SlideExtractionResult | null;
   slidesOutput?: SlidesTerminalOutput | null;
 }) {
   const { io, flags, hooks } = ctx;
-  const resolution = await resolveUrlSummaryExecution({
+  return resolveUrlSummaryExecution({
     ctx,
     url,
     extracted,
@@ -338,64 +245,22 @@ export async function executeExtractedUrlSummary({
         writeLastSuccessfulCliProvider({ env: io.envForRun, provider }),
     },
   });
-  return resolution;
 }
 
-export async function presentExtractedUrlSummary({
-  ctx,
-  url,
-  extracted,
-  extractionUi,
-  prompt,
-  effectiveMarkdownMode,
-  transcriptionCostLabel,
-  resolution,
-  slides,
-  slidesOutput,
-}: {
-  ctx: UrlFlowContext;
-  url: string;
-  extracted: ExtractedLinkContent;
-  extractionUi: UrlExtractionUi;
-  prompt: string;
-  effectiveMarkdownMode: "off" | "auto" | "llm" | "readability";
-  transcriptionCostLabel: string | null;
-  resolution: UrlSummaryPresentationResolution | UrlSummaryResolution;
-  slides?: Awaited<
-    ReturnType<typeof import("../../../slides/index.js").extractSlidesForSource>
-  > | null;
-  slidesOutput?: SlidesTerminalOutput | null;
-}) {
+export async function presentExtractedUrlSummary(
+  output: ExtractedUrlOutputArgs & { resolution: UrlSummaryPresentationResolution },
+) {
+  const { ctx, extracted, extractionUi, transcriptionCostLabel, slides, slidesOutput, resolution } =
+    output;
   const { io, flags, hooks } = ctx;
-  const presentationResolution =
-    resolution.kind === "summary" && "llm" in resolution
-      ? resolution
-      : toUrlSummaryPresentationResolution(resolution);
-  if (presentationResolution.kind === "use-extracted") {
-    await outputSummaryFromExtractedContent({
-      ctx,
-      url,
-      extracted,
-      extractionUi,
-      prompt,
-      effectiveMarkdownMode,
-      transcriptionCostLabel,
-      slides,
-      footerLabel: presentationResolution.footerLabel,
-      verboseMessage: presentationResolution.verboseMessage,
-    });
-    return;
+  if (resolution.kind === "use-extracted") {
+    return outputSummaryFromExtractedContent(output, resolution);
   }
-  const { normalizedSummary, summaryEmitted, summaryFromCache, llm } = presentationResolution;
+  const { normalizedSummary, summaryEmitted, summaryFromCache, llm } = resolution;
 
   if (flags.json) {
     const finishReport = await writeUrlJsonOutput({
-      ctx,
-      url,
-      extracted,
-      effectiveMarkdownMode,
-      prompt,
-      slides,
+      ...output,
       summary: normalizedSummary,
       llm: {
         provider: llm.provider,
@@ -416,8 +281,8 @@ export async function presentExtractedUrlSummary({
     return;
   }
 
-  if (slidesOutput) {
-    if (!summaryEmitted) {
+  if (!summaryEmitted) {
+    if (slidesOutput) {
       const summaryForSlides =
         slides && slides.slides.length > 0
           ? coerceSummaryWithSlides({
@@ -431,29 +296,11 @@ export async function presentExtractedUrlSummary({
             })
           : normalizedSummary;
       await slidesOutput.renderFromText(summaryForSlides);
-    }
-  } else if (!summaryEmitted) {
-    hooks.clearProgressForStdout();
-    const rendered =
-      !flags.plain && isRichTty(io.stdout)
-        ? renderMarkdownAnsi(prepareMarkdownForTerminal(normalizedSummary), {
-            width: markdownRenderWidth(io.stdout, io.env),
-            wrap: true,
-            color: supportsColor(io.stdout, io.envForRun),
-            hyperlinks: true,
-          })
-        : normalizedSummary;
-
-    if (!flags.plain && isRichTty(io.stdout)) {
-      io.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
     } else {
-      if (isRichTty(io.stdout)) io.stdout.write("\n");
-      io.stdout.write(rendered.replace(/^\n+/, ""));
+      hooks.clearProgressForStdout();
+      writeTerminalText(io, normalizedSummary, "summary", flags.plain);
+      hooks.restoreProgressAfterStdout?.();
     }
-    if (!rendered.endsWith("\n")) {
-      io.stdout.write("\n");
-    }
-    hooks.restoreProgressAfterStdout?.();
   }
 
   const report = flags.shouldComputeReport ? await hooks.buildReport() : null;

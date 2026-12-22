@@ -11,38 +11,23 @@ import type { CacheStore } from "./cache-store.js";
 export {
   buildAttachmentContentHash,
   buildExtractCacheKey,
-  buildExtractCacheKeyValue,
   buildLanguageKey,
   buildLengthKey,
   buildPromptContentHash,
   buildPromptHash,
   buildSlidesCacheKey,
-  buildSlidesCacheKeyValue,
   buildSummaryCacheKey,
-  buildSummaryCacheKeyValue,
   buildTranscriptCacheKey,
-  buildTranscriptCacheKeyValue,
   hashJson,
-  hashString,
-  hashBytes,
   normalizeContentForHash,
   extractTaggedBlock,
 } from "./cache-keys.js";
 export {
-  CACHE_FORMAT_VERSION,
   DEFAULT_CACHE_MAX_MB,
   DEFAULT_CACHE_TTL_DAYS,
-  type CacheKind,
   type CacheStats,
 } from "@steipete/summarize-core/runtime";
 export { createCacheStore, type CacheStore } from "./cache-store.js";
-
-export type CacheConfig = {
-  enabled?: boolean;
-  maxMb?: number;
-  ttlDays?: number;
-  path?: string;
-};
 
 export type CacheState = {
   mode: "default" | "bypass";
@@ -66,7 +51,7 @@ export function resolveCachePath({
 }): string | null {
   const home = resolveHomeDir(env);
   const raw = cachePath?.trim();
-  if (raw && raw.length > 0) {
+  if (raw) {
     if (raw === "~" || raw.startsWith("~/")) {
       if (!home) return null;
       const expanded = raw === "~" ? home : join(home, raw.slice(2));
@@ -87,26 +72,22 @@ export function clearCacheFiles(path: string) {
 export async function readCacheStats(path: string): Promise<CacheStats | null> {
   if (!existsSync(path)) return null;
   const counts = createEmptyCacheCounts();
-  let totalEntries: number;
+  let totalEntries = 0;
   const db = await openSqlite(path);
   try {
     try {
       db.exec("PRAGMA query_only = ON");
     } catch {
-      // ignore
+      // Older adapters may not support query_only. All statements below are reads.
     }
     const rows = db
       .prepare("SELECT kind, COUNT(*) AS count FROM cache_entries GROUP BY kind")
       .all();
     for (const row of rows as Array<{ kind?: string; count?: number }>) {
-      if (row?.kind && typeof row.count === "number" && Object.hasOwn(counts, row.kind)) {
-        counts[row.kind as CacheKind] = row.count;
-      }
+      if (typeof row.count !== "number") continue;
+      totalEntries += row.count;
+      if (row.kind && Object.hasOwn(counts, row.kind)) counts[row.kind as CacheKind] = row.count;
     }
-    const totalRow = db.prepare("SELECT COUNT(*) AS count FROM cache_entries").get() as
-      | { count?: number }
-      | undefined;
-    totalEntries = typeof totalRow?.count === "number" ? totalRow.count : 0;
   } finally {
     db.close();
   }
@@ -118,7 +99,7 @@ export async function readCacheStats(path: string): Promise<CacheStats | null> {
   };
 }
 
-export function getSqliteFileSizeBytes(path: string): number {
+function getSqliteFileSizeBytes(path: string): number {
   let total = 0;
   for (const filePath of [path, `${path}-wal`, `${path}-shm`]) {
     try {

@@ -1,125 +1,71 @@
 ---
 title: Quickstart
 kicker: get started
-summary: "Five-minute path from install to first summary."
+summary: "Check the installation, choose a model and extract or summarize your first input."
 ---
 
 # Quickstart
 
-You should already have `summarize` installed — if not, see [Install](install.md). This page goes from zero to a working summary in five minutes.
+## Check the CLI
 
-## 1. Set one provider key
-
-`summarize --model auto` works as soon as one provider key is exported. Pick whichever you have:
+[Install Summarize](install.md), then run these commands in a terminal.
 
 ```bash
-export OPENAI_API_KEY=sk-...
-# or
-export GEMINI_API_KEY=...
-# or — free models via OpenRouter
-export OPENROUTER_API_KEY=...
-summarize refresh-free   # picks working :free models
+summarize --version
+printf 'Pickup at Oak Street at 19:45.\n' | summarize - --extract --plain --metrics off
 ```
 
-The full provider list is in [LLM overview](llm.md). To skip provider selection entirely, point at a CLI provider you already have logged in:
+The second command reads stdin and prints `Pickup at Oak Street at 19:45.` It works offline without a model.
+
+## Choose a model
+
+Run `summarize status` to see the selected model, presets and available providers. To use automatic selection, configure a [provider](llm.md) such as OpenAI or Gemini. To use a [signed-in CLI](cli.md), pass its name with `--cli`.
 
 ```bash
-summarize "https://example.com" --cli claude
-summarize "https://example.com" --cli codex
+summarize "https://en.wikipedia.org/wiki/Llama" --length short
+summarize "https://en.wikipedia.org/wiki/Llama" --cli codex --length 3k
 ```
 
-## 2. Your first summary
+The default length is `long`. A numeric target such as `3k` means 3,000 characters. Short inputs can pass through unchanged. Add `--force-summary` to request a model call even for short inputs.
 
-```bash
-summarize "https://en.wikipedia.org/wiki/Llama"
-```
-
-You'll see streaming Markdown in the terminal. The default length is `long` (~4k chars); use `--length` to change it:
-
-```bash
-summarize "https://example.com/long-article" --length short
-summarize "https://example.com/long-article" --length 3k
-summarize "https://example.com/long-article" --length 30000
-```
-
-## 3. YouTube and podcasts
-
-```bash
-summarize "https://youtu.be/I845O57ZSy4"
-summarize "https://podcasts.apple.com/.../episode-..."
-```
-
-YouTube prefers official caption tracks, falls back through `youtubei`, eligible audio transcription with `yt-dlp`, and then Apify and transcribes with Whisper. Podcasts behave the same way: published transcript first, then `ffmpeg` + Whisper.
-
-Add scene-change keyframes for video:
-
-```bash
-summarize "https://youtu.be/..." --slides
-summarize "https://youtu.be/..." --slides --slides-ocr
-```
-
-### Larger collections via an agent
-
-For a conference track, course, or video archive, let an agent orchestrate the collection while
-`summarize` handles each item. With the [canonical Summarize skill](https://github.com/steipete/summarize/blob/main/.agents/skills/summarize/SKILL.md), the prompt can stay focused on the outcome:
-
-> Download all videos from the AI Engineer conference and use summarize to transcribe them.
-
-Ask for any additional deliverables you want: timestamped diarized transcripts, per-talk takeaways, a
-browsable index, or a best-of list tailored to your interests. The agent can handle discovery,
-downloads, retries, output naming, and verification before building collection-level analysis.
-
-## 4. Files and stdin
-
-```bash
-summarize ./report.pdf
-summarize ./meeting.m4a
-summarize ./diagram.png
-pbpaste | summarize -
-```
-
-PDFs and images go through `markitdown` (or the Gemini/OpenAI vision path when configured). Audio + video files take the transcription path.
-
-## 5. Extract without the LLM
-
-When you only want clean text — for piping into another tool or saving to a file — use `--extract`:
+## Extract content
 
 ```bash
 summarize "https://example.com" --extract --format md > article.md
-summarize "https://youtu.be/..." --extract --format md --markdown-mode llm
+summarize "https://youtu.be/I845O57ZSy4" --extract --youtube web --timestamps
 ```
 
-`--format md --markdown-mode llm` runs the model just enough to format the raw transcript into headings and paragraphs.
+`--extract` skips summarization. Transcription, OCR and explicit `--markdown-mode llm` conversion can still use remote services. The [extraction guide](extract-only.md) covers the output format and provider choices.
 
-## 6. JSON for scripts
+## Files and media
 
 ```bash
-summarize "https://example.com" --json --metrics detailed
+summarize ./report.pdf
+summarize ./meeting.m4a --extract
+summarize "https://youtu.be/I845O57ZSy4" --slides
 ```
 
-Returns a stable envelope with `summary`, `prompt`, `metrics`, and source metadata on stdout. Progress, prompts, and warnings always go to stderr.
+Supported models can read a PDF directly. Other models may need [MarkItDown](install.md). For [YouTube](youtube.md) and [podcasts](media.md), Summarize looks for a published transcript before trying configured transcription providers. [Slides](slides.md) from YouTube require `yt-dlp`. Add `--slides-ocr` with Tesseract installed to read text from the frames.
 
-## 7. Save defaults
+For a collection, use the [Summarize skill](https://github.com/steipete/summarize/blob/main/.agents/skills/summarize/SKILL.md) to process one item at a time.
 
-Most flags have a config-file equivalent. Stash your preferences in `~/.summarize/config.json`:
+## JSON for scripts
+
+```bash
+printf 'Oak Street\n' | summarize - --extract --json --metrics off
+```
+
+Read `extracted.content` from the JSON on stdout. Extraction sets `summary` to `null`. Progress, warnings and errors go to stderr.
+
+## Save defaults
+
+Put defaults in `~/.summarize/config.json`. Explicit flags override them.
 
 ```json
 {
   "model": "auto",
-  "output": {
-    "length": "long",
-    "language": "en"
-  },
-  "youtube": "auto",
-  "firecrawl": "auto"
+  "output": { "length": "long", "language": "en" }
 }
 ```
 
-Now `summarize "https://example.com"` runs with those defaults; flags still override on the CLI. Full schema: [Config](config.md).
-
-## What's next
-
-- Browse every flag in [Commands → summarize](commands/summarize.md).
-- Wire up a model: [LLM overview](llm.md), [Auto selection](model-auto.md), [OpenAI](openai.md).
-- Stuck site? [Website mode](website.md), [Firecrawl](firecrawl.md).
-- Pair with the browser: [Chrome extension](chrome-extension.md).
+See the [command reference](commands/summarize.md), [configuration guide](config.md) and [browser extension setup](chrome-extension.md).

@@ -10,7 +10,7 @@ export type SlideSettings = {
   minDurationSeconds: number;
 };
 
-export type SlideSettingsInput = {
+type SlideSettingsInput = {
   slides?: unknown;
   slidesOcr?: unknown;
   slidesDir?: unknown;

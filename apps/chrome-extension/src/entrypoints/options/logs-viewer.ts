@@ -1,12 +1,19 @@
 import { daemonFetch } from "../../lib/daemon-fetch";
 import { getDaemonOrigin } from "../../lib/daemon-url";
 import { readExtensionLogs } from "../../lib/extension-logs";
-import { uiNumber, uiDate, uiRelativeTime, type LocalizedText } from "../../lib/i18n";
+import { uiDate, uiRelativeTime, type LocalizedText } from "../../lib/i18n";
 import {
   setText as setUiText,
   setLocalizedAttribute as setUiAttribute,
   message as uiMessage,
 } from "../../lib/i18n";
+import { formatBytes } from "./support";
+import {
+  createViewerRefresh,
+  readViewerLimit,
+  viewerError,
+  type ViewerOptions,
+} from "./viewer-refresh";
 
 type LogLevel = "info" | "warn" | "error" | "verbose";
 
@@ -30,23 +37,6 @@ export type LogsViewerElements = {
   parsedEl: HTMLInputElement;
   metaEl: HTMLDivElement;
   levelInputs: HTMLInputElement[];
-};
-
-export type LogsViewer = {
-  refresh: (opts?: { auto?: boolean }) => Promise<void>;
-  render: () => void;
-  startAuto: () => void;
-  stopAuto: () => void;
-  handleTabActivated: () => void;
-  handleTabDeactivated: () => void;
-  handleTokenChanged: () => void;
-};
-
-export type LogsViewerOptions = {
-  elements: LogsViewerElements;
-  getToken: () => string;
-  isActive: () => boolean;
-  fetchImpl?: typeof fetch;
 };
 
 const LOG_LEVELS: LogLevel[] = ["info", "warn", "error", "verbose"];
@@ -80,19 +70,6 @@ const LOG_DETAIL_IGNORE = new Set([
   "runtime",
   "runtimeVersion",
 ]);
-
-const formatBytes = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  const digits = value < 10 && unitIndex > 0 ? 1 : 0;
-  return `${uiNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${units[unitIndex]}`;
-};
 
 const formatRelativeTime = (timeMs: number): string => {
   if (!Number.isFinite(timeMs)) return "";
@@ -137,8 +114,6 @@ const buildLogDetails = (obj: Record<string, unknown>): string => {
   for (const [key, value] of Object.entries(obj)) {
     const normalized = key.toLowerCase();
     if (LOG_DETAIL_IGNORE.has(normalized)) continue;
-    if (value == null) continue;
-    if (typeof value === "object" && !Array.isArray(value)) continue;
     const formatted = formatDetailValue(value);
     if (!formatted) continue;
     details.push(`${key}=${formatted}`);
@@ -152,7 +127,7 @@ const parseLogLine = (line: string): LogEntry | null => {
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
       const obj = JSON.parse(trimmed) as Record<string, unknown>;
-      const level = normalizeLogLevel(obj.logLevelName ?? obj.level ?? obj.logLevel) ?? "info";
+      const level = normalizeLogLevel(obj.logLevelName ?? obj.level ?? obj.logLevel);
       return {
         raw: trimmed,
         level,
@@ -188,30 +163,10 @@ const scrollToBottom = (el: HTMLElement) => {
   el.scrollTop = el.scrollHeight;
 };
 
-const normalizeTailCount = (value: string) => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return 800;
-  return Math.max(100, Math.min(5000, Math.round(parsed)));
-};
-
-export function createLogsViewer(options: LogsViewerOptions): LogsViewer {
+export function createLogsViewer(options: ViewerOptions<LogsViewerElements>) {
   const { elements, getToken, isActive, fetchImpl } = options;
-  const {
-    sourceEl,
-    tailEl,
-    refreshBtn,
-    autoEl,
-    outputEl,
-    rawEl,
-    tableEl,
-    parsedEl,
-    metaEl,
-    levelInputs,
-  } = elements;
+  const { sourceEl, tailEl, outputEl, rawEl, tableEl, parsedEl, metaEl, levelInputs } = elements;
 
-  let autoTimer = 0;
-  let refreshInFlight = false;
-  let needsRefresh = false;
   let lines: string[] = [];
   let entries: LogEntry[] = [];
 
@@ -226,12 +181,13 @@ export function createLogsViewer(options: LogsViewerOptions): LogsViewer {
     truncated?: boolean;
     warning?: string;
   }) => {
-    const hasSize = typeof info.sizeBytes === "number";
-    const hasTime = typeof info.mtimeMs === "number";
+    const { sizeBytes, mtimeMs } = info;
+    const hasSize = typeof sizeBytes === "number";
+    const hasTime = typeof mtimeMs === "number";
     setMeta(
       uiMessage("logs.meta", () => ({
-        size: hasSize ? formatBytes(info.sizeBytes!) : "",
-        updated: hasTime ? formatRelativeTime(info.mtimeMs!) : "",
+        size: hasSize ? formatBytes(sizeBytes, "TB") : "",
+        updated: hasTime ? formatRelativeTime(mtimeMs) : "",
         hasSize,
         hasTime,
         hasSizeTime: hasSize && hasTime,
@@ -245,7 +201,7 @@ export function createLogsViewer(options: LogsViewerOptions): LogsViewer {
     setUiAttribute(
       metaEl,
       "title",
-      hasTime ? uiMessage("common.value", () => ({ value: uiDate(info.mtimeMs!) })) : "",
+      hasTime ? uiMessage("common.value", () => ({ value: uiDate(mtimeMs) })) : "",
     );
   };
 
@@ -316,26 +272,17 @@ export function createLogsViewer(options: LogsViewerOptions): LogsViewer {
     render();
   };
 
-  const refresh = async (opts: { auto?: boolean } = {}) => {
-    if (refreshInFlight) {
-      needsRefresh = true;
-      return;
-    }
-    if (!isActive()) return;
+  const controls = createViewerRefresh(elements, isActive, async (auto) => {
     const source = sourceEl.value.trim() || "daemon";
     const isExtensionSource = source === "extension";
     const token = getToken().trim();
     if (!isExtensionSource && !token) {
       setMeta(uiMessage("add.token.to.load.daemon.logs"));
       setLines([]);
-      needsRefresh = true;
       return;
     }
-    refreshInFlight = true;
-    needsRefresh = false;
-    const tail = normalizeTailCount(tailEl.value);
-    tailEl.value = String(tail);
-    if (!opts.auto) {
+    const tail = readViewerLimit(tailEl, 100, 5000, 800);
+    if (!auto) {
       setMeta(uiMessage("loading.logs"));
     }
     try {
@@ -364,9 +311,7 @@ export function createLogsViewer(options: LogsViewerOptions): LogsViewer {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        const message = body?.error ? body.error : `${res.status} ${res.statusText}`;
-        setMeta(message);
+        setMeta(await viewerError(res));
         setLines([]);
         return;
       }
@@ -389,56 +334,7 @@ export function createLogsViewer(options: LogsViewerOptions): LogsViewer {
       const message = error instanceof Error ? error.message : String(error);
       setMeta(message);
       setLines([]);
-    } finally {
-      refreshInFlight = false;
-      if (needsRefresh && isActive()) {
-        needsRefresh = false;
-        void refresh({ auto: true });
-      }
     }
-  };
-
-  const stopAuto = () => {
-    if (autoTimer) window.clearInterval(autoTimer);
-    autoTimer = 0;
-  };
-
-  const startAuto = () => {
-    stopAuto();
-    autoTimer = window.setInterval(() => {
-      if (!isActive()) return;
-      void refresh({ auto: true });
-    }, 2000);
-  };
-
-  const handleTabActivated = () => {
-    void refresh();
-    if (autoEl.checked) startAuto();
-  };
-
-  const handleTabDeactivated = () => {
-    stopAuto();
-  };
-
-  const handleTokenChanged = () => {
-    if (isActive()) {
-      void refresh();
-    } else {
-      needsRefresh = true;
-    }
-  };
-
-  refreshBtn.addEventListener("click", () => {
-    void refresh();
   });
-
-  return {
-    refresh,
-    render,
-    startAuto,
-    stopAuto,
-    handleTabActivated,
-    handleTabDeactivated,
-    handleTokenChanged,
-  };
+  return { ...controls, render };
 }

@@ -271,8 +271,8 @@ describe("package bin wrappers", () => {
 
   it("documents extract and local video support in visible help", () => {
     const mainHelp = buildProgram().helpInformation();
-    expect(mainHelp).toMatch(/URLs,\s+media,\s+and local PDFs/);
-    expect(mainHelp).toContain("stdin is unsupported");
+    expect(mainHelp).toMatch(/URLs,\s+media,\s+local\s+files,\s+or\s+stdin/);
+    expect(mainHelp).not.toContain("stdin is unsupported");
     expect(mainHelp).toContain("or local video files");
 
     const slidesHelp = buildSlidesProgram().helpInformation();

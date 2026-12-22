@@ -19,7 +19,7 @@ Manages the local HTTP daemon and its browser integration. The daemon binds to `
 | Linux    | systemd user service  |
 | Windows  | Scheduled Task        |
 
-If you only use the CLI, you don't need any of this.
+The standalone CLI works without the daemon.
 
 ## Subcommands
 
@@ -33,7 +33,7 @@ summarize daemon install --token <TOKEN> --port 8787
 summarize daemon install --token <TOKEN> --dev --extension-id <UNPACKED_ID>
 ```
 
-`--token <token>` is **required** on first install; the extension prints one after pairing. Re-running `install` with a new token adds another paired browser instead of invalidating the old one. The native host manifest allows only Chrome Web Store extension ID `cejgnmmhbbpdmjnfppjdfkocebngehfg`.
+Every `install` requires `--token`. Copy the token from the extension before running the command. Installing with a new token adds a paired browser and keeps previous tokens valid. The native host accepts the Chrome Web Store ID `cejgnmmhbbpdmjnfppjdfkocebngehfg` by default. For an unpacked extension use `--dev --extension-id`.
 
 ### `restart`
 
@@ -99,7 +99,7 @@ The daemon is documented in detail in [Chrome extension](../chrome-extension.md)
 
 ## Notes
 
-- **Containers** — `install` starts the daemon for the current container session but does not register a Scheduled Task / unit. Run `summarize daemon run` from your entrypoint. Do not expose the port as a Chrome Native Messaging substitute.
+- **Windows containers** — `install` starts the daemon for the current container session but does not register a Scheduled Task / unit. Run `summarize daemon run` from your entrypoint. Do not expose the port as a Chrome Native Messaging substitute.
 - **Token rotation** — running `install --token <NEW>` adds a new paired browser; old browsers keep working. Edit `daemon.json` by hand to revoke.
 - **Multiple installs** — only one daemon per user. Reinstall to upgrade; omitting `--port` preserves the configured port.
 - **Windows** — the npm-installed CLI still needs a packaged native-host `.exe`; do not route daemon traffic through the Direct-provider loopback grants as a workaround. Direct and Browser modes continue to work.

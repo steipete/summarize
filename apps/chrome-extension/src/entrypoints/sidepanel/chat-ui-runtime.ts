@@ -1,43 +1,9 @@
-import type { ChatMessage } from "./types";
-
-type ToggleableEl = {
-  toggleAttribute: (qualifiedName: string, force?: boolean) => void;
-};
-
-type ClassListEl = {
-  classList: {
-    remove: (...tokens: string[]) => void;
-    toggle?: (token: string, force?: boolean) => void;
-  };
-};
-
-type ScrollEl = {
-  scrollHeight: number;
-  scrollTop: number;
-  clientHeight: number;
-  addEventListener: (
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ) => void;
-};
-
-type InputEl = {
-  focus: () => void;
-};
-
-type ResizeObserverCtor = new (callback: ResizeObserverCallback) => {
-  observe: (target: Element) => void;
-  disconnect: () => void;
-};
-
 export function createChatUiRuntime({
   mainEl,
   chatJumpBtn,
   chatInputEl,
   chatDockEl,
   chatContainerEl,
-  chatDockContainerEl,
   renderEl,
   getChatEnabled,
   getActiveTabId,
@@ -45,38 +11,27 @@ export function createChatUiRuntime({
   clearMetrics,
   clearQueuedMessages,
   clearHistory,
-  loadHistory,
   persistHistory,
   restoreHistory,
   resetChatController,
   resetChatSession,
-  ResizeObserverImpl = globalThis.ResizeObserver,
 }: {
-  mainEl: ScrollEl;
-  chatJumpBtn: ClassListEl & {
-    addEventListener: (
-      type: string,
-      listener: EventListenerOrEventListenerObject,
-      options?: boolean | AddEventListenerOptions,
-    ) => void;
-  };
-  chatInputEl: InputEl;
-  chatDockEl: Element;
-  chatContainerEl: ToggleableEl;
-  chatDockContainerEl: ToggleableEl;
-  renderEl: ClassListEl;
+  mainEl: HTMLElement;
+  chatJumpBtn: HTMLButtonElement;
+  chatInputEl: HTMLTextAreaElement;
+  chatDockEl: HTMLElement;
+  chatContainerEl: HTMLElement;
+  renderEl: HTMLElement;
   getChatEnabled: () => boolean;
   getActiveTabId: () => number | null;
   getSummaryMarkdown: () => string | null;
   clearMetrics: () => void;
   clearQueuedMessages: () => void;
   clearHistory: (tabId: number | null) => Promise<void>;
-  loadHistory: (tabId: number) => Promise<ChatMessage[] | null>;
   persistHistory: (tabId: number | null, chatEnabled: boolean) => Promise<void>;
   restoreHistory: (tabId: number | null, summaryMarkdown?: string | null) => Promise<void>;
   resetChatController: () => void;
   resetChatSession: () => void;
-  ResizeObserverImpl?: ResizeObserverCtor;
 }) {
   let autoScrollLocked = true;
 
@@ -87,7 +42,7 @@ export function createChatUiRuntime({
 
   const updateAutoScrollLock = () => {
     autoScrollLocked = isNearBottom();
-    chatJumpBtn.classList.toggle?.("isVisible", !autoScrollLocked);
+    chatJumpBtn.classList.toggle("isVisible", !autoScrollLocked);
   };
 
   const scrollToBottom = (force = false) => {
@@ -112,33 +67,13 @@ export function createChatUiRuntime({
   const applyChatEnabled = () => {
     const chatEnabled = getChatEnabled();
     chatContainerEl.toggleAttribute("hidden", !chatEnabled);
-    chatDockContainerEl.toggleAttribute("hidden", !chatEnabled);
+    chatDockEl.toggleAttribute("hidden", !chatEnabled);
     if (!chatEnabled) {
-      chatJumpBtn.classList.remove("isVisible");
       clearMetrics();
       resetChatState();
-      clearQueuedMessages();
     } else {
       renderEl.classList.remove("hidden");
     }
-  };
-
-  const clearChatHistoryForTab = async (tabId: number | null) => {
-    await clearHistory(tabId);
-  };
-
-  const clearChatHistoryForActiveTab = async () => {
-    await clearChatHistoryForTab(getActiveTabId());
-  };
-
-  const loadChatHistoryForTab = async (tabId: number) => loadHistory(tabId);
-
-  const persistCurrentChatHistory = async () => {
-    await persistHistory(getActiveTabId(), getChatEnabled());
-  };
-
-  const restoreCurrentChatHistory = async () => {
-    await restoreHistory(getActiveTabId(), getSummaryMarkdown());
   };
 
   mainEl.addEventListener("scroll", updateAutoScrollLock, { passive: true });
@@ -150,22 +85,16 @@ export function createChatUiRuntime({
   });
 
   updateChatDockHeight();
-  const chatDockObserver = ResizeObserverImpl
-    ? new ResizeObserverImpl(() => updateChatDockHeight())
-    : null;
-  chatDockObserver?.observe(chatDockEl);
+  if (globalThis.ResizeObserver) {
+    new ResizeObserver(updateChatDockHeight).observe(chatDockEl);
+  }
 
   return {
     applyChatEnabled,
-    clearChatHistoryForActiveTab,
-    clearChatHistoryForTab,
-    dispose: () => {
-      chatDockObserver?.disconnect();
-    },
-    loadChatHistory: loadChatHistoryForTab,
-    persistChatHistory: persistCurrentChatHistory,
+    clearChatHistoryForActiveTab: () => clearHistory(getActiveTabId()),
+    persistChatHistory: () => persistHistory(getActiveTabId(), getChatEnabled()),
     resetChatState,
-    restoreChatHistory: restoreCurrentChatHistory,
+    restoreChatHistory: () => restoreHistory(getActiveTabId(), getSummaryMarkdown()),
     scrollToBottom,
   };
 }

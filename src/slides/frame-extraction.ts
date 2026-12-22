@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { resolveExecutableInPath } from "../application/environment.js";
+import { SLIDES_PROGRESS } from "./extract-finalize.js";
 import { runProcess, runWithConcurrency, type ProcessCommand } from "./process.js";
 import { calibrateSceneThreshold } from "./scene-calibration.js";
 import {
@@ -8,7 +9,8 @@ import {
   clamp,
   detectSceneTimestamps,
   parseShowinfoTimestamp,
-  probeVideoInfo,
+  probeVideoDuration,
+  type SceneSegment,
   resolveExtractedTimestamp,
   resolveFfmpegVfrArgs,
   roundThreshold,
@@ -46,80 +48,62 @@ export async function detectSlideTimestamps({
 }): Promise<{ timestamps: number[]; autoTune: SlideAutoTune; durationSeconds: number | null }> {
   const probeStartedAt = Date.now();
   const resolvedFfprobePath = ffprobePath ?? resolveExecutableInPath("ffprobe", env);
-  const videoInfo = resolvedFfprobePath
-    ? await probeVideoInfo({
+  const durationSeconds = resolvedFfprobePath
+    ? await probeVideoDuration({
         ffprobePath: resolvedFfprobePath,
         inputPath,
         timeoutMs,
       })
-    : { durationSeconds: null, width: null, height: null };
+    : null;
   logSlidesTiming?.("ffprobe video info", probeStartedAt);
 
   const calibration = await calibrateSceneThreshold({
     ffmpegPath,
     inputPath,
-    durationSeconds: videoInfo.durationSeconds,
+    durationSeconds,
     sampleCount,
     timeoutMs,
     logSlides,
   });
 
-  const baseThreshold = sceneThreshold;
-  const calibratedThreshold = calibration.threshold;
-  const chosenThreshold = autoTuneThreshold ? calibratedThreshold : baseThreshold;
-  if (autoTuneThreshold && chosenThreshold !== baseThreshold) {
-    warnings.push(`Auto-tuned scene threshold from ${baseThreshold} to ${chosenThreshold}`);
+  const chosenThreshold = autoTuneThreshold ? calibration.threshold : sceneThreshold;
+  if (autoTuneThreshold && chosenThreshold !== sceneThreshold) {
+    warnings.push(`Auto-tuned scene threshold from ${sceneThreshold} to ${chosenThreshold}`);
   }
 
-  const segments = buildSegments(videoInfo.durationSeconds, workers);
+  const segments = buildSegments(durationSeconds, workers);
   const vfrArgs = await resolveFfmpegVfrArgs({ ffmpegPath, timeoutMs });
   logSlides?.(`scene detection output sync=${vfrArgs[0]}`);
-  const detectStartedAt = Date.now();
+  const detect = async (threshold: number, phase: "base" | "retry") => {
+    const startedAt = Date.now();
+    const timestamps = await detectSceneTimestamps({
+      ffmpegPath,
+      inputPath,
+      threshold,
+      timeoutMs,
+      vfrArgs,
+      segments,
+      workers,
+      onSegmentProgress,
+    });
+    logSlidesTiming?.(
+      `scene detection ${phase} (threshold=${threshold}, segments=${segments.length})`,
+      startedAt,
+    );
+    return timestamps;
+  };
   let effectiveThreshold = chosenThreshold;
-  let timestamps = await detectSceneTimestamps({
-    ffmpegPath,
-    inputPath,
-    threshold: effectiveThreshold,
-    timeoutMs,
-    vfrArgs,
-    segments,
-    workers,
-    onSegmentProgress,
-    runWithConcurrency,
-  });
-  logSlidesTiming?.(
-    `scene detection base (threshold=${effectiveThreshold}, segments=${segments.length})`,
-    detectStartedAt,
-  );
-
+  let timestamps = await detect(chosenThreshold, "base");
   if (timestamps.length === 0) {
-    const fallbackThreshold = Math.max(0.05, roundThreshold(effectiveThreshold * 0.5));
-    if (fallbackThreshold !== effectiveThreshold) {
-      const retryStartedAt = Date.now();
-      timestamps = await detectSceneTimestamps({
-        ffmpegPath,
-        inputPath,
-        threshold: fallbackThreshold,
-        timeoutMs,
-        vfrArgs,
-        segments,
-        workers,
-        onSegmentProgress,
-        runWithConcurrency,
-      });
-      logSlidesTiming?.(
-        `scene detection retry (threshold=${fallbackThreshold}, segments=${segments.length})`,
-        retryStartedAt,
-      );
+    const fallbackThreshold = Math.max(0.05, roundThreshold(chosenThreshold * 0.5));
+    if (fallbackThreshold !== chosenThreshold) {
+      timestamps = await detect(fallbackThreshold, "retry");
       warnings.push(
         `Scene detection retry used lower threshold ${fallbackThreshold} after zero detections`,
       );
-      if (timestamps.length > 0) {
-        effectiveThreshold = fallbackThreshold;
-      }
+      if (timestamps.length > 0) effectiveThreshold = fallbackThreshold;
     }
   }
-
   const autoTune: SlideAutoTune = autoTuneThreshold
     ? {
         enabled: true,
@@ -129,12 +113,12 @@ export async function detectSlideTimestamps({
       }
     : {
         enabled: false,
-        chosenThreshold: baseThreshold,
+        chosenThreshold: sceneThreshold,
         confidence: 0,
         strategy: "none",
       };
 
-  return { timestamps, autoTune, durationSeconds: videoInfo.durationSeconds };
+  return { timestamps, autoTune, durationSeconds };
 }
 
 export async function extractFramesAtTimestamps({
@@ -156,7 +140,7 @@ export async function extractFramesAtTimestamps({
   inputPath: string;
   outputDir: string;
   timestamps: number[];
-  segments?: Array<{ start: number; end: number | null } | null>;
+  segments?: Array<SceneSegment | null>;
   durationSeconds?: number | null;
   timeoutMs: number;
   workers: number;
@@ -183,7 +167,7 @@ export async function extractFramesAtTimestamps({
     return clamp(value, 0, upper);
   };
 
-  const resolveSegmentBounds = (segment: { start: number; end: number | null } | null) => {
+  const resolveSegmentBounds = (segment: SceneSegment | null) => {
     if (!segment) return null;
     const start = Math.max(0, segment.start);
     const end =
@@ -192,7 +176,7 @@ export async function extractFramesAtTimestamps({
     return { start, end };
   };
 
-  const resolveSegmentPadding = (segment: { start: number; end: number | null } | null) => {
+  const resolveSegmentPadding = (segment: SceneSegment | null) => {
     if (!segment || segment.end == null) return 0;
     const duration = Math.max(0, segment.end - segment.start);
     if (duration <= 0) return 0;
@@ -225,19 +209,14 @@ export async function extractFramesAtTimestamps({
   const extractFrame = async (
     timestamp: number,
     outputPath: string,
-    opts?: { timeoutMs?: number },
+    effectiveTimeoutMs = timeoutMs,
   ): Promise<{
-    slide: SlideImage;
     quality: FrameQuality | null;
     actualTimestamp: number | null;
     seekBase: number;
   }> => {
     const stats: FrameStats = { ymin: null, ymax: null, yavg: null };
     let actualTimestamp: number | null = null;
-    const effectiveTimeoutMs =
-      typeof opts?.timeoutMs === "number" && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
-        ? opts.timeoutMs
-        : timeoutMs;
     const seekBase = Math.max(0, timestamp - SEEK_PAD_SECONDS);
     const seekOffset = Math.max(0, timestamp - seekBase);
     const args = [
@@ -276,7 +255,6 @@ export async function extractFramesAtTimestamps({
     }
     const quality = toQuality(stats);
     return {
-      slide: { index: 0, timestamp, imagePath: outputPath },
       quality,
       actualTimestamp,
       seekBase,
@@ -325,16 +303,13 @@ export async function extractFramesAtTimestamps({
     return {
       index: index + 1,
       timestamp: resolvedTimestamp,
-      requestedTimestamp: safeTimestamp,
       imagePath: outputPath,
       quality: extracted.quality,
       imageVersion,
       segment: bounds,
     };
   });
-  const results = await runWithConcurrency(tasks, workers, onProgress ?? undefined);
-  const ordered = results.filter(Boolean).sort((a, b) => a.index - b.index);
-
+  const ordered = await runWithConcurrency(tasks, workers, onProgress);
   const fixTasks: Array<() => Promise<void>> = [];
   for (const frame of ordered) {
     slides.push({
@@ -352,8 +327,8 @@ export async function extractFramesAtTimestamps({
       (shouldPreferBrighterFirstSlide && (quality.brightness < 0.58 || quality.contrast < 0.2));
     if (!needsAdjust) continue;
     fixTasks.push(async () => {
-      const bounds = resolveSegmentBounds(frame.segment ?? null);
-      const padding = resolveSegmentPadding(frame.segment ?? null);
+      const bounds = frame.segment;
+      const padding = resolveSegmentPadding(bounds);
       const minTs = bounds
         ? clampTimestamp(bounds.start + padding)
         : clampTimestamp(frame.timestamp - FRAME_ADJUST_RANGE_SECONDS);
@@ -373,17 +348,10 @@ export async function extractFramesAtTimestamps({
       ) {
         candidateOffsets.push(offset, -offset);
       }
-      let best = {
-        timestamp: baseTimestamp,
-        offsetSeconds: 0,
-        quality,
-        score: scoreQuality(quality, 0),
-      };
-      let selectedTimestamp = baseTimestamp;
-      let didReplace = false;
+      let best = { quality, score: scoreQuality(quality, 0) };
+      let selectedTimestamp: number | null = null;
       const minImproveDelta = shouldPreferBrighterFirstSlide ? 0.015 : 0.03;
       for (const offsetSeconds of candidateOffsets) {
-        if (offsetSeconds === 0) continue;
         const candidateTimestamp = clamp(baseTimestamp + offsetSeconds, minTs, maxTs);
         if (Math.abs(candidateTimestamp - baseTimestamp) < 0.01) continue;
         const tempPath = path.join(
@@ -391,9 +359,11 @@ export async function extractFramesAtTimestamps({
           `slide_${String(frame.index).padStart(4, "0")}_alt.png`,
         );
         try {
-          const candidate = await extractFrame(candidateTimestamp, tempPath, {
-            timeoutMs: Math.min(timeoutMs, 12_000),
-          });
+          const candidate = await extractFrame(
+            candidateTimestamp,
+            tempPath,
+            timeoutMs > 12_000 ? 12_000 : timeoutMs,
+          );
           if (!candidate.quality) continue;
           const resolvedCandidateTimestamp = resolveExtractedTimestamp({
             requested: candidateTimestamp,
@@ -402,12 +372,7 @@ export async function extractFramesAtTimestamps({
           });
           const score = scoreQuality(candidate.quality, offsetSeconds);
           if (score > best.score + minImproveDelta) {
-            best = {
-              timestamp: resolvedCandidateTimestamp,
-              offsetSeconds,
-              quality: candidate.quality,
-              score,
-            };
+            best = { quality: candidate.quality, score };
             try {
               await fs.rename(tempPath, frame.imagePath);
             } catch (err) {
@@ -419,7 +384,6 @@ export async function extractFramesAtTimestamps({
                 throw err;
               }
             }
-            didReplace = true;
             selectedTimestamp = resolvedCandidateTimestamp;
           } else {
             await fs.rm(tempPath, { force: true }).catch(() => null);
@@ -428,7 +392,7 @@ export async function extractFramesAtTimestamps({
           await fs.rm(tempPath, { force: true }).catch(() => null);
         }
       }
-      if (!didReplace) return;
+      if (selectedTimestamp === null) return;
       const updatedVersion = Date.now();
       const slide = slides[frame.index - 1];
       if (slide) {
@@ -439,8 +403,8 @@ export async function extractFramesAtTimestamps({
         const offsetSeconds = (selectedTimestamp - frame.timestamp).toFixed(2);
         const baseBrightness = quality.brightness.toFixed(2);
         const baseContrast = quality.contrast.toFixed(2);
-        const bestBrightness = best.quality?.brightness?.toFixed(2) ?? baseBrightness;
-        const bestContrast = best.quality?.contrast?.toFixed(2) ?? baseContrast;
+        const bestBrightness = best.quality.brightness.toFixed(2);
+        const bestContrast = best.quality.contrast.toFixed(2);
         logSlides?.(
           `thumbnail adjust slide=${frame.index} ts=${frame.timestamp.toFixed(2)}s -> ${selectedTimestamp.toFixed(2)}s offset=${offsetSeconds}s base=${baseBrightness}/${baseContrast} best=${bestBrightness}/${bestContrast}`,
         );
@@ -455,8 +419,7 @@ export async function extractFramesAtTimestamps({
   }
   if (fixTasks.length > 0) {
     const fixStartedAt = Date.now();
-    const THUMB_START = 90;
-    const THUMB_END = 96;
+    const { EXTRACT_FRAMES: THUMB_START, THUMBNAILS: THUMB_END } = SLIDES_PROGRESS;
     onThumbnailProgress?.(THUMB_START);
     logSlides?.(
       `thumbnail adjust start count=${fixTasks.length} range=±${FRAME_ADJUST_RANGE_SECONDS}s step=${FRAME_ADJUST_STEP_SECONDS}s`,

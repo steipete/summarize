@@ -1,4 +1,13 @@
-import http from "node:http";
+import type http from "node:http";
+import type { resolveExecutableInPath } from "../application/environment.js";
+
+export type ResolveToolPath = typeof resolveExecutableInPath;
+export type RouteContext = {
+  req: http.IncomingMessage;
+  res: http.ServerResponse;
+  cors: Record<string, string>;
+  env: Record<string, string | undefined>;
+};
 
 export function json(
   res: http.ServerResponse,

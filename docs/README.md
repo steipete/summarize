@@ -2,27 +2,27 @@
 summary: "Docs index for summarize behaviors and modes."
 ---
 
-# Docs
+# Documentation
 
-- `docs/chrome-extension.md` — Chrome side panel extension + daemon setup/troubleshooting
-- `docs/cache.md` — cache design + config (SQLite)
-- `docs/cli.md` — CLI models (Claude/Codex/Gemini/Agent/OpenClaw/OpenCode/Copilot/Antigravity/pi/Devin/Grok)
-- `docs/config.md` — config file location, precedence, and schema
-- `docs/extract-only.md` — extract mode (no summary LLM call)
-- `docs/engine.md` — headless execution engine architecture
-- `docs/firecrawl.md` — Firecrawl mode + API key
-- `docs/language.md` — output language (`--language` / config `language`)
-- `docs/localization.md` — interface languages, translation catalogs, glossaries, and contributor checks
-- `docs/llm.md` — LLM summarization + model config (Gateway/OpenAI)
-- `docs/manual-tests.md` — manual end-to-end test checklist
-- `docs/model-auto.md` — automatic model selection (`--model auto`)
-- `docs/ollama.md` — Local Ollama models (offline, OpenAI-compatible endpoint)
-- `docs/openai.md` — OpenAI model usage + flags
-- `docs/releasing.md` — release checklist + Homebrew/core verify
-- `docs/smoketest.md` — 20-case smoke test plan
-- `docs/website.md` — normal websites (HTML extraction + Firecrawl fallback)
-- `docs/youtube.md` — YouTube transcript extraction (youtubei / captionTracks / Apify)
+Start with [installation](install.md), the [quickstart](quickstart.md) or the [command reference](commands/index.md).
 
-## Website
+## Inputs and output
 
-- Site source: `docs/`, rendered by `scripts/build-docs-site.mjs` and deployed through GitHub Pages Actions.
+- [Website extraction](website.md), [Firecrawl](firecrawl.md) and [extract-only output](extract-only.md)
+- [YouTube](youtube.md), [podcasts and media](media.md), [timestamps](timestamps.md) and [slides](slides.md)
+- [Local ONNX transcription](nvidia-onnx-transcription.md) and [transcript provider order](transcript-provider-flow.md)
+- [Summary language](language.md) and [interface localization](localization.md)
+
+## Configuration and models
+
+- [Configuration file](config.md) and [cache](cache.md)
+- [Models](llm.md), [automatic selection](model-auto.md) and [provider resolution](model-provider-resolution.md)
+- [CLI providers](cli.md), [OpenAI](openai.md) and [Ollama](ollama.md)
+- [Browser extension](chrome-extension.md), [enterprise policies](chrome-enterprise.md) and [agent tools](agent.md)
+
+## Development
+
+- [Execution engine](engine.md) and [slide rendering](slides-rendering-flow.md)
+- [Manual tests](manual-tests.md), [smoke tests](smoketest.md) and [release checks](releasing.md)
+
+Run `pnpm docs:build` from the repository root to generate the site and check internal links.

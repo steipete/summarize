@@ -166,6 +166,73 @@ describe("daemon cli", () => {
     },
   );
 
+  it("skips task and native-host checks for a container with an unreachable daemon", async () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    mocks.isWindowsContainerEnvironment.mockReturnValue(true);
+    mocks.readDaemonConfig.mockResolvedValueOnce({ token: "sample", port: 9931 });
+    const stdout = new PassThrough();
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new Error("offline"));
+    vi.useFakeTimers();
+    try {
+      const request = handleDaemonRequest({
+        normalizedArgv: ["daemon", "status"],
+        envForRun: {},
+        fetchImpl,
+        stdout,
+        stderr: new PassThrough(),
+      });
+      await vi.runAllTimersAsync();
+      await request;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mocks.isScheduledTaskInstalled).not.toHaveBeenCalled();
+    expect(mocks.isNativeMessagingHostInstalled).not.toHaveBeenCalled();
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual(
+      Array(5).fill("http://127.0.0.1:9931/health"),
+    );
+    expect(stdout.read().toString()).toBe(
+      "Autostart: manual (Windows container mode; no Scheduled Task)\nDaemon: down\nAuth: failed\n",
+    );
+  });
+
+  it("prints the installed command before retrying restart authentication", async () => {
+    Object.defineProperty(process, "platform", { value: "linux" });
+    mocks.readDaemonConfig.mockResolvedValueOnce({ token: "sample", port: 9931 });
+    mocks.isSystemdServiceEnabled.mockResolvedValueOnce(true);
+    mocks.readSystemdServiceExecStart.mockResolvedValueOnce({
+      programArguments: ["node", "/app dir/cli.js", "daemon", "run"],
+      workingDirectory: "/app dir",
+    });
+    const stdout = new PassThrough();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response())
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response());
+    vi.useFakeTimers();
+    try {
+      const request = handleDaemonRequest({
+        normalizedArgv: ["daemon", "restart"],
+        envForRun: {},
+        fetchImpl,
+        stdout,
+        stderr: new PassThrough(),
+      });
+      await vi.advanceTimersByTimeAsync(8399);
+      expect(stdout.read().toString()).toBe(
+        'Daemon command: node "/app dir/cli.js" daemon run\nDaemon cwd: /app dir\n',
+      );
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      await request;
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+      expect(stdout.read().toString()).toBe("OK: daemon restarted and authenticated.\n");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("applies daemon snapshot env to process.env for child processes on run (#99)", async () => {
     mocks.readDaemonConfig.mockResolvedValueOnce({
       token: "test-token",
@@ -298,24 +365,20 @@ describe("daemon cli", () => {
     });
     mocks.writeDaemonConfig.mockResolvedValueOnce("/tmp/.summarize/daemon.json");
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/health"))
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      if (url.endsWith("/v1/ping"))
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
-
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}"));
     const handled = await handleDaemonRequest({
       normalizedArgv: ["daemon", "install", "--token", "new-token-123456"],
       envForRun: { HOME: "/Users/peter" },
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       stdout: new PassThrough(),
       stderr: new PassThrough(),
     });
 
     expect(handled).toBe(true);
+    expect(fetchMock.mock.calls).toEqual([
+      ["http://127.0.0.1:9931/health", { method: "GET" }],
+      ["http://127.0.0.1:9931/v1/ping", { headers: { Authorization: "Bearer new-token-123456" } }],
+    ]);
     expect(mocks.writeDaemonConfig).toHaveBeenCalledWith({
       env: { HOME: "/Users/peter" },
       config: expect.objectContaining({
@@ -340,27 +403,23 @@ describe("daemon cli", () => {
       text += chunk.toString();
     });
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/health"))
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      if (url.endsWith("/v1/ping"))
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
-
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}"));
     const handled = await handleDaemonRequest({
       normalizedArgv: ["daemon", "install", "--token", "new-token-123456"],
       envForRun: {
         USERPROFILE: "C:\\Users\\ContainerAdministrator",
         CONTAINER_SANDBOX_MOUNT_POINT: "C:\\ContainerMappedDirectories",
       },
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
       stdout,
       stderr: new PassThrough(),
     });
 
     expect(handled).toBe(true);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://127.0.0.1:8787/health",
+      "http://127.0.0.1:8787/v1/ping",
+    ]);
     expect(mocks.installScheduledTask).not.toHaveBeenCalled();
     expect(mocks.spawn).toHaveBeenCalledTimes(1);
     expect(mocks.spawn).toHaveBeenCalledWith(

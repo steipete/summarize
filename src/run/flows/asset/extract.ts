@@ -1,10 +1,6 @@
 import { applyContentBudget } from "@steipete/summarize-core/content";
 import { CliError } from "../../../locale.js";
-import {
-  type AssetAttachment,
-  getFileBytesFromAttachment,
-  shouldMarkitdownConvertMediaType,
-} from "../../attachments.js";
+import { type AssetAttachment, shouldMarkitdownConvertMediaType } from "../../attachments.js";
 import type { ExtractDiagnosticsForFinishLine } from "../../finish-line.js";
 import { type AssetConversionContext, convertAssetToMarkdown, readAssetText } from "./content.js";
 
@@ -33,13 +29,14 @@ export async function extractAssetContent({
   attachment: AssetAttachment;
   maxCharacters?: number | null;
 }): Promise<AssetExtractResult> {
+  const budget = (content: string) =>
+    typeof maxCharacters === "number"
+      ? applyContentBudget(content, maxCharacters).content
+      : content;
   const textContent = readAssetText(attachment);
   if (textContent) {
     return {
-      content:
-        typeof maxCharacters === "number"
-          ? applyContentBudget(textContent.content, maxCharacters).content
-          : textContent.content,
+      content: budget(textContent.content),
       diagnostics: baseDiagnostics,
     };
   }
@@ -47,33 +44,29 @@ export async function extractAssetContent({
   if (attachment.kind === "image") {
     const name = attachment.filename ?? "image";
     throw new CliError("error.noExtractableText", {
-      name: String(name),
-      mediaType: String(attachment.mediaType),
+      name,
+      mediaType: attachment.mediaType,
     });
   }
 
-  const fileBytes = getFileBytesFromAttachment(attachment);
-  if (!fileBytes) {
+  if (!attachment.bytes) {
     throw new CliError("error.extractMissingBytes");
   }
 
   if (ctx.preprocessMode === "off") {
-    throw new CliError("error.extractBinary", { mediaType: String(attachment.mediaType) });
+    throw new CliError("error.extractBinary", { mediaType: attachment.mediaType });
   }
   if (!shouldMarkitdownConvertMediaType(attachment.mediaType)) {
     const name = attachment.filename ?? "file";
     throw new CliError("error.extractUnsupported", {
-      name: String(name),
-      mediaType: String(attachment.mediaType),
+      name,
+      mediaType: attachment.mediaType,
     });
   }
-  const { markdown, usedOcr } = await convertAssetToMarkdown(ctx, attachment, fileBytes);
+  const { markdown, usedOcr } = await convertAssetToMarkdown(ctx, attachment);
 
   return {
-    content:
-      typeof maxCharacters === "number"
-        ? applyContentBudget(markdown, maxCharacters).content
-        : markdown,
+    content: budget(markdown),
     diagnostics: {
       ...baseDiagnostics,
       markdown: { used: true, provider: null, notes: usedOcr ? "markitdown+ocr" : "markitdown" },

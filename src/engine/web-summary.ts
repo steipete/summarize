@@ -15,8 +15,8 @@ import type { OutputLanguage } from "../language.js";
 import type { Prompt } from "../llm/prompt.js";
 import type { FixedModelSpec } from "../model-spec.js";
 import { SUMMARY_SYSTEM_PROMPT } from "../prompts/index.js";
-import type { RunApiStatus } from "../shared/run-api-status.js";
 import type { SummaryLengthArg } from "../shared/summary-length.js";
+import type { SlideExtractionResult } from "../slides/types.js";
 import { countTokens } from "../tokenizer.js";
 import type { SummaryStreamHandler } from "./events.js";
 import type { createModelExecutor } from "./model-executor.js";
@@ -26,16 +26,12 @@ import {
   ensureSummaryKeyMoments,
   resolveSummaryTimestampUpperBound,
   sanitizeSummaryKeyMoments,
-  shouldSanitizeSummaryKeyMoments,
 } from "./summary-timestamps.js";
 import type { ModelAttempt } from "./types.js";
 import { shouldBypassShortContentSummary } from "./web-prompt.js";
 
-type SlidesResult = Awaited<ReturnType<typeof import("../slides/index.js").extractSlidesForSource>>;
-
-export type WebSummaryContext = {
+type WebSummaryContext = {
   io: {
-    envForRun: Record<string, string | undefined>;
     fetch: typeof fetch;
   };
   flags: {
@@ -62,16 +58,6 @@ export type WebSummaryContext = {
     configForModelSelection: SummarizeConfig | null;
     envForAuto: Record<string, string | undefined>;
     cliAvailability: Partial<Record<CliProvider, boolean>>;
-    apiStatus: Pick<
-      RunApiStatus,
-      | "zaiApiKey"
-      | "zaiBaseUrl"
-      | "nvidiaApiKey"
-      | "nvidiaBaseUrl"
-      | "minimaxApiKey"
-      | "minimaxBaseUrl"
-      | "ollamaBaseUrl"
-    >;
     summaryEngine: ReturnType<typeof createModelExecutor>;
     summaryStream: SummaryStreamHandler | null;
     getLiteLlmCatalog: () => Promise<
@@ -122,7 +108,7 @@ export async function resolveUrlSummaryExecution({
   extracted: ExtractedLinkContent;
   prompt: string;
   onModelChosen?: ((modelId: string) => void) | null;
-  slides?: SlidesResult | null;
+  slides?: Pick<SlideExtractionResult, "slides"> | null;
   streamHandler?: SummaryStreamHandler | null;
   runtime?: WebSummaryRuntime;
 }): Promise<UrlSummaryResolution> {
@@ -138,40 +124,33 @@ export async function resolveUrlSummaryExecution({
   const kindForAuto =
     extracted.siteName === "YouTube" ? ("youtube" as const) : ("website" as const);
   const hasSlides = Boolean(slides && slides.slides.length > 0);
-  const sanitizeKeyMoments = shouldSanitizeSummaryKeyMoments({ extracted, hasSlides });
-  const timestampUpperBound = sanitizeKeyMoments
-    ? resolveSummaryTimestampUpperBound(extracted)
-    : null;
-
-  const attempts: ModelAttempt[] = await (async () => {
-    if (!model.isFallbackModel && !model.fixedModelSpec) {
-      throw new Error("Internal error: missing fixed model spec");
+  const timestampUpperBound = hasSlides ? null : resolveSummaryTimestampUpperBound(extracted);
+  if (!model.isFallbackModel && !model.fixedModelSpec) {
+    throw new Error("Internal error: missing fixed model spec");
+  }
+  const attempts = resolveModelAttempts({
+    requestedModel: model.fixedModelSpec
+      ? { kind: "fixed", ...model.fixedModelSpec }
+      : { kind: "auto" },
+    kind: kindForAuto,
+    promptTokens,
+    desiredOutputTokens: model.desiredOutputTokens,
+    requiresVideoUnderstanding: false,
+    envForAuto: model.envForAuto,
+    configForModelSelection: model.configForModelSelection,
+    catalog: model.isFallbackModel ? await model.getLiteLlmCatalog() : null,
+    openrouterProvidersFromEnv: null,
+    cliAvailability: model.cliAvailability,
+    isImplicitAutoSelection: model.isImplicitAutoSelection,
+    allowAutoCliFallback: model.allowAutoCliFallback,
+    lastSuccessfulCliProvider,
+    providerRuntime: model.summaryEngine.providerRuntime,
+  });
+  if (model.isFallbackModel) {
+    for (const attempt of attempts.slice(0, 8)) {
+      runtime.log?.(`auto candidate ${attempt.debug ?? attempt.userModelId}`);
     }
-    const list = resolveModelAttempts({
-      requestedModel: model.fixedModelSpec
-        ? { kind: "fixed", ...model.fixedModelSpec }
-        : { kind: "auto" },
-      kind: kindForAuto,
-      promptTokens,
-      desiredOutputTokens: model.desiredOutputTokens,
-      requiresVideoUnderstanding: false,
-      envForAuto: model.envForAuto,
-      configForModelSelection: model.configForModelSelection,
-      catalog: model.isFallbackModel ? await model.getLiteLlmCatalog() : null,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: model.cliAvailability,
-      isImplicitAutoSelection: model.isImplicitAutoSelection,
-      allowAutoCliFallback: model.allowAutoCliFallback,
-      lastSuccessfulCliProvider,
-      providerRuntime: model.summaryEngine.providerRuntime,
-    });
-    if (model.isFallbackModel) {
-      for (const attempt of list.slice(0, 8)) {
-        runtime.log?.(`auto candidate ${attempt.debug ?? attempt.userModelId}`);
-      }
-    }
-    return list;
-  })();
+  }
   runtime.trace?.("summary:attempts", attempts[0]?.userModelId ?? null);
 
   const cacheStore =
@@ -250,15 +229,14 @@ export async function resolveUrlSummaryExecution({
       model.summaryEngine.runSummaryAttempt({
         attempt,
         prompt: promptPayload,
-        allowStreaming: flags.streamingEnabled && !sanitizeKeyMoments,
+        allowStreaming: flags.streamingEnabled && timestampUpperBound == null,
         onModelChosen: onModelChosen ?? null,
         streamHandler: streamHandler ?? model.summaryStream,
       }),
     normalizeResult: (result) => {
-      const normalizedSummaryBase =
-        slides && slides.slides.length > 0
-          ? normalizeSummarySlideHeadings(result.summary)
-          : result.summary;
+      const normalizedSummaryBase = hasSlides
+        ? normalizeSummarySlideHeadings(result.summary)
+        : result.summary;
       const sanitizedSummary = sanitizeSummaryKeyMoments({
         markdown: normalizedSummaryBase,
         maxSeconds: timestampUpperBound,
@@ -271,9 +249,6 @@ export async function resolveUrlSummaryExecution({
           maxSeconds: timestampUpperBound,
         }),
       };
-    },
-    onFixedModelError: (_attempt, error) => {
-      throw error;
     },
     fetchImpl: io.fetch,
     timeoutMs: flags.timeoutMs,

@@ -13,7 +13,7 @@ export type SpeakerIdentityMapping = {
   evidence?: string | null;
 };
 
-export type RememberedSpeakerMapping = {
+type RememberedSpeakerMapping = {
   transcriptHash: string;
   mappings: Record<string, string>;
 };

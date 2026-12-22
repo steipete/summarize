@@ -1,16 +1,14 @@
-import { render as renderMarkdownAnsi } from "markdansi";
 import type { RunMetricsReport } from "../../../costs.js";
 import { buildRunJsonEnv, type RunApiAvailability } from "../../../shared/run-api-status.js";
 import { buildExtractFinishLabel, writeFinishLine } from "../../finish-line.js";
-import { prepareMarkdownForTerminal } from "../../markdown.js";
-import { isRichTty, markdownRenderWidth, supportsColor } from "../../terminal.js";
+import { writeTerminalText } from "../../terminal-output.js";
 import type { AssetExtractResult } from "./extract.js";
 
 export async function outputExtractedAsset({
   io,
   flags,
   hooks,
-  url,
+  sourceKind,
   sourceLabel,
   attachment,
   extracted,
@@ -39,7 +37,7 @@ export async function outputExtractedAsset({
     clearProgressForStdout: () => void;
     restoreProgressAfterStdout?: (() => void) | null;
   };
-  url: string;
+  sourceKind: "file" | "asset-url" | "stdin";
   sourceLabel: string;
   attachment: {
     mediaType: string;
@@ -62,8 +60,13 @@ export async function outputExtractedAsset({
   if (flags.json) {
     const payload = {
       input: {
-        kind: "asset-url" as const,
-        url,
+        // Preserve the published local-PDF JSON envelope for existing consumers.
+        ...(sourceKind === "asset-url" ||
+        (sourceKind === "file" && attachment.mediaType === "application/pdf")
+          ? { kind: "asset-url" as const, url: sourceLabel }
+          : sourceKind === "file"
+            ? { kind: "file" as const, filePath: sourceLabel }
+            : { kind: "stdin" as const }),
         timeoutMs: flags.timeoutMs,
         format: flags.format,
         preprocess: flags.preprocessMode,
@@ -83,41 +86,8 @@ export async function outputExtractedAsset({
     };
     // i18n-ignore: --json emits the stable machine schema and literal extracted content.
     io.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-    hooks.restoreProgressAfterStdout?.();
-    if (flags.metricsEnabled && report) {
-      writeFinishLine({
-        stderr: io.stderr,
-        env: io.envForRun,
-        elapsedMs,
-        label: finishLabel,
-        model: null,
-        report,
-        costUsd,
-        detailed: flags.metricsDetailed,
-        extraParts: null,
-        color: flags.verboseColor,
-      });
-    }
-    return;
-  }
-
-  const rendered =
-    flags.format === "markdown" && !flags.plain && isRichTty(io.stdout)
-      ? renderMarkdownAnsi(prepareMarkdownForTerminal(extracted.content), {
-          width: markdownRenderWidth(io.stdout, io.env),
-          wrap: true,
-          color: supportsColor(io.stdout, io.envForRun),
-          hyperlinks: true,
-        })
-      : extracted.content;
-
-  if (flags.format === "markdown" && !flags.plain && isRichTty(io.stdout)) {
-    io.stdout.write(`\n${rendered.replace(/^\n+/, "")}`);
   } else {
-    io.stdout.write(rendered);
-  }
-  if (!rendered.endsWith("\n")) {
-    io.stdout.write("\n");
+    writeTerminalText(io, extracted.content, flags.format, flags.plain);
   }
   hooks.restoreProgressAfterStdout?.();
 

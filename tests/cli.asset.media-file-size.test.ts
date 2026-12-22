@@ -119,5 +119,6 @@ describe("executeMediaFile size limits", () => {
         },
       }),
     ).rejects.toThrow(/2 GB/);
+    expect(statSync).toHaveBeenCalledTimes(1);
   });
 });

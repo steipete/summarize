@@ -11,6 +11,49 @@ import { extensionMessage } from "../../lib/i18n";
 
 type SkillConflict = { skill: Skill; selected: boolean };
 
+function skillDetails(skill: Skill) {
+  function field(className: string, text: string) {
+    const el = document.createElement("div");
+    el.className = className;
+    el.dataset.localeIgnore = "true";
+    setUiText(el, text);
+    return el;
+  }
+  return {
+    name: field("skillName", skill.name),
+    domains: field("skillDomains", skill.domainPatterns.join(", ")),
+    desc: field("skillDescription", skill.shortDescription),
+  };
+}
+
+function actionButton(label: LocalizedText, onClick: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "miniButton";
+  setUiText(button, label);
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function skillField(
+  label: LocalizedText,
+  value: string,
+  onInput?: (value: string) => void,
+  rows = 0,
+) {
+  const field = document.createElement("label");
+  const caption = document.createElement("span");
+  setUiText(caption, label);
+  const input = rows ? document.createElement("textarea") : document.createElement("input");
+  if (input instanceof HTMLTextAreaElement) input.rows = rows;
+  else input.type = "text";
+  input.value = value;
+  if (onInput) input.addEventListener("input", () => onInput(input.value));
+  else input.disabled = true;
+  field.append(caption, input);
+  return field;
+}
+
 export function createSkillsController({
   elements,
   setStatus,
@@ -116,21 +159,7 @@ export function createSkillsController({
         content.style.display = "grid";
         content.style.gap = "2px";
 
-        const name = document.createElement("div");
-        name.className = "skillName";
-        name.dataset.localeIgnore = "true";
-        setUiText(name, conflict.skill.name);
-
-        const domains = document.createElement("div");
-        domains.className = "skillDomains";
-        domains.dataset.localeIgnore = "true";
-        setUiText(domains, conflict.skill.domainPatterns.join(", "));
-
-        const desc = document.createElement("div");
-        desc.className = "skillDescription";
-        desc.dataset.localeIgnore = "true";
-        setUiText(desc, conflict.skill.shortDescription);
-
+        const { name, domains, desc } = skillDetails(conflict.skill);
         content.append(name, domains, desc);
         row.append(checkbox, content);
         list.append(row);
@@ -138,23 +167,14 @@ export function createSkillsController({
 
       const actions = document.createElement("div");
       actions.className = "skillsConflictActions";
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.className = "miniButton";
-      setUiText(cancelBtn, uiMessage("cancel"));
-      cancelBtn.addEventListener("click", () => {
-        importConflicts = [];
-        importedSkills = [];
-        renderSkills();
-      });
-      const importBtn = document.createElement("button");
-      importBtn.type = "button";
-      importBtn.className = "miniButton";
-      setUiText(importBtn, uiMessage("import.selected"));
-      importBtn.addEventListener("click", () => {
-        void performImport(importedSkills);
-      });
-      actions.append(cancelBtn, importBtn);
+      actions.append(
+        actionButton(uiMessage("cancel"), () => {
+          importConflicts = [];
+          importedSkills = [];
+          renderSkills();
+        }),
+        actionButton(uiMessage("import.selected"), () => void performImport(importedSkills)),
+      );
 
       elements.conflictsEl.append(title, hint, list, actions);
       updateSkillsEmptyState();
@@ -172,101 +192,52 @@ export function createSkillsController({
         heading.className = "skillName";
         setUiText(heading, uiMessage("skills.editHeading", { name: editingSkill.name }));
 
-        const nameLabel = document.createElement("label");
-        const nameLabelText = document.createElement("span");
-        setUiText(nameLabelText, uiMessage("name"));
-        const nameInput = document.createElement("input");
-        nameInput.type = "text";
-        nameInput.value = editingSkill.name;
-        nameInput.disabled = true;
-        nameLabel.append(nameLabelText, nameInput);
-
-        const domainLabel = document.createElement("label");
-        const domainLabelText = document.createElement("span");
-        setUiText(domainLabelText, uiMessage("domain.patterns.comma.separated"));
-        const domainInput = document.createElement("input");
-        domainInput.type = "text";
-        domainInput.value = editingSkill.domainPatterns.join(", ");
-        domainInput.addEventListener("input", () => {
-          const patterns = domainInput.value
-            .split(",")
-            .map((value) => value.trim())
-            .filter(Boolean);
-          updateSkillDraft({ domainPatterns: patterns });
-        });
-        domainLabel.append(domainLabelText, domainInput);
-
-        const shortLabel = document.createElement("label");
-        const shortText = document.createElement("span");
-        setUiText(shortText, uiMessage("short.description"));
-        const shortInput = document.createElement("input");
-        shortInput.type = "text";
-        shortInput.value = editingSkill.shortDescription;
-        shortInput.addEventListener("input", () =>
-          updateSkillDraft({ shortDescription: shortInput.value }),
-        );
-        shortLabel.append(shortText, shortInput);
-
-        const descriptionLabel = document.createElement("label");
-        const descriptionText = document.createElement("span");
-        setUiText(descriptionText, uiMessage("description.markdown"));
-        const descriptionInput = document.createElement("textarea");
-        descriptionInput.rows = 4;
-        descriptionInput.value = editingSkill.description;
-        descriptionInput.addEventListener("input", () =>
-          updateSkillDraft({ description: descriptionInput.value }),
-        );
-        descriptionLabel.append(descriptionText, descriptionInput);
-
-        const examplesLabel = document.createElement("label");
-        const examplesText = document.createElement("span");
-        setUiText(examplesText, uiMessage("examples.javascript"));
-        const examplesInput = document.createElement("textarea");
-        examplesInput.rows = 4;
-        examplesInput.value = editingSkill.examples;
-        examplesInput.addEventListener("input", () =>
-          updateSkillDraft({ examples: examplesInput.value }),
-        );
-        examplesLabel.append(examplesText, examplesInput);
-
-        const libraryLabel = document.createElement("label");
-        const libraryText = document.createElement("span");
-        setUiText(libraryText, uiMessage("library.code"));
-        const libraryInput = document.createElement("textarea");
-        libraryInput.rows = 8;
-        libraryInput.value = editingSkill.library;
-        libraryInput.addEventListener("input", () =>
-          updateSkillDraft({ library: libraryInput.value }),
-        );
-        libraryLabel.append(libraryText, libraryInput);
-
         const actionRow = document.createElement("div");
         actionRow.className = "skillActions";
-        const cancelBtn = document.createElement("button");
-        cancelBtn.type = "button";
-        cancelBtn.className = "miniButton";
-        setUiText(cancelBtn, uiMessage("cancel"));
-        cancelBtn.addEventListener("click", () => {
-          editingSkill = null;
-          renderSkills();
-        });
-        const saveBtn = document.createElement("button");
-        saveBtn.type = "button";
-        saveBtn.className = "miniButton";
-        setUiText(saveBtn, uiMessage("save"));
-        saveBtn.addEventListener("click", () => {
-          void saveEditingSkill();
-        });
-        actionRow.append(cancelBtn, saveBtn);
-
+        actionRow.append(
+          actionButton(uiMessage("cancel"), () => {
+            editingSkill = null;
+            renderSkills();
+          }),
+          actionButton(uiMessage("save"), () => void saveEditingSkill()),
+        );
         editor.append(
           heading,
-          nameLabel,
-          domainLabel,
-          shortLabel,
-          descriptionLabel,
-          examplesLabel,
-          libraryLabel,
+          skillField(uiMessage("name"), editingSkill.name),
+          skillField(
+            uiMessage("domain.patterns.comma.separated"),
+            editingSkill.domainPatterns.join(", "),
+            (value) => {
+              const domainPatterns = value
+                .split(",")
+                .map((pattern) => pattern.trim())
+                .filter(Boolean);
+              updateSkillDraft({ domainPatterns });
+            },
+          ),
+          skillField(
+            uiMessage("short.description"),
+            editingSkill.shortDescription,
+            (shortDescription) => updateSkillDraft({ shortDescription }),
+          ),
+          skillField(
+            uiMessage("description.markdown"),
+            editingSkill.description,
+            (description) => updateSkillDraft({ description }),
+            4,
+          ),
+          skillField(
+            uiMessage("examples.javascript"),
+            editingSkill.examples,
+            (examples) => updateSkillDraft({ examples }),
+            4,
+          ),
+          skillField(
+            uiMessage("library.code"),
+            editingSkill.library,
+            (library) => updateSkillDraft({ library }),
+            8,
+          ),
           actionRow,
         );
         elements.listEl.append(editor);
@@ -279,41 +250,17 @@ export function createSkillsController({
       const header = document.createElement("div");
       header.className = "skillHeader";
 
-      const name = document.createElement("div");
-      name.className = "skillName";
-      name.dataset.localeIgnore = "true";
-      setUiText(name, skill.name);
-
-      const domains = document.createElement("div");
-      domains.className = "skillDomains";
-      domains.dataset.localeIgnore = "true";
-      setUiText(domains, skill.domainPatterns.join(", "));
-
+      const { name, domains, desc } = skillDetails(skill);
       header.append(name, domains);
-
-      const desc = document.createElement("div");
-      desc.className = "skillDescription";
-      desc.dataset.localeIgnore = "true";
-      setUiText(desc, skill.shortDescription);
-
       const actions = document.createElement("div");
       actions.className = "skillActions";
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "miniButton";
-      setUiText(editBtn, uiMessage("edit"));
-      editBtn.addEventListener("click", () => {
-        editingSkill = { ...skill };
-        renderSkills();
-      });
-      const deleteBtn = document.createElement("button");
-      deleteBtn.type = "button";
-      deleteBtn.className = "miniButton";
-      setUiText(deleteBtn, uiMessage("delete"));
-      deleteBtn.addEventListener("click", () => {
-        void deleteSkillWithPrompt(skill);
-      });
-      actions.append(editBtn, deleteBtn);
+      actions.append(
+        actionButton(uiMessage("edit"), () => {
+          editingSkill = { ...skill };
+          renderSkills();
+        }),
+        actionButton(uiMessage("delete"), () => void deleteSkillWithPrompt(skill)),
+      );
 
       card.append(header, desc, actions);
       elements.listEl.append(card);

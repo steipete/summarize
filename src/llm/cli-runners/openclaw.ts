@@ -22,16 +22,7 @@ export async function runOpenClawCli(options: ResolvedCliRunOptions): Promise<Cl
     "--timeout",
     String(Math.max(1, Math.ceil(options.timeoutMs / 1000))),
   ];
-  const { stdout } = await execCliWithInput({
-    execFileImpl: options.execFileImpl,
-    cmd: options.binary,
-    args,
-    input: "",
-    timeoutMs: options.timeoutMs,
-    env: options.env,
-    cwd: options.cwd,
-    signal: options.signal,
-  });
+  const stdout = await execCliWithInput({ ...options, args });
   const parsed = JSON.parse(stdout);
   const payloads = parsed?.result?.payloads;
   const text = Array.isArray(payloads)

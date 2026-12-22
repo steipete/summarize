@@ -49,33 +49,23 @@ export function normalizeDaemonToken(raw: string): string {
 
 export function normalizeDaemonTokens(raw: unknown): string[] {
   if (!Array.isArray(raw)) throw new Error("Missing tokens");
-  const seen = new Set<string>();
-  const tokens: string[] = [];
+  const tokens = new Set<string>();
   for (const item of raw) {
-    if (typeof item !== "string") continue;
-    const normalized = normalizeDaemonToken(item);
-    if (seen.has(normalized)) continue;
-    seen.add(normalized);
-    tokens.push(normalized);
+    if (typeof item === "string") tokens.add(normalizeDaemonToken(item));
   }
-  if (tokens.length === 0) throw new Error("Missing tokens");
-  return tokens;
+  if (!tokens.size) throw new Error("Missing tokens");
+  return [...tokens];
 }
 
 export function daemonConfigPrimaryToken(config: DaemonConfig): string {
-  if (config.version === 2) return trimDaemonToken(config.token);
   return trimDaemonToken(config.token);
 }
 
 export function daemonConfigTokens(config: DaemonConfig): string[] {
   if (config.version === 2) {
-    const tokens = Array.from(
-      new Set(
-        config.tokens
-          .filter((token): token is string => typeof token === "string")
-          .map((token) => trimDaemonToken(token)),
-      ),
-    );
+    const tokens = [
+      ...new Set(config.tokens.filter((token) => typeof token === "string").map(trimDaemonToken)),
+    ];
     const primary = trimDaemonToken(config.token);
     return tokens.includes(primary) ? tokens : [primary, ...tokens];
   }
@@ -138,11 +128,11 @@ export async function readDaemonConfig({
     throw new Error(`Invalid daemon config at ${configPath}: expected object`);
   }
   const obj = parsed as Record<string, unknown>;
-  const version = typeof obj.version === "number" ? obj.version : Number.NaN;
+  const version = obj.version;
   if (version !== 1 && version !== 2) {
     throw new Error(`Invalid daemon config at ${configPath}: version`);
   }
-  const port = normalizeDaemonPort(typeof obj.port === "number" ? obj.port : DAEMON_PORT_DEFAULT);
+  const port = normalizeDaemonPort(obj.port);
   const envRaw = obj.env && typeof obj.env === "object" ? (obj.env as Record<string, unknown>) : {};
   const envSnapshot: EnvSnapshot = {};
   for (const [k, v] of Object.entries(envRaw)) {
@@ -165,10 +155,11 @@ export async function readDaemonConfig({
     typeof obj.token === "string" && obj.token.trim().length > 0
       ? normalizeDaemonToken(obj.token)
       : tokens[0]!;
+  const hasPrimary = tokens.includes(token);
   return {
     version: 2,
-    token: tokens.includes(token) ? token : tokens[0]!,
-    tokens: tokens.includes(token) ? tokens : [token, ...tokens],
+    token: hasPrimary ? token : tokens[0]!,
+    tokens: hasPrimary ? tokens : [token, ...tokens],
     port,
     env: envSnapshot,
     installedAt,

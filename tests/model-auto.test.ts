@@ -4,6 +4,25 @@ import { prependCliCandidates, resolveCliAutoFallbackConfig } from "../src/model
 import { buildAutoModelAttempts } from "../src/model-auto.js";
 
 describe("auto model selection", () => {
+  it.each([
+    [50_000, "google"],
+    [50_001, "google"],
+    [200_000, "google"],
+    [200_001, "xai"],
+    [null, "xai"],
+  ] as const)("uses the expected first provider for %s prompt tokens", (promptTokens, provider) => {
+    const attempts = buildAutoModelAttempts({
+      kind: "website",
+      promptTokens,
+      desiredOutputTokens: 50,
+      requiresVideoUnderstanding: false,
+      env: {},
+      config: null,
+      catalog: null,
+      openrouterProvidersFromEnv: null,
+    });
+    expect(attempts[0].userModelId.split("/")[0]).toBe(provider);
+  });
   it("preserves candidate order (native then OpenRouter fallback)", () => {
     const config: SummarizeConfig = {
       model: {
@@ -550,128 +569,36 @@ describe("auto model selection", () => {
     expect(attempts[0]?.userModelId).toBe("cli/opencode/openai/gpt-5.4");
   });
 
-  it("keeps pi out of the default auto CLI fallback order", () => {
-    const attempts = buildAutoModelAttempts({
-      kind: "text",
+  it.each([
+    ["devin", "claude-sonnet-4.6"],
+    ["pi", "anthropic/claude-sonnet-4-5"],
+    ["grok", "grok-4.6"],
+    ["agy", "gemini-3.8-flash-high"],
+  ] as const)("requires opt-in before using %s as a fallback", (provider, model) => {
+    const input = {
+      kind: "text" as const,
       promptTokens: 100,
       desiredOutputTokens: 50,
       requiresVideoUnderstanding: false,
       env: {},
-      config: null,
       catalog: null,
       openrouterProvidersFromEnv: null,
-      cliAvailability: { pi: true },
+      cliAvailability: { [provider]: true },
       isImplicitAutoSelection: true,
-    });
-
-    expect(attempts.some((attempt) => attempt.userModelId.startsWith("cli/pi"))).toBe(false);
-  });
-
-  it("keeps devin out of the default auto CLI fallback order", () => {
+    };
+    const defaults = buildAutoModelAttempts({ ...input, config: null });
+    expect(defaults.some((attempt) => attempt.transport === "cli")).toBe(false);
     const attempts = buildAutoModelAttempts({
-      kind: "text",
-      promptTokens: 100,
-      desiredOutputTokens: 50,
-      requiresVideoUnderstanding: false,
-      env: {},
-      config: null,
-      catalog: null,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: { devin: true },
-      isImplicitAutoSelection: true,
-    });
-
-    expect(attempts.some((attempt) => attempt.userModelId.startsWith("cli/devin"))).toBe(false);
-  });
-
-  it("uses configured devin models when devin is explicitly enabled for CLI fallback", () => {
-    const config: SummarizeConfig = {
-      model: { mode: "auto", rules: [{ candidates: ["openai/gpt-5-mini"] }] },
-      cli: {
-        autoFallback: {
-          enabled: true,
-          onlyWhenNoApiKeys: false,
-          order: ["devin"],
-        },
-        devin: {
-          model: "claude-sonnet-4.6",
+      ...input,
+      config: {
+        model: { mode: "auto", rules: [{ candidates: ["openai/gpt-5-mini"] }] },
+        cli: {
+          autoFallback: { enabled: true, onlyWhenNoApiKeys: false, order: [provider] },
+          [provider]: { model },
         },
       },
-    };
-    const attempts = buildAutoModelAttempts({
-      kind: "text",
-      promptTokens: 100,
-      desiredOutputTokens: 50,
-      requiresVideoUnderstanding: false,
-      env: {},
-      config,
-      catalog: null,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: { devin: true },
-      isImplicitAutoSelection: true,
     });
-
-    expect(attempts[0]?.userModelId).toBe("cli/devin/claude-sonnet-4.6");
-  });
-
-  it("uses configured pi models when pi is explicitly enabled for CLI fallback", () => {
-    const config: SummarizeConfig = {
-      model: { mode: "auto", rules: [{ candidates: ["openai/gpt-5-mini"] }] },
-      cli: {
-        autoFallback: {
-          enabled: true,
-          onlyWhenNoApiKeys: false,
-          order: ["pi"],
-        },
-        pi: {
-          model: "anthropic/claude-sonnet-4-5",
-        },
-      },
-    };
-    const attempts = buildAutoModelAttempts({
-      kind: "text",
-      promptTokens: 100,
-      desiredOutputTokens: 50,
-      requiresVideoUnderstanding: false,
-      env: {},
-      config,
-      catalog: null,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: { pi: true },
-      isImplicitAutoSelection: true,
-    });
-
-    expect(attempts[0]?.userModelId).toBe("cli/pi/anthropic/claude-sonnet-4-5");
-  });
-
-  it("uses configured grok models when grok is explicitly enabled for CLI fallback", () => {
-    const config: SummarizeConfig = {
-      model: { mode: "auto", rules: [{ candidates: ["openai/gpt-5-mini"] }] },
-      cli: {
-        autoFallback: {
-          enabled: true,
-          onlyWhenNoApiKeys: false,
-          order: ["grok"],
-        },
-        grok: {
-          model: "grok-4.6",
-        },
-      },
-    };
-    const attempts = buildAutoModelAttempts({
-      kind: "text",
-      promptTokens: 100,
-      desiredOutputTokens: 50,
-      requiresVideoUnderstanding: false,
-      env: {},
-      config,
-      catalog: null,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: { grok: true },
-      isImplicitAutoSelection: true,
-    });
-
-    expect(attempts[0]?.userModelId).toBe("cli/grok/grok-4.6");
+    expect(attempts[0]?.userModelId).toBe(`cli/${provider}/${model}`);
   });
 
   it("dedupes configured CLI auto-fallback order", () => {
@@ -759,22 +686,6 @@ describe("auto model selection", () => {
 
     expect(attempts[0]?.userModelId).toBe("cli/claude/sonnet");
     expect(attempts[1]?.userModelId).toBe("cli/gemini/flash");
-  });
-  it("keeps grok out of the default auto CLI fallback order", () => {
-    const attempts = buildAutoModelAttempts({
-      kind: "text",
-      promptTokens: 100,
-      desiredOutputTokens: 50,
-      requiresVideoUnderstanding: false,
-      env: {},
-      config: null,
-      catalog: null,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: { grok: true },
-      isImplicitAutoSelection: true,
-    });
-
-    expect(attempts.some((attempt) => attempt.userModelId.startsWith("cli/grok"))).toBe(false);
   });
 
   it("applies cli.agy.model when agy is enabled in auto CLI candidates", () => {

@@ -1,6 +1,11 @@
 import { formatTranscriptSegments } from "../../transcript/timestamps.js";
 import type { CacheMode, TranscriptDiagnostics } from "../types.js";
-import { applyContentBudget, normalizeCandidate, normalizeForPrompt } from "./cleaner.js";
+import {
+  applyContentBudget,
+  countWords,
+  normalizeCandidate,
+  normalizeForPrompt,
+} from "./cleaner.js";
 import {
   DEFAULT_CACHE_MODE,
   DEFAULT_TIMEOUT_MS,
@@ -10,22 +15,22 @@ import {
   type FinalizationArguments,
   type FirecrawlMode,
   type TranscriptResolution,
+  type SourceMetrics,
 } from "./types.js";
 
 const WWW_PREFIX_PATTERN = /^www\./i;
 const TRANSCRIPT_LINE_SPLIT_PATTERN = /\r?\n/;
-const WORD_SPLIT_PATTERN = /\s+/g;
 const EMBEDDED_VIDEO_ARTICLE_THRESHOLD = 2000;
 
 function resolveMediaDurationSecondsFromTranscriptMetadata(
   metadata: Record<string, unknown> | null | undefined,
 ): number | null {
   if (!metadata) return null;
-  const direct = (metadata as { durationSeconds?: unknown }).durationSeconds;
+  const direct = metadata.durationSeconds;
   if (typeof direct === "number" && Number.isFinite(direct) && direct > 0) {
     return direct;
   }
-  const media = (metadata as { media?: unknown }).media;
+  const media = metadata.media;
   if (typeof media === "object" && media !== null) {
     const nested = (media as { durationSeconds?: unknown }).durationSeconds;
     if (typeof nested === "number" && Number.isFinite(nested) && nested > 0) {
@@ -39,7 +44,7 @@ function resolveTranscriptionProviderFromTranscriptMetadata(
   metadata: Record<string, unknown> | null | undefined,
 ): string | null {
   if (!metadata) return null;
-  const provider = (metadata as { transcriptionProvider?: unknown }).transcriptionProvider;
+  const provider = metadata.transcriptionProvider;
   return typeof provider === "string" && provider.trim().length > 0 ? provider.trim() : null;
 }
 
@@ -104,18 +109,8 @@ export function selectBaseContent(
   transcriptText: string | null,
   transcriptSegments?: TranscriptResolution["segments"],
 ): string {
-  const timedTranscript = transcriptSegments?.length
-    ? formatTranscriptSegments(transcriptSegments)
-    : null;
-  const transcriptCandidate = timedTranscript ?? transcriptText;
-  if (!transcriptCandidate) {
-    return sourceContent;
-  }
-  const normalizedTranscript = normalizeForPrompt(transcriptCandidate);
-  if (normalizedTranscript.length === 0) {
-    return sourceContent;
-  }
-  return `Transcript:\n${normalizedTranscript}`;
+  const transcript = normalizeTranscriptContent(transcriptText, transcriptSegments);
+  return transcript ? `Transcript:\n${transcript}` : sourceContent;
 }
 
 function normalizeTranscriptContent(
@@ -171,9 +166,7 @@ export function selectEmbeddedVideoContent({
     { heading: `Embedded video transcript (${videoUrl})`, content: normalizedTranscript },
   ];
   return {
-    baseContent: contentSections
-      .map((section) => `${section.heading}:\n${section.content}`)
-      .join("\n\n"),
+    baseContent: joinSections(contentSections),
     contentSections,
     composition: "both",
   };
@@ -183,21 +176,13 @@ export function summarizeTranscript(transcriptText: string | null) {
   if (!transcriptText) {
     return { transcriptCharacters: null, transcriptLines: null, transcriptWordCount: null };
   }
-  const transcriptCharacters = transcriptText.length > 0 ? transcriptText.length : null;
-  const transcriptLinesRaw = transcriptText
-    .split(TRANSCRIPT_LINE_SPLIT_PATTERN)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0).length;
-  const transcriptLines = transcriptLinesRaw > 0 ? transcriptLinesRaw : null;
-  const transcriptWordCountRaw =
-    transcriptText.length > 0
-      ? transcriptText
-          .split(WORD_SPLIT_PATTERN)
-          .map((value) => value.trim())
-          .filter((value) => value.length > 0).length
-      : 0;
-  const transcriptWordCount = transcriptWordCountRaw > 0 ? transcriptWordCountRaw : null;
-  return { transcriptCharacters, transcriptLines, transcriptWordCount };
+  return {
+    transcriptCharacters: transcriptText.length,
+    transcriptLines:
+      transcriptText.split(TRANSCRIPT_LINE_SPLIT_PATTERN).filter((line) => line.trim()).length ||
+      null,
+    transcriptWordCount: countWords(transcriptText) || null,
+  };
 }
 
 export function ensureTranscriptDiagnostics(
@@ -240,7 +225,7 @@ export function finalizeExtractedLinkContent({
     .filter((section) => section.heading.length > 0 && section.content.length > 0);
   const normalized =
     normalizedSections.length > 0
-      ? normalizedSections.map((section) => `${section.heading}:\n${section.content}`).join("\n\n")
+      ? joinSections(normalizedSections)
       : normalizeForPrompt(baseContent);
   const contentBudget =
     typeof maxCharacters === "number" && normalizedSections.length > 1
@@ -267,29 +252,7 @@ export function finalizeExtractedLinkContent({
   const transcriptTimedText = transcriptSegments
     ? formatTranscriptSegments(transcriptSegments)
     : null;
-  const rawSourceMetrics = transcriptResolution.metadata?.sourceMetrics;
-  const sourceMetricsRecord =
-    rawSourceMetrics && typeof rawSourceMetrics === "object" && !Array.isArray(rawSourceMetrics)
-      ? (rawSourceMetrics as Record<string, unknown>)
-      : null;
-  const sourceMetrics =
-    sourceMetricsRecord?.platform === "youtube" &&
-    typeof sourceMetricsRecord.videoId === "string" &&
-    sourceMetricsRecord.videoId.length > 0 &&
-    (sourceMetricsRecord.viewCount === null ||
-      (typeof sourceMetricsRecord.viewCount === "number" &&
-        Number.isSafeInteger(sourceMetricsRecord.viewCount) &&
-        sourceMetricsRecord.viewCount >= 0)) &&
-    typeof sourceMetricsRecord.observedAt === "string" &&
-    Number.isFinite(Date.parse(sourceMetricsRecord.observedAt))
-      ? {
-          platform: "youtube" as const,
-          videoId: sourceMetricsRecord.videoId,
-          viewCount: sourceMetricsRecord.viewCount as number | null,
-          observedAt: sourceMetricsRecord.observedAt,
-        }
-      : null;
-
+  const sourceMetrics = readSourceMetrics(transcriptResolution.metadata?.sourceMetrics);
   return {
     url,
     title,
@@ -315,22 +278,39 @@ export function finalizeExtractedLinkContent({
   };
 }
 
-function countWords(content: string): number {
-  return content.length > 0
-    ? content
-        .split(WORD_SPLIT_PATTERN)
-        .map((value) => value.trim())
-        .filter((value) => value.length > 0).length
-    : 0;
+export function readSourceMetrics(value: unknown): SourceMetrics | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (
+    record.platform !== "youtube" ||
+    typeof record.videoId !== "string" ||
+    record.videoId.length === 0 ||
+    (record.viewCount !== null &&
+      (typeof record.viewCount !== "number" ||
+        !Number.isSafeInteger(record.viewCount) ||
+        record.viewCount < 0)) ||
+    typeof record.observedAt !== "string" ||
+    !Number.isFinite(Date.parse(record.observedAt))
+  ) {
+    return null;
+  }
+  return {
+    platform: "youtube",
+    videoId: record.videoId,
+    viewCount: record.viewCount,
+    observedAt: record.observedAt,
+  };
+}
+
+function joinSections(sections: Array<{ heading: string; content: string }>): string {
+  return sections.map((section) => `${section.heading}:\n${section.content}`).join("\n\n");
 }
 
 function applySectionContentBudget(
   sections: Array<{ heading: string; content: string }>,
   maxCharacters: number,
 ) {
-  const fullContent = sections
-    .map((section) => `${section.heading}:\n${section.content}`)
-    .join("\n\n");
+  const fullContent = joinSections(sections);
   if (fullContent.length <= maxCharacters || maxCharacters < 160) {
     return applyContentBudget(fullContent, maxCharacters);
   }

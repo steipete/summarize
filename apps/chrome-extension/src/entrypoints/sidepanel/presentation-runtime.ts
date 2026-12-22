@@ -23,7 +23,7 @@ import { createSummarizeCommand } from "./summarize-command";
 import { createSummarizeControlRuntime } from "./summarize-control-runtime";
 import { createSummarizeControlView } from "./summarize-control-view";
 import { createSummaryViewRuntime } from "./summary-view-runtime";
-import { parseTimestampHref } from "./timestamp-links";
+import { bindTimestampLinks } from "./timestamp-links";
 import type { PanelState } from "./types";
 
 type AppearanceControls = Pick<ReturnType<typeof createAppearanceControls>, "getLengthValue">;
@@ -91,15 +91,7 @@ export function createSidepanelPresentationRuntime({
   };
   const isStreaming = () => panelState.phase === "connecting" || panelState.phase === "streaming";
 
-  dom.renderEl.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement | null;
-    const link = target?.closest("a.chatTimestamp") as HTMLAnchorElement | null;
-    const href = link?.getAttribute("href") ?? "";
-    if (!href.startsWith("timestamp:")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const seconds = parseTimestampHref(href);
-    if (seconds == null) return;
+  bindTimestampLinks(dom.renderEl, (seconds) => {
     void send({ type: "panel:seek", seconds });
   });
 

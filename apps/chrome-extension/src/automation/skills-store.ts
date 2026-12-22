@@ -39,14 +39,6 @@ function saveFallbackValue(key: string, value: unknown): void {
   }
 }
 
-function normalizeName(value: string): string {
-  return value.trim();
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
 async function loadSkillsMap(): Promise<Record<string, Skill>> {
   const storage = getLocalStorageArea();
   const raw = storage
@@ -74,7 +66,7 @@ export async function ensureDefaultSkills(): Promise<void> {
   const map = await loadSkillsMap();
   let changed = false;
   for (const skill of defaultSkills) {
-    const name = normalizeName(skill.name);
+    const name = skill.name.trim();
     if (!name || map[name]) continue;
     map[name] = skill;
     changed = true;
@@ -98,16 +90,16 @@ export async function listSkills(url?: string): Promise<Skill[]> {
 export async function getSkill(name: string): Promise<Skill | null> {
   await ensureDefaultSkills();
   const map = await loadSkillsMap();
-  return map[normalizeName(name)] ?? null;
+  return map[name.trim()] ?? null;
 }
 
 export async function saveSkill(input: Skill): Promise<Skill> {
   await ensureDefaultSkills();
   const map = await loadSkillsMap();
-  const name = normalizeName(input.name);
+  const name = input.name.trim();
   const existing = map[name];
-  const createdAt = existing?.createdAt ?? input.createdAt ?? nowIso();
-  const lastUpdated = nowIso();
+  const createdAt = existing?.createdAt ?? input.createdAt ?? new Date().toISOString();
+  const lastUpdated = new Date().toISOString();
   const skill: Skill = { ...input, name, createdAt, lastUpdated };
   map[name] = skill;
   await saveSkillsMap(map);
@@ -117,7 +109,7 @@ export async function saveSkill(input: Skill): Promise<Skill> {
 export async function deleteSkill(name: string): Promise<boolean> {
   await ensureDefaultSkills();
   const map = await loadSkillsMap();
-  const key = normalizeName(name);
+  const key = name.trim();
   if (!map[key]) return false;
   delete map[key];
   await saveSkillsMap(map);
@@ -142,8 +134,7 @@ function matchesPattern(host: string, path: string, pattern: string): boolean {
   const pathPattern = parts.length > 1 ? `/${parts.slice(1).join("/")}` : "";
   if (!domainPatternRaw) return false;
   const domainPattern = normalizeHost(domainPatternRaw);
-  const hostMatches = wildcardToRegex(domainPattern).test(normalizeHost(host));
-  if (!hostMatches) return false;
+  if (!wildcardToRegex(domainPattern).test(host)) return false;
   if (!pathPattern) return true;
   return wildcardToRegex(pathPattern).test(path);
 }
@@ -151,7 +142,7 @@ function matchesPattern(host: string, path: string, pattern: string): boolean {
 export function matchesAnyPattern(url: string, patterns: string[]): boolean {
   try {
     const parsed = new URL(url);
-    const host = parsed.hostname;
+    const host = normalizeHost(parsed.hostname);
     const path = parsed.pathname || "/";
     return patterns.some((pattern) => matchesPattern(host, path, pattern));
   } catch {

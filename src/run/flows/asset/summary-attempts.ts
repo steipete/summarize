@@ -44,41 +44,34 @@ export async function buildAssetModelAttempts({
   requiresVideoUnderstanding: boolean;
   lastSuccessfulCliProvider: CliProvider | null;
 }): Promise<ModelAttempt[]> {
-  if (ctx.isFallbackModel) {
-    const catalog = await ctx.getLiteLlmCatalog();
-    return resolveModelAttempts({
-      requestedModel: ctx.requestedModel,
-      kind,
-      promptTokens: promptTokensForAuto,
-      desiredOutputTokens: ctx.desiredOutputTokens,
-      requiresVideoUnderstanding,
-      envForAuto: ctx.envForAuto,
-      configForModelSelection: ctx.configForModelSelection,
-      catalog,
-      openrouterProvidersFromEnv: null,
-      cliAvailability: ctx.cliAvailability,
-      isImplicitAutoSelection: ctx.isImplicitAutoSelection,
-      allowAutoCliFallback: ctx.allowAutoCliFallback,
-      lastSuccessfulCliProvider,
-      providerRuntime: ctx.summaryEngine.providerRuntime,
-    });
-  }
-
-  if (!ctx.fixedModelSpec) {
-    throw new Error("Internal error: missing fixed model spec");
-  }
-  return resolveModelAttempts({
-    requestedModel: { kind: "fixed", ...ctx.fixedModelSpec },
+  const shared = {
     kind,
     promptTokens: promptTokensForAuto,
     desiredOutputTokens: ctx.desiredOutputTokens,
     requiresVideoUnderstanding,
     envForAuto: ctx.envForAuto,
     configForModelSelection: ctx.configForModelSelection,
-    catalog: null,
     openrouterProvidersFromEnv: null,
     cliAvailability: ctx.cliAvailability,
     providerRuntime: ctx.summaryEngine.providerRuntime,
+  };
+  if (ctx.isFallbackModel) {
+    return resolveModelAttempts({
+      ...shared,
+      requestedModel: ctx.requestedModel,
+      catalog: await ctx.getLiteLlmCatalog(),
+      isImplicitAutoSelection: ctx.isImplicitAutoSelection,
+      allowAutoCliFallback: ctx.allowAutoCliFallback,
+      lastSuccessfulCliProvider,
+    });
+  }
+  if (!ctx.fixedModelSpec) {
+    throw new Error("Internal error: missing fixed model spec");
+  }
+  return resolveModelAttempts({
+    ...shared,
+    requestedModel: { kind: "fixed", ...ctx.fixedModelSpec },
+    catalog: null,
   });
 }
 

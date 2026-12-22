@@ -60,10 +60,12 @@ describe("refresh-free config", () => {
     const configPath = join(configDir, "config.json");
     await mkdir(configDir);
 
-    await writeFile(configPath, "{\n// comment\n}\n");
-    await expect(
-      writeFreeModelConfig({ env: { HOME: home }, candidates: [], setDefault: false }),
-    ).rejects.toThrow(/comments are not allowed/);
+    for (const marker of ["//", "/*"]) {
+      await writeFile(configPath, `{url: 'https://example.org/*',\n  ${marker} comment\n}`);
+      await expect(
+        writeFreeModelConfig({ env: { HOME: home }, candidates: [], setDefault: false }),
+      ).rejects.toThrow(`comments are not allowed (found ${marker} at 2:3)`);
+    }
 
     await writeFile(configPath, "[]\n");
     await expect(

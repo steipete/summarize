@@ -68,7 +68,6 @@ export function createSidepanelStateEffectsRuntime({
     maybeApplyPendingSlidesSummary,
     maybeStartPendingSlidesForUrl,
     rememberPendingSlidesRun,
-    resolveActiveSlidesRunId,
     startSlidesStreamForRunId,
     startSlidesSummaryStreamForRunId,
     refreshBrowserAiSlides,
@@ -104,7 +103,6 @@ export function createSidepanelStateEffectsRuntime({
     requestSlidesCapture: () => {
       void send({ type: "panel:slides-capture" });
     },
-    resolveActiveSlidesRunId,
     applyPanelCache,
     resetSummaryView: resetPanelView,
     abortSummaryStream: streamController.abort,

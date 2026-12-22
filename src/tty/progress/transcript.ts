@@ -1,7 +1,4 @@
-import type { LinkPreviewProgressEvent } from "@steipete/summarize-core/content";
-import type { CliLocale } from "../../locale.js";
-import type { OscProgressController } from "../osc-progress.js";
-import type { ThemeRenderer } from "../theme.js";
+import { createProgressDisplay, type ProgressOptions, type ProgressRenderer } from "./display.js";
 import {
   applyTranscriptProgressEvent,
   createTranscriptProgressState,
@@ -15,35 +12,9 @@ export function createTranscriptProgressRenderer({
   oscProgress,
   theme,
   locale = /* i18n-ignore: Default locale code for message/number formatting. */ "en",
-}: {
-  locale?: CliLocale;
-  spinner: { setText: (text: string) => void; refresh?: () => void };
-  oscProgress?: OscProgressController | null;
-  theme?: ThemeRenderer | null;
-}): {
-  stop: () => void;
-  onProgress: (event: LinkPreviewProgressEvent) => void;
-} {
+}: ProgressOptions): ProgressRenderer {
   const state = createTranscriptProgressState();
-  let ticker: ReturnType<typeof setInterval> | null = null;
-  let lastSpinnerUpdateAtMs = 0;
-
-  const updateSpinner = (text: string, options?: { force?: boolean }) => {
-    const now = Date.now();
-    if (!options?.force && now - lastSpinnerUpdateAtMs < 100) return;
-    lastSpinnerUpdateAtMs = now;
-    spinner.setText(text);
-  };
-  const refreshSpinner = () => {
-    spinner.refresh?.();
-  };
-
-  const stopTicker = () => {
-    if (!ticker) return;
-    clearInterval(ticker);
-    ticker = null;
-  };
-
+  const display = createProgressDisplay(spinner);
   const renderActiveLine = () =>
     renderTranscriptLine(state, {
       nowMs: Date.now(),
@@ -60,59 +31,41 @@ export function createTranscriptProgressRenderer({
     } else {
       oscProgress.setIndeterminate(payload.label);
     }
-    refreshSpinner();
+    spinner.refresh?.();
   };
 
-  const startTicker = () => {
-    ticker = setInterval(() => {
-      updateSpinner(renderActiveLine());
-      updateOsc();
-    }, 1000);
-  };
-
-  const updatePhase = (
-    event: LinkPreviewProgressEvent,
-    options?: { force?: boolean; stopTicker?: boolean },
-  ) => {
-    applyTranscriptProgressEvent(state, event, Date.now());
-    if (options?.stopTicker) stopTicker();
-    updateSpinner(renderActiveLine(), { force: options?.force });
+  const tick = () => {
+    display.update(renderActiveLine());
     updateOsc();
   };
-
   return {
-    stop: stopTicker,
-    onProgress: (event) => {
-      if (event.kind === "transcript-media-download-start") {
-        applyTranscriptProgressEvent(state, event, Date.now());
-        stopTicker();
-        startTicker();
-        updateSpinner(renderTranscriptSimple(state, theme, locale) ?? "", { force: true });
-        updateOsc();
-        return;
-      }
-
-      if (event.kind === "transcript-media-download-progress") {
-        updatePhase(event);
-        return;
-      }
-
-      if (event.kind === "transcript-media-download-done") {
-        updatePhase(event, { force: true, stopTicker: true });
-        return;
-      }
-
-      if (event.kind === "transcript-whisper-start") {
-        applyTranscriptProgressEvent(state, event, Date.now());
-        stopTicker();
-        startTicker();
-        updateSpinner(renderActiveLine(), { force: true });
-        updateOsc();
-        return;
-      }
-
-      if (event.kind === "transcript-whisper-progress") {
-        updatePhase(event);
+    stop: display.stop,
+    onProgress(event) {
+      switch (event.kind) {
+        case "transcript-media-download-start":
+        case "transcript-whisper-start":
+          applyTranscriptProgressEvent(state, event, Date.now());
+          display.stop();
+          display.start(tick);
+          display.update(
+            event.kind === "transcript-media-download-start"
+              ? (renderTranscriptSimple(state, theme, locale) ?? "")
+              : renderActiveLine(),
+            true,
+          );
+          updateOsc();
+          break;
+        case "transcript-media-download-progress":
+        case "transcript-whisper-progress":
+          applyTranscriptProgressEvent(state, event, Date.now());
+          tick();
+          break;
+        case "transcript-media-download-done":
+          applyTranscriptProgressEvent(state, event, Date.now());
+          display.stop();
+          display.update(renderActiveLine(), true);
+          updateOsc();
+          break;
       }
     },
   };

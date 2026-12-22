@@ -1,7 +1,6 @@
 import type { SummaryStreamHandler } from "../engine/events.js";
 import { createModelExecutor, type ModelExecutorDeps } from "../engine/model-executor.js";
 import type { ExecFileFn } from "../markitdown.js";
-import { resolveRunApiStatus } from "./api-status.js";
 import type { RunContextState } from "./context.js";
 import { createRunMetrics } from "./metrics.js";
 import type { RunModelSpec } from "./model-selection.js";
@@ -15,7 +14,7 @@ export type ModelExecutorRequestOptions = Pick<
 
 type RunModelRuntime = {
   metrics: ReturnType<typeof createRunMetrics>;
-  apiStatus: ReturnType<typeof resolveRunApiStatus>;
+  apiStatus: RunContextState["apiStatus"];
   summaryEngine: ReturnType<typeof createModelExecutor>;
 };
 
@@ -70,10 +69,10 @@ export function createSummarizeModelResources({
     fetchImpl,
     maxOutputTokensArg,
   });
-  const apiStatus = resolveRunApiStatus(context);
+  const { apiStatus } = context;
   const providerRuntime = resolveProviderRuntimeBindings({
     env: envForRun,
-    envState: context,
+    envState: apiStatus,
     configForCli: context.configForCli,
   });
   const summaryEngine = createModelExecutor({

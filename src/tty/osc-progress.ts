@@ -1,21 +1,12 @@
-import type { OscProgressController } from "osc-progress";
 import {
-  createOscProgressController as createOscProgressControllerImpl,
-  startOscProgress as startOscProgressImpl,
-  supportsOscProgress as supportsOscProgressImpl,
+  createOscProgressController as createController,
+  type OscProgressController,
+  type OscProgressOptions,
 } from "osc-progress";
+export { startOscProgress, supportsOscProgress, type OscProgressController } from "osc-progress";
 
-export type {
-  OscProgressController,
-  OscProgressOptions,
-  OscProgressSupportOptions,
-  OscProgressTerminator,
-} from "osc-progress";
-
-export function createOscProgressController(
-  options: import("osc-progress").OscProgressOptions,
-): OscProgressController {
-  const controller = createOscProgressControllerImpl(options);
+export function createOscProgressController(options: OscProgressOptions): OscProgressController {
+  const controller = createController(options);
   const holdMs = 2000;
   let lastPercentAt = 0;
 
@@ -35,16 +26,4 @@ export function createOscProgressController(
       controller.clear();
     },
   };
-}
-
-export function startOscProgress(options: import("osc-progress").OscProgressOptions) {
-  return startOscProgressImpl(options);
-}
-
-export function supportsOscProgress(
-  env: Record<string, string | undefined>,
-  isTty: boolean,
-  options?: import("osc-progress").OscProgressSupportOptions,
-) {
-  return supportsOscProgressImpl(env, isTty, options);
 }

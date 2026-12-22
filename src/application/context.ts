@@ -1,7 +1,12 @@
+import { resolveRunApiStatus } from "./api-status.js";
 import { resolveConfigState, type ConfigState, type RunConfigInput } from "./config-state.js";
-import { resolveEnvState, type EnvState } from "./environment-state.js";
+import { resolveCliAvailability } from "./environment.js";
 
-export type RunContextState = ConfigState & EnvState;
+export type RunContextState = ConfigState & {
+  apiStatus: ReturnType<typeof resolveRunApiStatus>;
+  cliAvailability: ReturnType<typeof resolveCliAvailability>;
+  envForAuto: Record<string, string | undefined>;
+};
 
 export function resolveRunContextState({
   env,
@@ -16,10 +21,13 @@ export function resolveRunContextState({
     envForRun,
     input: configInput,
   });
-  const envState = resolveEnvState({
-    env,
-    envForRun,
-    configForCli: configState.configForCli,
-  });
-  return { ...configState, ...envState };
+  const apiStatus = resolveRunApiStatus(envForRun, configState.configForCli);
+  return {
+    ...configState,
+    apiStatus,
+    cliAvailability: resolveCliAvailability({ env, config: configState.configForCli }),
+    envForAuto: apiStatus.openrouterApiKey
+      ? { ...envForRun, OPENROUTER_API_KEY: apiStatus.openrouterApiKey }
+      : envForRun,
+  };
 }

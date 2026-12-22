@@ -1,6 +1,7 @@
 import { extractYouTubeVideoId } from "@steipete/summarize-core/content/url";
 import { panelUrlsMatch } from "../../lib/panel-url";
 import { patchPanelState } from "./panel-state-store";
+import { hasResolvedSlidesPayload } from "./slides-pending";
 import { shouldSeedPlannedSlidesForRun } from "./slides-seed-policy";
 import { resolveSlidesInputMode } from "./slides-session-state";
 import type { PanelState, RunStart } from "./types";
@@ -29,10 +30,7 @@ export function createPlannedSlidesRuntime({
 
   const currentRunHasResolvedSlideImages = (run: RunStart) => {
     if (!panelState.slides) return false;
-    const hasResolvedImages = panelState.slides.slides.some(
-      (slide) => (slide.imageUrl ?? "").trim().length > 0,
-    );
-    if (!hasResolvedImages) return false;
+    if (!hasResolvedSlidesPayload(panelState.slides)) return false;
     if (panelState.runId === run.id || panelState.slidesRunId === run.id) return true;
     const sourceUrl =
       panelState.slides.sourceUrl || panelState.currentSource?.url || getActiveTabUrl();
@@ -50,7 +48,6 @@ export function createPlannedSlidesRuntime({
       durationSeconds > 0;
     if (
       !shouldSeedPlannedSlidesForRun({
-        durationSeconds,
         inputMode: resolveSlidesInputMode(panelState.slidesSession),
         media: panelState.ui?.media,
         mediaAvailable: panelState.slidesSession.mediaAvailable,
@@ -74,7 +71,7 @@ export function createPlannedSlidesRuntime({
               : normalized === "xxl"
                 ? 120
                 : 300;
-    const target = hasDuration ? Math.max(3, Math.round(durationSeconds / chunkSeconds)) : 6;
+    const target = hasDuration ? Math.round(durationSeconds / chunkSeconds) : 6;
     const count = Math.max(3, Math.min(80, target));
     const youtubeId = extractYouTubeVideoId(run.url);
     const sourceId = getSourceId(run);
@@ -83,17 +80,15 @@ export function createPlannedSlidesRuntime({
 
     const existingSlides = panelState.slides?.sourceId === sourceId ? panelState.slides : null;
     if (existingSlides && existingSlides.slides.length > 0) {
-      const hasResolvedImages = existingSlides.slides.some(
-        (slide) => (slide.imageUrl ?? "").trim().length > 0,
-      );
       const hasUsableTimestamps = existingSlides.slides.some((slide) =>
         Number.isFinite(slide.timestamp),
       );
-      if (hasResolvedImages || !hasDuration || hasUsableTimestamps) return true;
+      if (!hasDuration || hasUsableTimestamps || hasResolvedSlidesPayload(existingSlides))
+        return true;
     }
 
     const slides = Array.from({ length: count }, (_, index) => {
-      const ratio = count <= 1 ? 0 : index / Math.max(1, count - 1);
+      const ratio = index / (count - 1);
       const timestamp = hasDuration
         ? Math.max(0, Math.min(durationSeconds - 0.1, ratio * durationSeconds))
         : Number.NaN;
@@ -149,17 +144,5 @@ export function createPlannedSlidesRuntime({
     return true;
   };
 
-  const seedPendingRunAndConsumeWhenReady = () => {
-    const pendingRun = getPendingRun();
-    if (!pendingRun || !isCurrentRun(pendingRun)) return;
-    if (seedForRun(pendingRun) && hasUsableTimingOrImages(pendingRun)) {
-      clearPendingRun();
-    }
-  };
-
-  return {
-    maybeSeedPendingRun,
-    seedForRun,
-    seedPendingRunAndConsumeWhenReady,
-  };
+  return { maybeSeedPendingRun, seedForRun };
 }

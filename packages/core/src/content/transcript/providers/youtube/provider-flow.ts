@@ -1,3 +1,4 @@
+import type { SourceMetrics } from "../../../link-preview/content/types.js";
 import type { TranscriptProgressStage } from "../../../link-preview/deps.js";
 import { normalizeTranscriptText } from "../../normalize.js";
 import type { TranscriptionConfig } from "../../transcription-config.js";
@@ -18,13 +19,7 @@ import {
 } from "./captions.js";
 import { fetchMediaMetadataWithYtDlp, fetchTranscriptWithYtDlp } from "./yt-dlp.js";
 
-/**
- * Check if a transcript is suspiciously short relative to the video duration.
- * Returns true if the transcript appears truncated (less than 1 word per 3 seconds
- * for videos longer than 3 minutes). This causes the provider flow to fall through
- * to the next provider (e.g. yt-dlp audio transcription) instead of accepting
- * a broken/truncated caption track.
- */
+// Sparse captions on longer videos often indicate a truncated track.
 function isTranscriptTruncated(text: string, durationMetadata: DurationMetadata): boolean {
   const durationSeconds = durationMetadata.durationSeconds;
   if (!durationSeconds) return false;
@@ -43,12 +38,7 @@ const WATCH_PAGE_HEADERS = {
 
 type DurationMetadata = {
   durationSeconds?: number;
-  sourceMetrics?: {
-    platform: "youtube";
-    videoId: string;
-    viewCount: number | null;
-    observedAt: string;
-  };
+  sourceMetrics?: SourceMetrics;
 };
 
 export type YouTubeProviderFlow = {
@@ -61,7 +51,6 @@ export type YouTubeProviderFlow = {
   effectiveVideoId: string | null;
   durationMetadata: DurationMetadata;
   canTranscribe: boolean;
-  canRunYtDlp: boolean;
   pushHint: (hint: string, stage: TranscriptProgressStage) => void;
 };
 
@@ -175,7 +164,7 @@ export async function tryApifyTranscript(
   return {
     text: normalizeTranscriptText(transcript),
     source: "apify",
-    metadata: { provider: "apify", ...(flow.durationMetadata ?? {}) },
+    metadata: { provider: "apify", ...flow.durationMetadata },
     attemptedProviders: flow.attemptedProviders,
   };
 }
@@ -205,7 +194,27 @@ export async function tryManualCaptionTranscript(
     text: normalizeTranscriptText(transcript.text),
     source: "captionTracks",
     segments: flow.options.transcriptTimestamps ? (transcript.segments ?? null) : null,
-    metadata: { provider: "captionTracks", manualOnly: true, ...(flow.durationMetadata ?? {}) },
+    metadata: { provider: "captionTracks", manualOnly: true, ...flow.durationMetadata },
+    attemptedProviders: flow.attemptedProviders,
+  };
+}
+
+function webCaptionResult(
+  flow: YouTubeProviderFlow,
+  source: "youtubei" | "captionTracks",
+  transcript: Awaited<ReturnType<typeof fetchTranscriptFromCaptionTracks>>,
+): ProviderResult | null {
+  if (!transcript?.text) return null;
+  const text = normalizeTranscriptText(transcript.text);
+  if (isTranscriptTruncated(text, flow.durationMetadata)) {
+    flow.notes.push(`${source} transcript appears truncated; falling through to next provider`);
+    return null;
+  }
+  return {
+    text,
+    source,
+    segments: flow.options.transcriptTimestamps ? (transcript.segments ?? null) : null,
+    metadata: { provider: source, ...flow.durationMetadata },
     attemptedProviders: flow.attemptedProviders,
   };
 }
@@ -223,20 +232,8 @@ export async function tryWebTranscript(flow: YouTubeProviderFlow): Promise<Provi
       config,
       originalUrl: flow.context.url,
     });
-    if (transcript?.text) {
-      const normalized = normalizeTranscriptText(transcript.text);
-      if (isTranscriptTruncated(normalized, flow.durationMetadata)) {
-        flow.notes.push("youtubei transcript appears truncated; falling through to next provider");
-      } else {
-        return {
-          text: normalized,
-          source: "youtubei",
-          segments: flow.options.transcriptTimestamps ? (transcript.segments ?? null) : null,
-          metadata: { provider: "youtubei", ...(flow.durationMetadata ?? {}) },
-          attemptedProviders: flow.attemptedProviders,
-        };
-      }
-    }
+    const result = webCaptionResult(flow, "youtubei", transcript);
+    if (result) return result;
   }
 
   flow.pushHint(
@@ -252,21 +249,7 @@ export async function tryWebTranscript(flow: YouTubeProviderFlow): Promise<Provi
     originalUrl: flow.context.url,
     videoId: flow.effectiveVideoId,
   });
-  if (!transcript?.text) return null;
-
-  const normalized = normalizeTranscriptText(transcript.text);
-  if (isTranscriptTruncated(normalized, flow.durationMetadata)) {
-    flow.notes.push("captionTracks transcript appears truncated; falling through to next provider");
-    return null;
-  }
-
-  return {
-    text: normalized,
-    source: "captionTracks",
-    segments: flow.options.transcriptTimestamps ? (transcript.segments ?? null) : null,
-    metadata: { provider: "captionTracks", ...(flow.durationMetadata ?? {}) },
-    attemptedProviders: flow.attemptedProviders,
-  };
+  return webCaptionResult(flow, "captionTracks", transcript);
 }
 
 export async function tryYtDlpTranscript(args: {
@@ -319,7 +302,7 @@ export async function tryYtDlpTranscript(args: {
               diarizationProvider: ytdlpResult.provider,
             }
           : {}),
-        ...(flow.durationMetadata ?? {}),
+        ...flow.durationMetadata,
       },
       attemptedProviders: flow.attemptedProviders,
       notes: joinNotes(flow.notes),
@@ -338,7 +321,7 @@ export function buildUnavailableResult(flow: YouTubeProviderFlow): ProviderResul
     metadata: {
       provider: "youtube",
       reason: "no_transcript_available",
-      ...(flow.durationMetadata ?? {}),
+      ...flow.durationMetadata,
     },
     attemptedProviders: flow.attemptedProviders,
     notes: joinNotes(flow.notes),

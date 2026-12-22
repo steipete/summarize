@@ -15,10 +15,8 @@ export function cleanOcrText(text: string): string {
 
 export function estimateOcrConfidence(text: string): number {
   if (!text) return 0;
-  const total = text.length;
-  if (total === 0) return 0;
   const alnum = Array.from(text).filter((char) => /[a-z0-9]/i.test(char)).length;
-  return Math.min(1, alnum / total);
+  return alnum / text.length;
 }
 
 export async function runTesseract(tesseractPath: string, imagePath: string): Promise<string> {

@@ -47,7 +47,8 @@ YouTube (captionTracks json3 / xml)
 Podcast RSS transcripts
 
 - VTT parser should output segments (start/end + cue text).
-- JSON transcript: support `segments` with `start`/`startMs` + `end`/`endMs` + `text`.
+- Podcasting 2.0 JSON transcripts use `body`, `startTime` and `endTime` in seconds, and an optional `speaker`. With `--timestamps --json`, each timed segment includes millisecond offsets and its speaker when available.
+- JSON transcripts also accept `text` or `utf8` with `start`/`end` in seconds or `startMs`/`endMs` in milliseconds.
 - Plain text transcripts: `segments = null`.
 
 Generic embedded captions

@@ -9,11 +9,15 @@ describe("sidepanel timestamp links", () => {
   it("parses valid clock timestamps", () => {
     expect(parseTimestampSeconds("0:01")).toBe(1);
     expect(parseTimestampSeconds("12:34")).toBe(754);
+    expect(parseTimestampSeconds(" 75 : 03 ")).toBe(4503);
     expect(parseTimestampSeconds("1:02:03")).toBe(3723);
   });
 
   it("rejects malformed clock timestamps", () => {
     expect(parseTimestampSeconds("1:60")).toBeNull();
+    expect(parseTimestampSeconds("1::02")).toBeNull();
+    expect(parseTimestampSeconds("1:02:03:04")).toBeNull();
+    expect(parseTimestampSeconds(`${"9".repeat(400)}:00`)).toBeNull();
     expect(parseTimestampSeconds("1:02:60")).toBeNull();
     expect(parseTimestampSeconds("1:60:00")).toBeNull();
     expect(parseTimestampSeconds("1:02junk")).toBeNull();

@@ -19,8 +19,7 @@ type EvidenceCursor = {
   startMs: number;
   speaker: string;
   text: string;
-  rawOffset: number;
-  rawEnd: number;
+  offset: number;
   part: number;
 };
 
@@ -36,7 +35,7 @@ export type OpenAiSpeakerMapping = {
   evidence: string;
 };
 
-export type InferSpeakerMappingsResult = {
+type InferSpeakerMappingsResult = {
   mappings: OpenAiSpeakerMapping[];
   usage: LlmTokenUsage | null;
 };
@@ -55,9 +54,9 @@ function selectEvidenceSegments(segments: TranscriptSegment[]): TranscriptSegmen
     if (!indices) {
       if (bySpeaker.size >= MAX_EVIDENCE_SPEAKERS) continue;
       indices = [];
+      bySpeaker.set(speaker, indices);
     }
     indices.push(index);
-    bySpeaker.set(speaker, indices);
   }
   for (const indices of bySpeaker.values()) {
     const sampleCount = Math.min(MAX_SAMPLES_PER_SPEAKER, indices.length);
@@ -90,8 +89,7 @@ export function buildSpeakerEvidence(segments: TranscriptSegment[]): string[] {
       startMs: segment.startMs,
       speaker: formatEvidenceSpeaker(rawSpeaker, [...bySpeaker.keys()].indexOf(rawSpeaker) + 1),
       text,
-      rawOffset: 0,
-      rawEnd: text.length,
+      offset: 0,
       part: 0,
     });
   }
@@ -117,7 +115,6 @@ export function buildSpeakerEvidence(segments: TranscriptSegment[]): string[] {
       const entry = takeEvidenceLine(state, maxLineCharacters);
       if (!entry) continue;
       const cost = entry.line.length + separatorCharacters;
-      if (cost > remaining) continue;
       selected.push(entry);
       remaining -= cost;
       progressed = true;
@@ -147,7 +144,6 @@ function normalizeEvidenceText(value: string): string {
   const scanEnd = Math.min(value.length, MAX_EVIDENCE_RAW_SCAN_CHARACTERS);
   for (let index = 0; index < scanEnd && output.length < MAX_EVIDENCE_CHARACTERS; index += 1) {
     const character = value[index];
-    if (!character) break;
     if (WHITESPACE_CHARACTER.test(character)) {
       pendingWhitespace = output.length > 0;
       continue;
@@ -166,32 +162,17 @@ function takeEvidenceLine(
   state: EvidenceSpeakerState,
   maxCharacters: number,
 ): { order: number; part: number; line: string } | null {
-  while (state.cursorIndex < state.cursors.length) {
-    const cursor = state.cursors[state.cursorIndex];
-    if (!cursor) return null;
-    const basePrefix = `[${formatTimestampMs(cursor.startMs)}] ${cursor.speaker}: `;
-    const prefix = cursor.part === 0 ? basePrefix : `${basePrefix}(continued) `;
-    const available = Math.min(MAX_EVIDENCE_LINE_CHARACTERS, maxCharacters) - prefix.length;
-    if (available <= 0) return null;
-    const text = takeNormalizedEvidenceText(cursor, available);
-    if (!text) {
-      state.cursorIndex += 1;
-      continue;
-    }
-    const entry = { order: cursor.order, part: cursor.part, line: `${prefix}${text}` };
-    cursor.part += 1;
-    state.cursorIndex += 1;
-    if (cursor.rawOffset < cursor.rawEnd) state.cursors.push(cursor);
-    return entry;
-  }
-  return null;
-}
-
-function takeNormalizedEvidenceText(cursor: EvidenceCursor, maxCharacters: number): string {
-  const end = Math.min(cursor.rawEnd, cursor.rawOffset + maxCharacters);
-  const output = cursor.text.slice(cursor.rawOffset, end);
-  cursor.rawOffset = end;
-  return output;
+  const cursor = state.cursors[state.cursorIndex];
+  const prefix = `[${formatTimestampMs(cursor.startMs)}] ${cursor.speaker}: ${cursor.part === 0 ? "" : "(continued) "}`;
+  const available = maxCharacters - prefix.length;
+  if (available <= 0) return null;
+  const text = cursor.text.slice(cursor.offset, cursor.offset + available);
+  const entry = { order: cursor.order, part: cursor.part, line: prefix + text };
+  cursor.offset += text.length;
+  cursor.part += 1;
+  state.cursorIndex += 1;
+  if (cursor.offset < cursor.text.length) state.cursors.push(cursor);
+  return entry;
 }
 
 export async function inferSpeakerMappingsWithOpenAi({

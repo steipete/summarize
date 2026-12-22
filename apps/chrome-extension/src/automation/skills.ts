@@ -14,22 +14,18 @@ function stripLibrary(skill: Skill): Skill {
   return { ...skill, library: "" };
 }
 
-function replaceAll(value: string, from: string, to: string): string {
-  if (!from) return value;
-  return value.split(from).join(to);
-}
-
 function applyUpdates(
   skill: Skill,
   updates: Record<string, { old_string: string; new_string: string }>,
 ) {
   const next = { ...skill };
+  const fields: Record<string, unknown> = next;
   for (const [field, patch] of Object.entries(updates)) {
-    if (!patch) continue;
-    const key = field as keyof Skill;
-    const current = typeof next[key] === "string" ? (next[key] as string) : null;
-    if (current == null) continue;
-    next[key] = replaceAll(current, patch.old_string, patch.new_string) as never;
+    if (!patch?.old_string) continue;
+    const current = fields[field];
+    if (typeof current !== "string") continue;
+    // Use literal replacement text, including dollar signs in stored scripts.
+    fields[field] = current.split(patch.old_string).join(patch.new_string);
   }
   return next;
 }
@@ -44,7 +40,7 @@ export async function executeSkillTool(
   if (action === "list") {
     const url = args.url ?? (await resolveUrl?.()) ?? undefined;
     const skills = await listSkills(url);
-    const items = skills.map((skill) => stripLibrary(skill));
+    const items = skills.map(stripLibrary);
     const text =
       items.length === 0
         ? "No skills found."

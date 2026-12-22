@@ -4,61 +4,20 @@ import { ALWAYS_ON_CONTENT_SCRIPT_EXCLUDE_MATCHES } from "../lib/content-script-
 import { resolveMediaDurationSecondsFromData } from "../lib/media-duration";
 import { type SeekResponse, seekToSecondsInDocument } from "../lib/seek";
 import { extractYouTubePageTranscript } from "../lib/youtube-page-transcript";
+import type {
+  ExtractRequest,
+  SeekRequest,
+  SlideFrameRestoreSnapshot,
+  BeginSlideFrameCaptureRequest,
+  PrepareSlideFrameRequest,
+  PrepareCurrentSlideFrameRequest,
+  RestoreSlideFrameRequest,
+  ExtractResponse,
+  SlideFrameResponse,
+  RestoreSlideFrameResponse,
+} from "./background/content-script-bridge";
 
-type ExtractRequest = { type: "extract"; maxChars: number; inputMode?: "page" | "video" };
-type SeekRequest = { type: "seek"; seconds: number };
-type SlideFrameRestoreSnapshot = {
-  currentTime: number;
-  paused: boolean;
-  scrollX: number;
-  scrollY: number;
-  pageUrl?: string;
-  mediaSrc?: string;
-};
-type BeginSlideFrameCaptureRequest = {
-  type: "begin-slide-frame-capture";
-  state?: SlideFrameRestoreSnapshot | null;
-};
-type PrepareSlideFrameRequest = { type: "prepare-slide-frame"; seconds: number };
-type PrepareCurrentSlideFrameRequest = { type: "prepare-current-slide-frame" };
-type RestoreSlideFrameRequest = { type: "restore-slide-frame" };
-type ExtractResponse =
-  | {
-      ok: true;
-      url: string;
-      title: string | null;
-      text: string;
-      truncated: boolean;
-      mediaDurationSeconds?: number | null;
-      media?: {
-        hasVideo: boolean;
-        hasAudio: boolean;
-        hasCaptions: boolean;
-      };
-    }
-  | { ok: false; error: string };
-type SlideFrameResponse =
-  | {
-      ok: true;
-      url: string;
-      title: string | null;
-      durationSeconds: number | null;
-      currentTimeSeconds?: number | null;
-      rect: { x: number; y: number; width: number; height: number };
-      devicePixelRatio: number;
-    }
-  | { ok: false; error: string };
-type RestoreSlideFrameResponse = { ok: true; restored?: boolean } | { ok: false; error: string };
-type SlideFrameRestoreState = {
-  video: HTMLVideoElement;
-  currentTime: number;
-  paused: boolean;
-  scrollX: number;
-  scrollY: number;
-  pageUrl: string;
-  mediaSrc: string;
-};
-
+type SlideFrameRestoreState = Required<SlideFrameRestoreSnapshot> & { video: HTMLVideoElement };
 let slideFrameRestoreState: SlideFrameRestoreState | null = null;
 
 function beginSlideFrameCapture(
@@ -66,7 +25,15 @@ function beginSlideFrameCapture(
 ): RestoreSlideFrameResponse {
   const video = findBestVideo();
   if (!video) return { ok: false, error: "No visible video found." };
-  slideFrameRestoreState = {
+  slideFrameRestoreState = captureState(video, snapshot);
+  return { ok: true };
+}
+
+function captureState(
+  video: HTMLVideoElement,
+  snapshot?: SlideFrameRestoreSnapshot | null,
+): SlideFrameRestoreState {
+  return {
     video,
     currentTime:
       typeof snapshot?.currentTime === "number" && Number.isFinite(snapshot.currentTime)
@@ -84,7 +51,6 @@ function beginSlideFrameCapture(
     pageUrl: location.href,
     mediaSrc: video.currentSrc || video.src || "",
   };
-  return { ok: true };
 }
 
 function clampText(text: string, maxChars: number): { text: string; truncated: boolean } {
@@ -101,10 +67,7 @@ function resolveMediaDurationSeconds(): number | null {
   const metaDuration = document.querySelector('meta[itemprop="duration"]')?.getAttribute("content");
   const uiDuration = document.querySelector(".ytp-time-duration")?.textContent?.trim();
   const media = document.querySelector("video");
-  const videoDuration =
-    media && typeof (media as HTMLVideoElement).duration === "number"
-      ? (media as HTMLVideoElement).duration
-      : null;
+  const videoDuration = typeof media?.duration === "number" ? media.duration : null;
   return resolveMediaDurationSecondsFromData({ metaDuration, uiDuration, videoDuration });
 }
 
@@ -134,7 +97,7 @@ function hasMetaTag(selectors: string[]): boolean {
 }
 
 function hasEmbeddedFrame(patterns: RegExp[]): boolean {
-  const frames = Array.from(document.querySelectorAll("iframe[src]")) as HTMLIFrameElement[];
+  const frames = Array.from(document.querySelectorAll<HTMLIFrameElement>("iframe[src]"));
   return frames.some((frame) => patterns.some((pattern) => pattern.test(frame.src)));
 }
 
@@ -221,12 +184,8 @@ async function extract(maxChars: number, inputMode?: "page" | "video"): Promise<
   }
 }
 
-function seekToSeconds(seconds: number): SeekResponse {
-  return seekToSecondsInDocument(document, seconds);
-}
-
 function findBestVideo(): HTMLVideoElement | null {
-  const videos = Array.from(document.querySelectorAll("video")) as HTMLVideoElement[];
+  const videos = document.querySelectorAll("video");
   let best: { video: HTMLVideoElement; area: number } | null = null;
   for (const video of videos) {
     const rect = video.getBoundingClientRect();
@@ -256,11 +215,7 @@ function waitForEventOrTimeout(target: EventTarget, eventName: string, timeoutMs
 
 function waitForVideoFrame(video: HTMLVideoElement, timeoutMs = 1200) {
   return new Promise<void>((resolve) => {
-    const callback = (
-      video as HTMLVideoElement & {
-        requestVideoFrameCallback?: (callback: () => void) => number;
-      }
-    ).requestVideoFrameCallback;
+    const callback = video.requestVideoFrameCallback;
     if (typeof callback !== "function") {
       window.setTimeout(resolve, 120);
       return;
@@ -273,19 +228,27 @@ function waitForVideoFrame(video: HTMLVideoElement, timeoutMs = 1200) {
   });
 }
 
+function frameResponse(
+  rect: DOMRect,
+  durationSeconds: number | null,
+  currentTimeSeconds: number | null,
+): SlideFrameResponse {
+  return {
+    ok: true,
+    url: location.href,
+    title: document.title || null,
+    durationSeconds,
+    currentTimeSeconds,
+    rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+    devicePixelRatio: window.devicePixelRatio || 1,
+  };
+}
+
 async function prepareSlideFrame(seconds: number): Promise<SlideFrameResponse> {
   try {
     const video = findBestVideo();
     if (!video) return { ok: false, error: "No visible video found." };
-    slideFrameRestoreState ??= {
-      video,
-      currentTime: video.currentTime,
-      paused: video.paused,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-      pageUrl: location.href,
-      mediaSrc: video.currentSrc || video.src || "",
-    };
+    slideFrameRestoreState ??= captureState(video);
     video.scrollIntoView({ block: "center", inline: "center" });
     await new Promise((resolve) => window.setTimeout(resolve, 80));
 
@@ -304,20 +267,7 @@ async function prepareSlideFrame(seconds: number): Promise<SlideFrameResponse> {
     if (rect.width <= 0 || rect.height <= 0) {
       return { ok: false, error: "Video is not visible." };
     }
-    return {
-      ok: true,
-      url: location.href,
-      title: document.title || null,
-      durationSeconds: duration,
-      currentTimeSeconds: targetSeconds,
-      rect: {
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      devicePixelRatio: window.devicePixelRatio || 1,
-    };
+    return frameResponse(rect, duration, targetSeconds);
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Frame capture failed" };
   }
@@ -340,20 +290,11 @@ async function prepareCurrentSlideFrame(): Promise<SlideFrameResponse> {
       rect.top < viewportHeight;
     if (!visible) return { ok: false, error: "Video is not visible." };
     const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
-    return {
-      ok: true,
-      url: location.href,
-      title: document.title || null,
-      durationSeconds: duration,
-      currentTimeSeconds: Number.isFinite(video.currentTime) ? video.currentTime : null,
-      rect: {
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      devicePixelRatio: window.devicePixelRatio || 1,
-    };
+    return frameResponse(
+      rect,
+      duration,
+      Number.isFinite(video.currentTime) ? video.currentTime : null,
+    );
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Frame capture failed" };
   }
@@ -413,7 +354,7 @@ export default defineContentScript({
           return true;
         }
         if (message?.type === "seek") {
-          sendResponse(seekToSeconds(message.seconds));
+          sendResponse(seekToSecondsInDocument(document, message.seconds));
           return true;
         }
         if (message?.type === "begin-slide-frame-capture") {

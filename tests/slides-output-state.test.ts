@@ -24,7 +24,6 @@ describe("slide output state", () => {
     });
 
     expect(state.getOrder()).toEqual([1, 2]);
-    expect(state.getSlidesDir()).toBe("/tmp/slides");
     expect(state.getSourceUrl()).toBe("https://example.com/watch?v=1");
     expect(state.getSlide(1)?.imagePath).toBe("/tmp/1.png");
   });
@@ -44,7 +43,7 @@ describe("slide output state", () => {
 
   it("flushes pending waiters with partial entries when marking done", async () => {
     const state = createSlideOutputState(null);
-    state.updateSlideEntry({ index: 4, timestamp: 40, imagePath: null });
+    state.updateSlideEntry({ index: 4, timestamp: 40, imagePath: "" });
 
     const waiting = state.waitForSlide(4);
     state.markDone();
@@ -54,7 +53,7 @@ describe("slide output state", () => {
       timestamp: 40,
       imagePath: null,
     });
-    expect(state.isDone()).toBe(true);
+    await expect(state.waitForSlide(4)).resolves.toMatchObject({ imagePath: null });
   });
 
   it("preserves existing timestamp and image path when updates are partial or invalid", () => {
@@ -71,7 +70,8 @@ describe("slide output state", () => {
 
   it("updates meta, filters invalid timestamps from order, and returns null once done", async () => {
     const state = createSlideOutputState(null);
-    state.setMeta({ slidesDir: "/tmp/final", sourceUrl: "https://example.com/final" });
+    state.setSourceUrl("https://example.com/final");
+    expect(state.getSourceUrl()).toBe("https://example.com/final");
     state.updateFromSlides({
       sourceUrl: "https://example.com/watch?v=2",
       sourceKind: "youtube",
@@ -93,7 +93,6 @@ describe("slide output state", () => {
     });
 
     expect(state.getOrder()).toEqual([7]);
-    expect(state.getSlidesDir()).toBe("/tmp/slides-2");
     expect(state.getSourceUrl()).toBe("https://example.com/watch?v=2");
 
     state.markDone();

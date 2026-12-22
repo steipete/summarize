@@ -37,12 +37,9 @@ async function sendReplOverlay(
   action: "show" | "hide",
   message?: string,
 ): Promise<void> {
+  const overlay = { type: "automation:repl-overlay", action, message: message ?? null };
   try {
-    await chrome.tabs.sendMessage(tabId, {
-      type: "automation:repl-overlay",
-      action,
-      message: message ?? null,
-    });
+    await chrome.tabs.sendMessage(tabId, overlay);
     return;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -56,11 +53,7 @@ async function sendReplOverlay(
   await ensureAutomationContentScript(tabId);
   await new Promise((resolve) => setTimeout(resolve, 120));
   try {
-    await chrome.tabs.sendMessage(tabId, {
-      type: "automation:repl-overlay",
-      action,
-      message: message ?? null,
-    });
+    await chrome.tabs.sendMessage(tabId, overlay);
   } catch {
     // Overlay is best-effort.
   }
@@ -95,7 +88,7 @@ export async function executeReplTool(args: ReplArgs): Promise<ReplResult> {
           }
           return res.value;
         },
-        onNavigate: async (input) => executeNavigateTool(input),
+        onNavigate: executeNavigateTool,
         onArtifacts: handleReplArtifactAction,
       },
       abortController.signal,

@@ -55,7 +55,7 @@
   "markdown.conversion.off.auto.llm.force.llm.readability.for.websites.converts.html.markdown.for.youtube.transcripts.llm.mode.formats.raw.transcripts.into.clean.markdown.with.headings.and.paragraphs": "Markdown 변환: off, auto, llm (LLM 강제), readability. 웹사이트는 HTML→Markdown으로 변환합니다. YouTube/녹취록의 llm 모드는 원시 녹취록을 제목과 문단이 있는 Markdown으로 정리합니다.",
   "llm.model.id.auto.name.cli.provider.model.xai.openai.nvidia.minimax.google.anthropic.zai.or.openrouter.author.slug.default.auto": "LLM 모델 ID: auto, <name>, cli/<provider>/<model>, xai/..., openai/..., nvidia/..., minimax/..., google/..., anthropic/..., zai/... 또는 openrouter/<author>/<slug> (기본값: auto)",
   "openai.service.tier.default.fast.priority.flex": "OpenAI 서비스 등급: default, fast, priority, flex.",
-  "print.extracted.content.and.exit.urls.media.and.local.pdfs.stdin.is.unsupported": "추출한 내용을 출력하고 종료합니다. URL, 미디어, 로컬 PDF를 지원하며 표준 입력은 지원하지 않습니다.",
+  "help.option.extract": "추출한 내용을 출력하고 종료합니다. URL, 미디어, 로컬 파일, 표준 입력을 지원합니다.",
   "stream.llm.output.auto.tty.only.on.off.note.streaming.is.disabled.in.json.mode": "LLM 출력 스트리밍: auto (TTY만), on, off. --json 모드에서는 스트리밍이 비활성화됩니다.",
   "override.terminal.width.for.markdown.rendering.default.auto.detect.max.120": "Markdown 렌더링용 터미널 너비 재정의 (기본값: 자동 감지, 최대 120)",
   "extracted.plain.text": "추출한 일반 텍스트",

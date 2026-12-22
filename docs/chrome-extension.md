@@ -15,6 +15,7 @@ Quickstart:
 - Build/load extension: `apps/chrome-extension/README.md`
 - Direct mode works immediately without a daemon. Auto uses a configured provider, otherwise Gemini Nano when available with extractive fallback.
 - Configured direct providers support summaries, chat, automation, hover summaries, and public-URL extraction without a daemon. Provider keys stay in extension-local storage.
+- Direct provider stream errors fail the current request with the provider's message, including errors received after partial text or tool-call arguments.
 - Browser/direct automation URL fetches honor the summarize tool's `timeout` argument, then the saved timeout setting, with a two-minute default. Browser YouTube audio downloads also have a two-minute request deadline when content length is unavailable.
 - Browser media provides daemonless transcription, slide extraction, and Gemini Nano per-slide summaries. OCR, process/log tools, CLI fallbacks, and broader native media support require the daemon.
 - Optional: install summarize for daemon-backed media support:
@@ -76,8 +77,8 @@ Dev (repo checkout):
 - “Stream ended unexpectedly” / empty chat response:
   - The daemon likely stopped mid-stream. Restart it, then click “Try again”.
   - `summarize daemon restart`
-- Slide strip/gallery missing after a parallel slide run failure:
-  - Click the slide notice “Try again” button. If the dedicated slide run never started, the extension now requests a fresh summarize+slides run instead of reusing the summary-only run.
+- Slide gallery missing after a parallel slide run failure:
+  - Click the slide notice “Try again” button. If the dedicated slide run never started, the extension requests a fresh summarize+slides run instead of reusing the summary-only run.
 - Tweet video not transcribing / no progress:
   - Ensure `yt-dlp` is available on your PATH (or set `YT_DLP_PATH`) and you have a transcription provider (`whisper.cpp` installed or `GROQ_API_KEY` / `ASSEMBLYAI_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` / `FAL_KEY` / `DEEPGRAM_API_KEY`).
   - Re-run `summarize daemon install --token <TOKEN>` to refresh the daemon env snapshot (launchd won’t inherit your shell PATH).
@@ -203,7 +204,7 @@ See `docs/media.md` for detection and transcript rules.
 - Timeout (e.g. `90s`, `2m`), retries, max output tokens (e.g. `2k`).
 - Process manager: live list of daemon-spawned tools (ffmpeg, yt-dlp, tesseract, etc.) with logs.
 - Extension includes current settings in request; daemon treats them like CLI flags (`--model`, `--length`, `--language`, `--prompt`).
-- Options and the side panel share model-discovery and selection state in `src/lib/model-presets.ts`; each screen supplies its presets, hints, and presentation behavior.
+- Options and the side panel share model-discovery and selection state in `apps/chrome-extension/src/lib/model-presets.ts`; each screen supplies its presets, hints, and presentation behavior.
 - Browser AI keeps reusable Summarizer sessions by request key and length. Prompt API prewarming supplies one session to one request; that request destroys it on completion or cancellation. Replacing a request aborts the previous request for the same key without cancelling the other summary/slide key.
 
 ## Token Pairing / Setup Mode

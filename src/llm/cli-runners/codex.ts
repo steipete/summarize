@@ -68,16 +68,13 @@ export async function runCodexCli(options: ResolvedCliRunOptions): Promise<CliRu
     if (model) args.push("-m", model);
     let stdout: string;
     try {
-      ({ stdout } = await execCliWithInput({
-        execFileImpl: options.execFileImpl,
-        cmd: options.binary,
+      stdout = await execCliWithInput({
+        ...options,
         args,
         input: options.prompt,
-        timeoutMs: options.timeoutMs,
         env: isolatedHome ? { ...options.env, CODEX_HOME: isolatedHome } : options.env,
         cwd: isolatedCwd ?? options.cwd,
-        signal: options.signal,
-      }));
+      });
     } catch (error) {
       // execCliWithInput attaches the failed run's stdout, where Codex reports the
       // terminal turn failure; the exit error itself only carries argv and stderr.

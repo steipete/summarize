@@ -9,6 +9,11 @@ Browser extension for Chrome and Firefox that streams AI-powered summaries direc
 
 Docs + setup: `https://summarize.sh`
 
+Right-click an HTTP or HTTPS page and choose **Summarize** to open its side panel
+and request one manual summary. The menu label follows the extension interface
+language. This works with **Auto** off and does not change that setting. If you
+switch tabs or navigate before the panel is ready, the old request is discarded.
+
 The output language setting accepts `tr`/`Turkish` for Turkish summaries. In
 Options → UI, set Interface language to Automatic (browser), English, or
 Turkish for the extension interface.

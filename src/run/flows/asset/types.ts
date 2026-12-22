@@ -23,6 +23,7 @@ export type AssetSummaryContext = {
   preprocessMode: "off" | "auto" | "always";
   format: "text" | "markdown";
   extractMode: boolean;
+  maxExtractCharacters?: number | null;
   lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };
   forceSummary: boolean;
   outputLanguage: OutputLanguage;
@@ -84,7 +85,7 @@ export type SummarizeAssetArgs = {
 };
 
 export type PresentAssetSummaryArgs = {
-  sourceKind: "file" | "asset-url";
+  sourceKind: "file" | "asset-url" | "stdin";
   sourceLabel: string;
   attachment: Pick<AssetAttachment, "kind" | "mediaType" | "filename">;
 };

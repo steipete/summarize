@@ -21,6 +21,34 @@ function createClient() {
 }
 
 describe("daemon server sessions", () => {
+  it.each(["summarize", "refresh-free"])(
+    "replays only the %s registry for shared session IDs",
+    async (route) => {
+      function registry(name: string) {
+        const session = createSession(() => "same");
+        pushToSession(session, { event: "chunk", data: { text: name } });
+        pushToSession(session, { event: "done", data: {} });
+        return new Map([[session.id, session]]);
+      }
+      const res = createClient();
+      await handleSessionRoutes({
+        req: { method: "GET" } as http.IncomingMessage,
+        res,
+        pathname: `/v1/${route}/same/events`,
+        cors: {},
+        env: {},
+        port: 8787,
+        sessions: registry("summarize"),
+        refreshSessions: registry("refresh-free"),
+      });
+      expect(res.write.mock.calls).toEqual([
+        [encodeSseEvent({ event: "chunk", data: { text: route } })],
+        [encodeSseEvent({ event: "done", data: {} })],
+      ]);
+      expect(res.end).toHaveBeenCalledOnce();
+    },
+  );
+
   it("replays localized slide status after it is evicted from the event buffer", async () => {
     const session = createSession(() => "replay");
     session.slidesRequested = true;

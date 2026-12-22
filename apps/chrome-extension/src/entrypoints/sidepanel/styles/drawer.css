@@ -50,13 +50,7 @@
   z-index: 8;
 }
 
-.drawer .size {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
+.drawer .size,
 .drawer .lineHeight {
   display: grid;
   gap: 6px;
@@ -64,49 +58,7 @@
   font-size: 11px;
 }
 
-.sizeControl {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--field-bg);
-  overflow: hidden;
-  min-height: 28px;
-  width: 100%;
-}
-
-.sizeBtn {
-  flex: 1;
-  border: 0;
-  background: transparent;
-  padding: 6px 10px;
-  min-width: 0;
-  color: var(--text);
-  font: inherit;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.sizeBtnLg {
-  font-size: 14px;
-}
-
-.sizeBtn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.sizeDivider {
-  width: 1px;
-  align-self: stretch;
-  background: color-mix(in srgb, var(--border) 90%, transparent);
-}
-
+.sizeControl,
 .lineHeightControl {
   display: inline-flex;
   align-items: center;
@@ -119,22 +71,44 @@
   width: 100%;
 }
 
+.sizeBtn,
 .lineHeightBtn {
   flex: 1;
   border: 0;
   background: transparent;
   padding: 6px 10px;
   min-width: 0;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+}
+
+.sizeBtn {
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sizeBtnLg {
+  font-size: 14px;
+}
+
+.lineHeightBtn {
   color: var(--muted);
 }
 
+.sizeBtn:disabled,
 .lineHeightBtn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.sizeDivider {
+  width: 1px;
+  align-self: stretch;
+  background: color-mix(in srgb, var(--border) 90%, transparent);
 }
 
 .lineIcon {
@@ -193,14 +167,6 @@
 
 .checkboxControl {
   background: var(--field-bg);
-}
-
-.drawerFooter {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 10px;
 }
 
 .drawerAdvanced {

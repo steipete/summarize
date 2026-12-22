@@ -4,29 +4,24 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { buildSharedVideoMediaCacheKey } from "@steipete/summarize-core/content";
 import type { ProcessHandle } from "../processes.js";
 import { runProcess, runProcessCapture } from "./process.js";
 
 const YT_DLP_TIMEOUT_MS = 300_000;
 
-export function buildYtDlpCookiesArgs(cookiesFromBrowser?: string | null): string[] {
+function buildYtDlpCookiesArgs(cookiesFromBrowser?: string | null): string[] {
   const value = typeof cookiesFromBrowser === "string" ? cookiesFromBrowser.trim() : "";
   return value.length > 0 ? ["--cookies-from-browser", value] : [];
-}
-
-export function buildSlidesMediaCacheKey(url: string): string {
-  return buildSharedVideoMediaCacheKey(url);
 }
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0B";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;
-  let unit = units[0] ?? "B";
+  let unit = units[0];
   for (let i = 1; i < units.length && value >= 1024; i += 1) {
     value /= 1024;
-    unit = units[i] ?? unit;
+    unit = units[i];
   }
   const rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
   return `${rounded}${unit}`;
@@ -74,7 +69,7 @@ export async function downloadYoutubeVideo(options: {
             : Number.isFinite(estimateCandidate) && estimateCandidate > 0
               ? estimateCandidate
               : null;
-        if (!totalBytes || totalBytes <= 0) return;
+        if (totalBytes === null) return;
         const percent = Math.max(0, Math.min(100, Math.round((downloaded / totalBytes) * 100)));
         const detail = `(${formatBytes(downloaded)}/${formatBytes(totalBytes)})`;
         onProgress(percent, detail);
@@ -131,14 +126,8 @@ export async function downloadRemoteVideo(options: {
 }): Promise<{ filePath: string; cleanup: () => Promise<void> }> {
   const { url, timeoutMs, fetchImpl = fetch, onProgress } = options;
   return withDownloadDirectory(async (dir) => {
-    let suffix = ".bin";
-    try {
-      const parsed = new URL(url);
-      const ext = path.extname(parsed.pathname);
-      if (ext) suffix = ext;
-    } catch {
-      // ignore
-    }
+    const videoUrl = URL.parse(url);
+    const suffix = (videoUrl && path.extname(videoUrl.pathname)) || ".bin";
     const filePath = path.join(dir, `video${suffix}`);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);

@@ -1,55 +1,19 @@
 import { mkdtempSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runDaemonServer } from "../src/daemon/server.js";
-
-const findFreePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to resolve port")));
-        return;
-      }
-      const { port } = address;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
+import { startTestDaemon } from "./helpers/daemon.js";
 
 describe("daemon auth", () => {
   it("accepts any configured token in v2 config", async () => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-auth-"));
-    const port = await findFreePort();
     const primaryToken = "test-token-primary-1234";
     const secondaryToken = "test-token-secondary-5678";
-    const abortController = new AbortController();
-
-    let resolveReady: (() => void) | null = null;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-
-    const serverPromise = runDaemonServer({
+    const { port, stop } = await startTestDaemon({
       env: { HOME: home },
-      fetchImpl: fetch,
-      config: {
-        version: 2,
-        token: primaryToken,
-        tokens: [primaryToken, secondaryToken],
-        port,
-        env: {},
-        installedAt: new Date().toISOString(),
-      },
-      port,
-      signal: abortController.signal,
-      onListening: () => resolveReady?.(),
+      token: primaryToken,
+      tokens: [primaryToken, secondaryToken],
     });
-
-    await ready;
 
     try {
       const primaryRes = await fetch(`http://127.0.0.1:${port}/v1/ping`, {
@@ -67,8 +31,7 @@ describe("daemon auth", () => {
       });
       expect(invalidRes.status).toBe(401);
     } finally {
-      abortController.abort();
-      await serverPromise;
+      await stop();
     }
   });
 });

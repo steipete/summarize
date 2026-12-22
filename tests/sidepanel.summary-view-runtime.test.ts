@@ -267,7 +267,6 @@ describe("summary view runtime", () => {
     expect(summaryCopyBtn.onclick).toBeNull();
     expect(panelState.activeRun.tabId).toBeNull();
     expect(panelState.slidesSession).toMatchObject({
-      slidesExpanded: true,
       slidesContextPending: false,
       slidesContextUrl: null,
       slidesSeededSourceId: null,

@@ -25,7 +25,6 @@ type AcquiredAssetInputBase = {
 
 export type AcquiredAssetInput = AcquiredAssetInputBase &
   ({ kind: "resolved-asset" } | { kind: "resolved-media" });
-export type AcquiredResolvedAssetInput = AcquiredAssetInputBase & { kind: "resolved-asset" };
 export type AcquiredMediaInput = AcquiredAssetInputBase & { kind: "resolved-media" };
 export type MaterializedAcquiredInput = {
   filePath: string;

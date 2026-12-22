@@ -1,5 +1,5 @@
-import { fetchWithDnsPinnedAddresses } from "@steipete/summarize-core/content";
 import {
+  fetchWithDnsPinnedAddresses,
   isNativeOrBoundGlobalFetch,
   markFetchAsDnsPinned,
   resolveDnsPinnedFetch,
@@ -7,8 +7,7 @@ import {
 } from "@steipete/summarize-core/content";
 import { normalizeTokenUsage, tallyCosts } from "tokentally";
 import { fetch as undiciFetch } from "undici";
-import type { LlmCall, RunMetricsReport } from "../costs.js";
-import { buildRunMetricsReport } from "../costs.js";
+import { type LlmCall, type RunMetricsReport, buildRunMetricsReport } from "../costs.js";
 import {
   loadCachedLiteLlmCatalog,
   loadLiteLlmCatalog,
@@ -25,12 +24,11 @@ export type RunMetrics = {
   getLiteLlmCatalog: () => Promise<Awaited<ReturnType<typeof loadLiteLlmCatalog>>["catalog"]>;
   resolveMaxOutputTokensForCall: (modelId: string) => Promise<number | null>;
   resolveMaxInputTokensForCall: (modelId: string) => Promise<number | null>;
-  setTranscriptionCost: (costUsd: number | null, label: string | null) => void;
+  setTranscriptionCost: (costUsd: number | null) => void;
 };
 
-function explicitCallCostUsd(call: LlmCall): number | null {
-  if (typeof call.costUsd === "number" && Number.isFinite(call.costUsd)) return call.costUsd;
-  return null;
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
 }
 
 export function createRunMetrics({
@@ -45,15 +43,7 @@ export function createRunMetrics({
   const llmCalls: LlmCall[] = [];
   let firecrawlRequests = 0;
   let apifyRequests = 0;
-  const transcriptionCost = {
-    value: null as number | null,
-    label: null as string | null,
-  };
-
-  const setTranscriptionCost = (costUsd: number | null, label: string | null) => {
-    transcriptionCost.value = costUsd;
-    transcriptionCost.label = label;
-  };
+  let transcriptionCost: number | null = null;
 
   let liteLlmCatalogPromise: ReturnType<typeof loadLiteLlmCatalog> | null = null;
   let cachedLiteLlmCatalogPromise: ReturnType<typeof loadCachedLiteLlmCatalog> | null = null;
@@ -67,101 +57,62 @@ export function createRunMetrics({
     const result = await liteLlmCatalogPromise;
     return result.catalog;
   };
-  const getCachedLiteLlmCatalog = async () => {
-    if (!cachedLiteLlmCatalogPromise) {
-      cachedLiteLlmCatalogPromise = loadCachedLiteLlmCatalog({ env });
-    }
-    return cachedLiteLlmCatalogPromise;
-  };
-
-  const capMaxOutputTokensForModel = async ({
-    modelId,
-    requested,
-  }: {
-    modelId: string;
-    requested: number;
-  }): Promise<number> => {
-    const catalog = (await getCachedLiteLlmCatalog()) ?? {};
-    const limit = resolveLiteLlmMaxOutputTokensForModelId(catalog, modelId);
-    if (typeof limit === "number" && Number.isFinite(limit) && limit > 0) {
-      return Math.min(requested, limit);
-    }
-    return requested;
-  };
+  const getCachedLiteLlmCatalog = () =>
+    (cachedLiteLlmCatalogPromise ??= loadCachedLiteLlmCatalog({ env }));
 
   const resolveMaxOutputTokensForCall = async (modelId: string): Promise<number | null> => {
     if (typeof maxOutputTokensArg !== "number") return null;
-    return capMaxOutputTokensForModel({ modelId, requested: maxOutputTokensArg });
+    const catalog = (await getCachedLiteLlmCatalog()) ?? {};
+    const limit = resolveLiteLlmMaxOutputTokensForModelId(catalog, modelId);
+    return isFiniteNumber(limit) && limit > 0
+      ? Math.min(maxOutputTokensArg, limit)
+      : maxOutputTokensArg;
   };
 
   const resolveMaxInputTokensForCall = async (modelId: string): Promise<number | null> => {
     const catalog = (await getCachedLiteLlmCatalog()) ?? {};
     const limit = resolveLiteLlmMaxInputTokensForModelId(catalog, modelId);
-    if (typeof limit === "number" && Number.isFinite(limit) && limit > 0) {
-      return limit;
-    }
-    return null;
+    return isFiniteNumber(limit) && limit > 0 ? limit : null;
   };
 
   const estimateCostUsd = async (): Promise<number | null> => {
-    const extraCosts = [
-      typeof transcriptionCost.value === "number" && Number.isFinite(transcriptionCost.value)
-        ? transcriptionCost.value
-        : null,
-    ].filter((value): value is number => typeof value === "number");
-    const extraTotal =
-      extraCosts.length > 0 ? extraCosts.reduce((sum, value) => sum + value, 0) : 0;
-    const hasExtra = extraCosts.length > 0;
+    let explicitTotal = 0;
+    const calls = [];
+    for (const { model, usage, costUsd } of llmCalls) {
+      if (isFiniteNumber(costUsd)) {
+        explicitTotal += costUsd;
+        continue;
+      }
+      if (!isFiniteNumber(usage?.promptTokens) || !isFiniteNumber(usage.completionTokens))
+        return null;
+      calls.push({
+        model,
+        usage: normalizeTokenUsage({
+          inputTokens: usage.promptTokens,
+          outputTokens: usage.completionTokens,
+          totalTokens: usage.totalTokens ?? undefined,
+        }),
+      });
+    }
 
-    const explicitCosts = llmCalls
-      .map((call) => explicitCallCostUsd(call))
-      .filter((value): value is number => typeof value === "number");
-    const explicitTotal =
-      explicitCosts.length > 0 ? explicitCosts.reduce((sum, value) => sum + value, 0) : 0;
-
-    const callsWithoutExplicitCost = llmCalls.filter((call) => explicitCallCostUsd(call) === null);
-    const hasUnknownLlmCost = callsWithoutExplicitCost.some((call) => {
-      const promptTokens = call.usage?.promptTokens ?? null;
-      const completionTokens = call.usage?.completionTokens ?? null;
-      return !(
-        typeof promptTokens === "number" &&
-        Number.isFinite(promptTokens) &&
-        typeof completionTokens === "number" &&
-        Number.isFinite(completionTokens)
-      );
-    });
-    if (hasUnknownLlmCost) return null;
-
-    const calls = callsWithoutExplicitCost.map((call) => {
-      const promptTokens = call.usage?.promptTokens ?? null;
-      const completionTokens = call.usage?.completionTokens ?? null;
-      const hasTokens =
-        typeof promptTokens === "number" &&
-        Number.isFinite(promptTokens) &&
-        typeof completionTokens === "number" &&
-        Number.isFinite(completionTokens);
-      const usage = hasTokens
-        ? normalizeTokenUsage({
-            inputTokens: promptTokens,
-            outputTokens: completionTokens,
-            totalTokens: call.usage?.totalTokens ?? undefined,
-          })
-        : null;
-      return { model: call.model, usage };
-    });
+    const extraTotal = transcriptionCost ?? 0;
     if (calls.length === 0) {
-      if (explicitCosts.length > 0 || hasExtra) return explicitTotal + extraTotal;
-      return null;
+      return llmCalls.length || transcriptionCost !== null ? explicitTotal + extraTotal : null;
     }
 
     const catalog = (await getCachedLiteLlmCatalog()) ?? {};
-    const result = await tallyCosts({
-      calls,
-      resolvePricing: (modelId) => resolveLiteLlmPricingForModelId(catalog, modelId),
-    });
-    if (Object.values(result.byModel).some((row) => row.cost === null)) return null;
-    const catalogTotal = result.total?.totalUsd ?? null;
-    if (catalogTotal === null) return null;
+    let catalogTotal = 0;
+    // Long-context pricing depends on the input size of each individual request.
+    for (const call of calls) {
+      const result = await tallyCosts({
+        calls: [call],
+        resolvePricing: (modelId) =>
+          resolveLiteLlmPricingForModelId(catalog, modelId, call.usage?.inputTokens),
+      });
+      if (Object.values(result.byModel).some((row) => row.cost === null)) return null;
+      if (result.total?.totalUsd == null) return null;
+      catalogTotal += result.total.totalUsd;
+    }
     return catalogTotal + explicitTotal + extraTotal;
   };
 
@@ -222,6 +173,8 @@ export function createRunMetrics({
     getLiteLlmCatalog,
     resolveMaxOutputTokensForCall,
     resolveMaxInputTokensForCall,
-    setTranscriptionCost,
+    setTranscriptionCost(costUsd) {
+      transcriptionCost = isFiniteNumber(costUsd) ? costUsd : null;
+    },
   };
 }

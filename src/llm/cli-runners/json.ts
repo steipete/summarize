@@ -42,15 +42,6 @@ export async function runJsonCli(
   if (!isJsonCliProvider(provider)) throw new Error(`Unsupported CLI provider "${provider}".`);
   const args = [...options.providerExtraArgs];
   const input = appendArgs({ provider, args, options });
-  const { stdout } = await execCliWithInput({
-    execFileImpl: options.execFileImpl,
-    cmd: options.binary,
-    args,
-    input,
-    timeoutMs: options.timeoutMs,
-    env: options.env,
-    cwd: options.cwd,
-    signal: options.signal,
-  });
+  const stdout = await execCliWithInput({ ...options, args, input });
   return parseJsonProviderOutput({ provider, stdout });
 }

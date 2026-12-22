@@ -1,45 +1,15 @@
 import type { createModelPresetsController } from "../../lib/model-presets";
 import { normalizeDaemonPort } from "../../lib/settings";
+import type { OptionsElements } from "./elements";
 import type { createLogsViewer } from "./logs-viewer";
 import type { createProcessesViewer } from "./processes-viewer";
 
 type OptionsBindingsArgs = {
-  elements: {
-    formEl: HTMLFormElement;
-    tokenEl: HTMLInputElement;
-    daemonPortEl: HTMLInputElement;
-    tokenCopyBtn: HTMLButtonElement;
-    modelPresetEl: HTMLSelectElement;
-    modelCustomEl: HTMLInputElement;
-    languagePresetEl: HTMLSelectElement;
-    languageCustomEl: HTMLInputElement;
-    promptOverrideEl: HTMLTextAreaElement;
-    hoverPromptEl: HTMLTextAreaElement;
-    hoverPromptResetBtn: HTMLButtonElement;
-    maxCharsEl: HTMLInputElement;
-    requestModeEl: HTMLSelectElement;
-    firecrawlModeEl: HTMLSelectElement;
-    markdownModeEl: HTMLSelectElement;
-    preprocessModeEl: HTMLSelectElement;
-    youtubeModeEl: HTMLSelectElement;
-    transcriberEl: HTMLSelectElement;
-    timeoutEl: HTMLInputElement;
-    retriesEl: HTMLInputElement;
-    maxOutputTokensEl: HTMLInputElement;
-    autoCliOrderEl: HTMLInputElement;
-    fontFamilyEl: HTMLInputElement;
-    fontSizeEl: HTMLInputElement;
-    uiLocaleEl: HTMLSelectElement;
-    logsSourceEl: HTMLSelectElement;
-    logsTailEl: HTMLInputElement;
-    logsParsedEl: HTMLInputElement;
-    logsAutoEl: HTMLInputElement;
-    logsLevelInputs: HTMLInputElement[];
-  };
+  elements: OptionsElements;
   scheduleAutoSave: (delay?: number) => void;
   saveNow: () => Promise<void>;
   checkDaemonStatus: (token: string) => void;
-  modelPresets: ReturnType<typeof createModelPresetsController>;
+  modelPresets: Pick<ReturnType<typeof createModelPresetsController>, "refreshPresets">;
   logsViewer: ReturnType<typeof createLogsViewer>;
   processesViewer: ReturnType<typeof createProcessesViewer>;
   copyToken: () => Promise<void>;
@@ -59,16 +29,18 @@ export function bindOptionsInputs({
   refreshModelsIfStale,
   defaultHoverPrompt,
 }: OptionsBindingsArgs) {
-  let refreshTimer = 0;
+  function refreshDaemon() {
+    const token = elements.tokenEl.value;
+    void modelPresets.refreshPresets(token);
+    checkDaemonStatus(token);
+    logsViewer.handleTokenChanged();
+    processesViewer.handleTokenChanged();
+  }
 
+  let refreshTimer = 0;
   elements.tokenEl.addEventListener("input", () => {
     window.clearTimeout(refreshTimer);
-    refreshTimer = window.setTimeout(() => {
-      void modelPresets.refreshPresets(elements.tokenEl.value);
-      void checkDaemonStatus(elements.tokenEl.value);
-      logsViewer.handleTokenChanged();
-      processesViewer.handleTokenChanged();
-    }, 350);
+    refreshTimer = window.setTimeout(refreshDaemon, 350);
     scheduleAutoSave(600);
   });
 
@@ -77,14 +49,8 @@ export function bindOptionsInputs({
     window.clearTimeout(portRefreshTimer);
     portRefreshTimer = window.setTimeout(() => {
       elements.daemonPortEl.value = normalizeDaemonPort(elements.daemonPortEl.value);
-      // Persist first: the daemon origin is derived from the saved port, so the
-      // status/preset/log checks below must read the new port from storage.
-      void saveNow().then(() => {
-        void modelPresets.refreshPresets(elements.tokenEl.value);
-        void checkDaemonStatus(elements.tokenEl.value);
-        logsViewer.handleTokenChanged();
-        processesViewer.handleTokenChanged();
-      });
+      // The daemon origin is read from storage.
+      void saveNow().then(refreshDaemon);
     }, 500);
   });
 
@@ -92,17 +58,21 @@ export function bindOptionsInputs({
     void copyToken();
   });
 
-  elements.modelPresetEl.addEventListener("focus", refreshModelsIfStale);
-  elements.modelPresetEl.addEventListener("pointerdown", refreshModelsIfStale);
-  elements.modelCustomEl.addEventListener("focus", refreshModelsIfStale);
-  elements.modelCustomEl.addEventListener("pointerdown", refreshModelsIfStale);
+  for (const input of [elements.modelPresetEl, elements.modelCustomEl]) {
+    input.addEventListener("focus", refreshModelsIfStale);
+    input.addEventListener("pointerdown", refreshModelsIfStale);
+  }
 
-  elements.languagePresetEl.addEventListener("change", () => {
-    elements.languageCustomEl.hidden = elements.languagePresetEl.value !== "custom";
-    if (!elements.languageCustomEl.hidden) elements.languageCustomEl.focus();
-    scheduleAutoSave(200);
-  });
-
+  for (const [preset, custom] of [
+    [elements.modelPresetEl, elements.modelCustomEl],
+    [elements.languagePresetEl, elements.languageCustomEl],
+  ] as const) {
+    preset.addEventListener("change", () => {
+      custom.hidden = preset.value !== "custom";
+      if (!custom.hidden) custom.focus();
+      scheduleAutoSave(200);
+    });
+  }
   elements.uiLocaleEl.addEventListener("change", () => {
     scheduleAutoSave(0);
   });
@@ -112,26 +82,21 @@ export function bindOptionsInputs({
     scheduleAutoSave(200);
   });
 
-  elements.modelPresetEl.addEventListener("change", () => {
-    elements.modelCustomEl.hidden = elements.modelPresetEl.value !== "custom";
-    if (!elements.modelCustomEl.hidden) elements.modelCustomEl.focus();
-    scheduleAutoSave(200);
-  });
-
-  for (const input of [
-    elements.modelCustomEl,
-    elements.languageCustomEl,
-    elements.promptOverrideEl,
-    elements.hoverPromptEl,
-  ]) {
-    input.addEventListener("input", () => {
-      scheduleAutoSave(600);
-    });
+  for (const [input, delay] of [
+    [elements.modelCustomEl, 600],
+    [elements.languageCustomEl, 600],
+    [elements.promptOverrideEl, 600],
+    [elements.hoverPromptEl, 600],
+    [elements.fontFamilyEl, 600],
+    [elements.maxCharsEl, 400],
+    [elements.timeoutEl, 400],
+    [elements.retriesEl, 300],
+    [elements.maxOutputTokensEl, 300],
+    [elements.autoCliOrderEl, 300],
+    [elements.fontSizeEl, 300],
+  ] as const) {
+    input.addEventListener("input", () => scheduleAutoSave(delay));
   }
-
-  elements.maxCharsEl.addEventListener("input", () => {
-    scheduleAutoSave(400);
-  });
 
   for (const select of [
     elements.requestModeEl,
@@ -146,46 +111,11 @@ export function bindOptionsInputs({
     });
   }
 
-  for (const input of [
-    elements.timeoutEl,
-    elements.retriesEl,
-    elements.maxOutputTokensEl,
-    elements.autoCliOrderEl,
-    elements.fontFamilyEl,
-    elements.fontSizeEl,
-  ]) {
-    input.addEventListener("input", () => {
-      scheduleAutoSave(
-        input === elements.timeoutEl
-          ? 400
-          : input === elements.fontFamilyEl
-            ? 600
-            : input === elements.retriesEl ||
-                input === elements.maxOutputTokensEl ||
-                input === elements.autoCliOrderEl ||
-                input === elements.fontSizeEl
-              ? 300
-              : 600,
-      );
-    });
+  for (const input of [elements.logsSourceEl, elements.logsTailEl]) {
+    input.addEventListener("change", () => void logsViewer.refresh());
   }
-
-  elements.logsSourceEl.addEventListener("change", () => {
-    void logsViewer.refresh();
-  });
-
-  elements.logsTailEl.addEventListener("change", () => {
-    void logsViewer.refresh();
-  });
-
-  elements.logsParsedEl.addEventListener("change", () => {
-    logsViewer.render();
-  });
-
-  for (const input of elements.logsLevelInputs) {
-    input.addEventListener("change", () => {
-      logsViewer.render();
-    });
+  for (const input of [elements.logsParsedEl, ...elements.logsLevelInputs]) {
+    input.addEventListener("change", logsViewer.render);
   }
 
   elements.logsAutoEl.addEventListener("change", () => {

@@ -1,6 +1,6 @@
 import { parseHtmlDocument } from "../../html-document.js";
 import { sanitizeHtmlForMarkdownConversion } from "./article.js";
-import { normalizeCandidate } from "./cleaner.js";
+import { escapeHtml, normalizeCandidate } from "./cleaner.js";
 
 const REDDIT_HOSTS = new Set([
   "reddit.com",
@@ -58,12 +58,8 @@ export function isBlockedRedditThreadHtml(inputUrl: string, html: string): boole
   return body.length <= 1_000 && REDDIT_VERIFICATION_PATTERN.test(body);
 }
 
-function directChildWithClass(element: Element, className: string): Element | null {
-  return Array.from(element.children).find((child) => child.classList.contains(className)) ?? null;
-}
-
 function thingEntry(thing: Element): Element | null {
-  return directChildWithClass(thing, "entry");
+  return Array.from(thing.children).find((child) => child.classList.contains("entry")) ?? null;
 }
 
 function entryBody(entry: Element | null): Element | null {
@@ -84,15 +80,6 @@ function commentDepth(comment: Element): number {
     ancestor = ancestor.parentElement;
   }
   return depth;
-}
-
-function escapeHtml(input: string): string {
-  return input
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function resolveHttpUrl(input: string | null | undefined, baseUrl: URL): string | null {

@@ -10,6 +10,10 @@ import { extractApplePodcastIds } from "../packages/core/src/content/url.js";
 describe("podcast utils", () => {
   it("extracts spotify episode ids only from valid spotify urls", () => {
     expect(extractSpotifyEpisodeId("https://open.spotify.com/episode/abc123")).toBe("abc123");
+    expect(extractSpotifyEpisodeId("https://spotify.com/episode/abc123")).toBe("abc123");
+    expect(extractSpotifyEpisodeId("https://www.spotify.com./embed/episode/abc123")).toBe("abc123");
+    expect(extractSpotifyEpisodeId("https://notspotify.com/episode/abc123")).toBeNull();
+    expect(extractSpotifyEpisodeId("https://evilspotify.com/episode/abc123")).toBeNull();
     expect(extractSpotifyEpisodeId("https://open.spotify.com/show/abc123")).toBeNull();
     expect(extractSpotifyEpisodeId("https://example.com/episode/abc123")).toBeNull();
     expect(extractSpotifyEpisodeId("bad url")).toBeNull();

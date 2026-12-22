@@ -1,144 +1,88 @@
-import type { SummaryLength } from "@steipete/summarize-core";
-import type { OutputLanguage } from "../../../language.js";
 import type { Attachment } from "../../../llm/attachments.js";
 import { resolveOpenAiClientConfig } from "../../../llm/providers/openai.js";
 import { CliError } from "../../../locale.js";
-import type { FixedModelSpec } from "../../../model-spec.js";
 import { buildFileSummaryPrompt, buildFileTextSummaryPrompt } from "../../../prompts/index.js";
 import { formatBytes } from "../../../tty/format.js";
 import {
   type AssetAttachment,
-  getFileBytesFromAttachment,
   MAX_DOCUMENT_BYTES_DEFAULT,
   shouldMarkitdownConvertMediaType,
   supportsNativeFileAttachment,
 } from "../../attachments.js";
-import { type AssetConversionContext, convertAssetToMarkdown, readAssetText } from "./content.js";
+import { convertAssetToMarkdown, readAssetText } from "./content.js";
+import type { AssetSummaryContext } from "./types.js";
 
-export type AssetPreprocessContext = AssetConversionContext & {
-  preprocessMode: "off" | "auto" | "always";
-  format: "text" | "markdown";
-  lengthArg: { kind: "preset"; preset: SummaryLength } | { kind: "chars"; maxCharacters: number };
-  outputLanguage: OutputLanguage;
-  fixedModelSpec: FixedModelSpec | null;
-  promptOverride?: string | null;
-  lengthInstruction?: string | null;
-  languageInstruction?: string | null;
-  openaiApiKey?: string | null;
-  openrouterApiKey?: string | null;
-  openaiBaseUrl?: string | null;
-};
-
-export type AssetPreprocessResult = {
+type AssetPreprocessResult = {
   promptText: string;
   attachments: Attachment[];
   assetFooterParts: string[];
   textContent: { content: string; bytes: number } | null;
 };
 
-export type DocumentHandlingDecision =
-  | { mode: "inline" }
-  | { mode: "attach" }
-  | { mode: "preprocess" }
-  | { mode: "error"; error: Error };
-
-export function resolveDocumentHandling({
-  attachment,
-  textContent,
-  fileBytes,
-  preprocessMode,
-  fixedModelSpec,
-  openaiApiKey,
-  openrouterApiKey,
-  openaiBaseUrl,
-}: {
-  attachment: AssetAttachment;
-  textContent: { content: string; bytes: number } | null;
-  fileBytes: Uint8Array | null;
-  preprocessMode: "off" | "auto" | "always";
-  fixedModelSpec: FixedModelSpec | null;
-  openaiApiKey?: string | null;
-  openrouterApiKey?: string | null;
-  openaiBaseUrl?: string | null;
-}): DocumentHandlingDecision {
-  if (attachment.kind !== "file") return { mode: "inline" };
-  if (textContent) return { mode: "inline" };
-  if (!fileBytes) {
-    return {
-      mode: "error",
-      error: new CliError("error.binaryMissingBytes"),
-    };
+function canAttachDocument(
+  { preprocessMode, fixedModelSpec, envForRun }: AssetSummaryContext,
+  attachment: AssetAttachment,
+): boolean {
+  if (preprocessMode === "always") return false;
+  if (fixedModelSpec?.transport !== "native") return false;
+  if (
+    !supportsNativeFileAttachment({
+      provider: fixedModelSpec.provider,
+      attachment,
+    })
+  ) {
+    return false;
   }
-
-  const canAttachDocument = (() => {
-    if (preprocessMode === "always") return false;
-    if (fixedModelSpec?.transport !== "native") return false;
-    if (
-      !supportsNativeFileAttachment({
-        provider: fixedModelSpec.provider,
-        attachment: { kind: attachment.kind, mediaType: attachment.mediaType },
-      })
-    ) {
+  if (fixedModelSpec.provider !== "openai") return true;
+  const resolvedOpenAiBaseUrl =
+    fixedModelSpec.openaiBaseUrlOverride ?? (envForRun.OPENAI_BASE_URL?.trim() || null);
+  try {
+    const openaiConfig = resolveOpenAiClientConfig({
+      apiKeys: {
+        openaiApiKey: envForRun.OPENAI_API_KEY?.trim() || null,
+        openrouterApiKey: envForRun.OPENROUTER_API_KEY?.trim() || null,
+      },
+      forceOpenRouter: fixedModelSpec.forceOpenRouter,
+      openaiBaseUrlOverride: resolvedOpenAiBaseUrl,
+      forceChatCompletions: fixedModelSpec.forceChatCompletions,
+    });
+    if (openaiConfig.isOpenRouter) return false;
+    const host = new URL(openaiConfig.baseURL ?? "https://api.openai.com/v1").host.toLowerCase();
+    return host === "api.openai.com";
+  } catch {
+    if (!resolvedOpenAiBaseUrl) return true;
+    try {
+      return new URL(resolvedOpenAiBaseUrl).host.toLowerCase() === "api.openai.com";
+    } catch {
       return false;
     }
-    if (fixedModelSpec.provider !== "openai") return true;
-    const resolvedOpenAiBaseUrl = fixedModelSpec.openaiBaseUrlOverride ?? openaiBaseUrl ?? null;
-    try {
-      const openaiConfig = resolveOpenAiClientConfig({
-        apiKeys: { openaiApiKey: openaiApiKey ?? null, openrouterApiKey: openrouterApiKey ?? null },
-        forceOpenRouter: fixedModelSpec.forceOpenRouter,
-        openaiBaseUrlOverride: resolvedOpenAiBaseUrl,
-        forceChatCompletions: fixedModelSpec.forceChatCompletions,
+  }
+}
+
+function shouldAttachFile(ctx: AssetSummaryContext, attachment: AssetAttachment) {
+  if (!attachment.bytes) throw new CliError("error.binaryMissingBytes");
+  if (canAttachDocument(ctx, attachment)) {
+    if (attachment.bytes.byteLength <= MAX_DOCUMENT_BYTES_DEFAULT) return true;
+    if (ctx.preprocessMode === "off") {
+      throw new CliError("error.pdfTooLarge", {
+        value: formatBytes(attachment.bytes.byteLength),
+        value2: formatBytes(MAX_DOCUMENT_BYTES_DEFAULT),
       });
-      if (openaiConfig.isOpenRouter) return false;
-      const host = new URL(openaiConfig.baseURL ?? "https://api.openai.com/v1").host.toLowerCase();
-      return host === "api.openai.com";
-    } catch {
-      if (!resolvedOpenAiBaseUrl) return true;
-      try {
-        return new URL(resolvedOpenAiBaseUrl).host.toLowerCase() === "api.openai.com";
-      } catch {
-        return false;
-      }
     }
-  })();
-
-  if (canAttachDocument && fileBytes.byteLength <= MAX_DOCUMENT_BYTES_DEFAULT) {
-    return { mode: "attach" };
+  } else if (ctx.preprocessMode === "off") {
+    throw new CliError("error.attachBinary", { mediaType: attachment.mediaType });
   }
-
-  if (canAttachDocument && fileBytes.byteLength > MAX_DOCUMENT_BYTES_DEFAULT) {
-    if (preprocessMode === "off") {
-      return {
-        mode: "error",
-        error: new CliError("error.pdfTooLarge", {
-          value: String(formatBytes(fileBytes.byteLength)),
-          value2: String(formatBytes(MAX_DOCUMENT_BYTES_DEFAULT)),
-        }),
-      };
-    }
-    return { mode: "preprocess" };
-  }
-
-  if (preprocessMode === "off") {
-    return {
-      mode: "error",
-      error: new CliError("error.attachBinary", { mediaType: String(attachment.mediaType) }),
-    };
-  }
-
-  return { mode: "preprocess" };
+  return false;
 }
 
 export async function prepareAssetPrompt({
   ctx,
   attachment,
 }: {
-  ctx: AssetPreprocessContext;
+  ctx: AssetSummaryContext;
   attachment: AssetAttachment;
 }): Promise<AssetPreprocessResult> {
   const textContent = readAssetText(attachment);
-  const fileBytes = getFileBytesFromAttachment(attachment);
   const promptOptions = {
     filename: attachment.filename,
     summaryLength:
@@ -150,20 +94,8 @@ export async function prepareAssetPrompt({
     lengthInstruction: ctx.lengthInstruction ?? null,
     languageInstruction: ctx.languageInstruction ?? null,
   };
-  const documentHandling = resolveDocumentHandling({
-    attachment,
-    textContent,
-    fileBytes,
-    preprocessMode: ctx.preprocessMode,
-    fixedModelSpec: ctx.fixedModelSpec,
-    openaiApiKey: ctx.openaiApiKey ?? (ctx.envForRun.OPENAI_API_KEY?.trim() || null),
-    openrouterApiKey: ctx.openrouterApiKey ?? (ctx.envForRun.OPENROUTER_API_KEY?.trim() || null),
-    openaiBaseUrl: ctx.openaiBaseUrl ?? (ctx.envForRun.OPENAI_BASE_URL?.trim() || null),
-  });
-  if (documentHandling.mode === "error") throw documentHandling.error;
-
-  if (attachment.kind === "image" || documentHandling.mode === "attach") {
-    const bytes = attachment.kind === "image" ? attachment.bytes : fileBytes;
+  if (attachment.kind === "image" || (!textContent && shouldAttachFile(ctx, attachment))) {
+    const { bytes } = attachment;
     if (!bytes) throw new CliError("error.documentMissingBytes");
     return {
       promptText: buildFileSummaryPrompt({
@@ -184,31 +116,30 @@ export async function prepareAssetPrompt({
     };
   }
 
-  let inline = textContent
-    ? { content: textContent.content, mediaType: attachment.mediaType }
-    : null;
+  let content = textContent?.content;
+  let contentMediaType = attachment.mediaType;
   const assetFooterParts: string[] = [];
-  if (documentHandling.mode === "preprocess") {
-    if (!fileBytes) throw new CliError("error.preprocessMissingBytes");
+  if (!textContent) {
     if (!shouldMarkitdownConvertMediaType(attachment.mediaType)) {
       throw new CliError("error.attachUnsupported", {
         value: String(attachment.filename ?? "file"),
         mediaType: String(attachment.mediaType),
       });
     }
-    const { markdown, usedOcr } = await convertAssetToMarkdown(ctx, attachment, fileBytes);
+    const { markdown, usedOcr } = await convertAssetToMarkdown(ctx, attachment);
     if (!markdown) throw new CliError("error.preprocessMissingContent");
-    inline = { content: markdown, mediaType: "text/markdown" };
+    content = markdown;
+    contentMediaType = "text/markdown";
     assetFooterParts.push(`markitdown${usedOcr ? "+ocr" : ""}(${attachment.mediaType})`);
   }
-  if (!inline) throw new CliError("error.assetPromptMissing");
+  if (content === undefined) throw new CliError("error.assetPromptMissing");
   return {
     promptText: buildFileTextSummaryPrompt({
       ...promptOptions,
       originalMediaType: attachment.mediaType,
-      contentMediaType: inline.mediaType,
-      contentLength: inline.content.length,
-      content: inline.content,
+      contentMediaType,
+      contentLength: content.length,
+      content,
     }),
     attachments: [],
     assetFooterParts,

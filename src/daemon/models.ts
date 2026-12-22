@@ -1,6 +1,7 @@
 import { getModels } from "@earendil-works/pi-ai/compat";
 import { isOpenRouterBaseUrl } from "@steipete/summarize-core";
-import { resolveEnvState } from "../application/environment-state.js";
+import { ANTHROPIC_CURRENT_MODELS } from "@steipete/summarize-core/runtime";
+import { resolveRunApiStatus } from "../application/api-status.js";
 import { resolveCliAvailability } from "../application/environment.js";
 import type { CliProvider, SummarizeConfig } from "../config.js";
 import { OPENAI_GPT6_MODELS } from "../llm/openai-catalog.js";
@@ -46,60 +47,50 @@ function modelOption(
 }
 
 const CLI_PICKER_OPTIONS = [
-  { provider: "claude", status: "cliClaude", id: "cli/claude", name: "Claude" },
-  { provider: "gemini", status: "cliGemini", id: "cli/gemini", name: "Gemini" },
-  { provider: "codex", status: "cliCodex", id: "cli/codex", name: "Codex" },
-  { provider: "agent", status: "cliAgent", id: "cli/agent", name: "Cursor Agent" },
+  { provider: "claude", status: "cliClaude", name: "Claude" },
+  { provider: "gemini", status: "cliGemini", name: "Gemini" },
+  { provider: "codex", status: "cliCodex", name: "Codex" },
+  { provider: "agent", status: "cliAgent", name: "Cursor Agent" },
   {
     provider: "openclaw",
     status: "cliOpenclaw",
-    id: "cli/openclaw",
     name: "OpenClaw",
   },
   {
     provider: "opencode",
     status: "cliOpencode",
-    id: "cli/opencode",
     name: "OpenCode",
   },
   {
     provider: "copilot",
     status: "cliCopilot",
-    id: "cli/copilot",
     name: "GitHub Copilot",
   },
-  { provider: "agy", status: "cliAgy", id: "cli/agy", name: "Antigravity (agy)" },
-  { provider: "pi", status: "cliPi", id: "cli/pi", name: "pi" },
-  { provider: "devin", status: "cliDevin", id: "cli/devin", name: "Devin" },
-  { provider: "grok", status: "cliGrok", id: "cli/grok", name: "Grok" },
+  { provider: "agy", status: "cliAgy", name: "Antigravity (agy)" },
+  { provider: "pi", status: "cliPi", name: "pi" },
+  { provider: "devin", status: "cliDevin", name: "Devin" },
+  { provider: "grok", status: "cliGrok", name: "Grok" },
 ] as const satisfies ReadonlyArray<{
   provider: CliProvider;
   status: keyof ModelPickerProviders;
-  id: string;
   name: string;
 }>;
 
 const CATALOG_PICKER_PROVIDERS = [
   {
     provider: "openrouter",
-    status: "openrouter",
-    prefix: "openrouter/",
     labelPrefix: "OpenRouter: ",
   },
-  { provider: "openai", status: "openai", prefix: "openai/", labelPrefix: "OpenAI: " },
+  { provider: "openai", labelPrefix: "OpenAI: " },
   {
     provider: "anthropic",
-    status: "anthropic",
-    prefix: "anthropic/",
     labelPrefix: "Anthropic: ",
   },
-  { provider: "google", status: "google", prefix: "google/", labelPrefix: "Google: " },
-  { provider: "xai", status: "xai", prefix: "xai/", labelPrefix: "xAI: " },
-  { provider: "zai", status: "zai", prefix: "zai/", labelPrefix: "Z.AI: " },
+  { provider: "google", labelPrefix: "Google: " },
+  { provider: "xai", labelPrefix: "xAI: " },
+  { provider: "zai", labelPrefix: "Z.AI: " },
 ] as const satisfies ReadonlyArray<{
   provider: Parameters<typeof getModels>[0];
-  status: keyof ModelPickerProviders;
-  prefix: string;
   labelPrefix: string;
 }>;
 
@@ -116,34 +107,35 @@ function uniqById(options: ModelPickerOption[]): ModelPickerOption[] {
   return out;
 }
 
-function isProbablyOpenRouterBaseUrl(baseUrl: string): boolean {
-  return isOpenRouterBaseUrl(baseUrl);
-}
-
 function isProbablyZaiBaseUrl(baseUrl: string): boolean {
   return /api\.z\.ai/i.test(baseUrl);
 }
 
-function pushPiAiModels({
-  options,
-  provider,
-  prefix,
-  labelPrefix,
-}: {
-  options: ModelPickerOption[];
-  provider: Parameters<typeof getModels>[0];
-  prefix: string;
-  labelPrefix: string;
-}) {
-  if (provider === "openai") {
-    for (const model of OPENAI_GPT6_MODELS) {
-      options.push({ id: `${prefix}${model.id}`, label: `${labelPrefix}${model.name}` });
-    }
+function pushPiAiModels(
+  options: ModelPickerOption[],
+  { provider, labelPrefix }: (typeof CATALOG_PICKER_PROVIDERS)[number],
+) {
+  const prefix = `${provider}/`;
+  const pinned =
+    provider === "openai"
+      ? OPENAI_GPT6_MODELS
+      : provider === "anthropic"
+        ? ANTHROPIC_CURRENT_MODELS
+        : [];
+  for (const model of pinned) {
+    options.push({ id: `${prefix}${model.id}`, label: `${labelPrefix}${model.name}` });
   }
   const models = getModels(provider)
     .slice()
     .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
   for (const m of models) {
+    if (
+      provider === "anthropic" &&
+      /^(?:claude-(?:sonnet|opus)-4(?:-0|-20250514)?|claude-sonnet-4-5(?:-\d{8})?|claude-opus-4-1(?:-\d{8})?|claude-3(?:[-.].*)?)$/.test(
+        m.id,
+      )
+    )
+      continue;
     const id = `${prefix}${m.id}`;
     const label = `${labelPrefix}${m.name || m.id}`;
     options.push({ id, label });
@@ -190,12 +182,10 @@ async function appendDiscoveredOpenAiCompatibleModels({
 }
 
 export async function buildModelPickerOptions({
-  env,
   envForRun,
   configForCli,
   fetchImpl,
 }: {
-  env: Record<string, string | undefined>;
   envForRun: Record<string, string | undefined>;
   configForCli: SummarizeConfig | null;
   fetchImpl: typeof fetch;
@@ -206,7 +196,7 @@ export async function buildModelPickerOptions({
   openaiBaseUrl: string | null;
   localModelsSource: { kind: "openai-compatible"; baseUrlHost: string } | null;
 }> {
-  const envState = resolveEnvState({ env, envForRun, configForCli });
+  const envState = resolveRunApiStatus(envForRun, configForCli);
 
   const providers = {
     xai: Boolean(envState.xaiApiKey),
@@ -242,21 +232,16 @@ export async function buildModelPickerOptions({
     const available = Boolean(cliAvailability[entry.provider]);
     providers[entry.status] = available;
     if (available) {
-      options.push(modelOption(entry.id, "model.cli", { name: entry.name }));
+      options.push(modelOption(`cli/${entry.provider}`, "model.cli", { name: entry.name }));
     }
   }
 
   for (const entry of CATALOG_PICKER_PROVIDERS) {
-    if (!providers[entry.status]) continue;
+    if (!providers[entry.provider]) continue;
     if (entry.provider === "openrouter") {
       options.push(modelOption("free", "model.free"));
     }
-    pushPiAiModels({
-      options,
-      provider: entry.provider,
-      prefix: entry.prefix,
-      labelPrefix: entry.labelPrefix,
-    });
+    pushPiAiModels(options, entry);
   }
 
   const discoveryProviders = [
@@ -311,7 +296,7 @@ export async function buildModelPickerOptions({
 
   if (
     openaiBaseUrl &&
-    !isProbablyOpenRouterBaseUrl(openaiBaseUrl) &&
+    !isOpenRouterBaseUrl(openaiBaseUrl) &&
     !isProbablyZaiBaseUrl(openaiBaseUrl)
   ) {
     const result = await appendDiscoveredOpenAiCompatibleModels({

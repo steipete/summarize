@@ -18,7 +18,7 @@ import { getBackground } from "./extension-harness";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..", "..", "..");
 
-export const PLACEHOLDER_PNG = Buffer.from(
+const PLACEHOLDER_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO3kq0cAAAAASUVORK5CYII=",
   "base64",
 );
@@ -262,7 +262,7 @@ export function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-export function tokenizeForOverlap(value: string): Set<string> {
+function tokenizeForOverlap(value: string): Set<string> {
   const cleaned = value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")

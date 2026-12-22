@@ -1,26 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 
-const docsListFile = fileURLToPath(import.meta.url);
-const docsListDir = dirname(docsListFile);
-const DOCS_DIR = join(docsListDir, "..", "docs");
+const DOCS_DIR = join(import.meta.dirname, "..", "docs");
 
 const EXCLUDED_DIRS = new Set(["archive", "research"]);
-
-function compactStrings(values: unknown[]): string[] {
-  const result: string[] = [];
-  for (const value of values) {
-    if (value === null || value === undefined) {
-      continue;
-    }
-    const normalized = String(value).trim();
-    if (normalized.length > 0) {
-      result.push(normalized);
-    }
-  }
-  return result;
-}
 
 function walkMarkdownFiles(dir: string, base: string = dir): string[] {
   const entries = readdirSync(dir, { withFileTypes: true });
@@ -63,25 +46,25 @@ function extractMetadata(fullPath: string): {
 
   let summaryLine: string | null = null;
   const readWhen: string[] = [];
-  let collectingField: "read_when" | null = null;
+  let collectingHints = false;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
 
     if (line.startsWith("summary:")) {
       summaryLine = line;
-      collectingField = null;
+      collectingHints = false;
       continue;
     }
 
     if (line.startsWith("read_when:")) {
-      collectingField = "read_when";
+      collectingHints = true;
       const inline = line.slice("read_when:".length).trim();
       if (inline.startsWith("[") && inline.endsWith("]")) {
         try {
           const parsed = JSON.parse(inline.replace(/'/g, '"')) as unknown;
           if (Array.isArray(parsed)) {
-            readWhen.push(...compactStrings(parsed));
+            readWhen.push(...parsed.map((value) => String(value ?? "").trim()).filter(Boolean));
           }
         } catch {
           // ignore malformed inline arrays
@@ -90,15 +73,14 @@ function extractMetadata(fullPath: string): {
       continue;
     }
 
-    if (collectingField === "read_when") {
+    if (collectingHints && line) {
       if (line.startsWith("- ")) {
         const hint = line.slice(2).trim();
         if (hint) {
           readWhen.push(hint);
         }
-      } else if (line === "") {
       } else {
-        collectingField = null;
+        collectingHints = false;
       }
     }
   }

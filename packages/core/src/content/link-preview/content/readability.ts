@@ -1,4 +1,5 @@
 import { parseHtmlDocument } from "../../html-document.js";
+import { escapeHtml } from "./cleaner.js";
 import { stripHiddenHtml } from "./visibility.js";
 
 export type ReadabilityResult = {
@@ -36,15 +37,6 @@ export function toReadabilityHtml(result: ReadabilityResult | null): string | nu
   if (result.html) return result.html;
   if (!result.text) return null;
   return `<article><p>${escapeHtml(result.text)}</p></article>`;
-}
-
-function escapeHtml(input: string): string {
-  return input
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function stripCssFromHtml(html: string): string {

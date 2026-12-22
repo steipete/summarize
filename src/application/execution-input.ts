@@ -3,12 +3,7 @@ import { pathToFileURL } from "node:url";
 import { isDirectVideoInput } from "@steipete/summarize-core/content/url";
 import { CliError } from "../locale.js";
 import { MAX_PDF_EXTRACT_BYTES } from "../run/constants.js";
-import {
-  acquireLocalAssetInput,
-  getLocalAssetSize,
-  isPdfAssetPath,
-  isTranscribableAssetPath,
-} from "./input-acquisition.js";
+import { acquireLocalAssetInput, getLocalAssetSize, isPdfAssetPath } from "./input-acquisition.js";
 import { createTempFileFromStdin } from "./stdin-input.js";
 import type {
   SummarizeEventSink,
@@ -57,9 +52,6 @@ export async function prepareExecutionInput({
   try {
     let input: Exclude<SummarizeInput, { kind: "stdin" }>;
     if (request.input.kind === "stdin") {
-      if (request.extractOnly) {
-        throw new CliError("error.extractStdin");
-      }
       if (!runtime.stdin) {
         throw new CliError("error.stdinStreamMissing");
       }
@@ -71,13 +63,6 @@ export async function prepareExecutionInput({
     }
 
     if (input.kind !== "file") return { input, cleanup };
-    if (
-      request.extractOnly &&
-      !isTranscribableAssetPath(input.filePath) &&
-      !isPdfAssetPath(input.filePath)
-    ) {
-      throw new CliError("error.extractLocalFiles");
-    }
     if (request.slides && isDirectVideoInput(input.filePath)) {
       return {
         input: {

@@ -6,12 +6,13 @@ import {
 } from "../../lib/i18n";
 import {
   buildChatRequestMessages,
+  chatMessageText,
   type ChatHistoryLimits,
   computeChatContextUsage,
   hasUserChatMessage,
 } from "./chat-state";
 import { patchPanelState, replacePanelChatMessage } from "./panel-state-store";
-import { parseTimestampSeconds } from "./timestamp-links";
+import { decorateMarkdownLinks, linkifyTimestamps } from "./timestamp-links";
 import type { ChatMessage, PanelState } from "./types";
 
 type RenderOptions = { prepend?: boolean; scroll?: boolean };
@@ -40,8 +41,6 @@ export class ChatController {
 
   private readonly scrollToBottom?: () => void;
   private readonly onNewContent?: () => void;
-
-  private readonly timestampPattern = /\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g;
 
   constructor(opts: ChatControllerOptions) {
     this.messagesEl = opts.messagesEl;
@@ -90,7 +89,7 @@ export class ChatController {
   }
 
   setMessages(messages: ChatMessage[], opts?: RenderOptions) {
-    patchPanelState(this.panelState, "chat", { messages: messages });
+    patchPanelState(this.panelState, "chat", { messages });
     this.messagesEl.innerHTML = "";
     for (const message of messages) {
       this.renderMessage(message, { scroll: false });
@@ -157,14 +156,14 @@ export class ChatController {
       const msgEl = this.messagesEl.querySelector<HTMLElement>(`[data-id="${lastMsg.id}"]`);
       if (msgEl) {
         if (content.trim()) {
-          msgEl.innerHTML = this.markdown.render(this.linkifyTimestamps(content));
+          msgEl.innerHTML = this.markdown.render(linkifyTimestamps(content));
           msgEl.removeAttribute("data-placeholder");
         } else {
           this.renderTypingIndicator(msgEl);
           msgEl.setAttribute("data-placeholder", "true");
         }
         msgEl.classList.add("streaming");
-        this.decorateAnchors(msgEl);
+        decorateMarkdownLinks(msgEl);
         this.onNewContent?.();
         this.scrollToBottom?.();
       }
@@ -228,23 +227,18 @@ export class ChatController {
     }
   }
 
-  private linkifyTimestamps(content: string): string {
-    return content.replace(this.timestampPattern, (match, time) => {
-      const seconds = parseTimestampSeconds(time);
-      if (seconds == null) return match;
-      return `[${time}](timestamp:${seconds})`;
-    });
-  }
-
   private createMessageElement(message: ChatMessage): HTMLDivElement {
     const msgEl = document.createElement("div");
     msgEl.className = `chatMessage ${message.role}`;
     msgEl.dataset.id = message.id;
 
     if (message.role === "assistant") {
-      const { text, toolCalls } = splitAssistantMessage(message);
+      const text = chatMessageText(message);
+      const toolCalls = Array.isArray(message.content)
+        ? message.content.filter((part) => part.type === "toolCall")
+        : [];
       if (text.trim() || toolCalls.length) {
-        msgEl.innerHTML = this.markdown.render(this.linkifyTimestamps(text));
+        msgEl.innerHTML = this.markdown.render(linkifyTimestamps(text));
         if (text.trim() && toolCalls.length) msgEl.append(document.createElement("hr"));
         for (const call of toolCalls) {
           const heading = document.createElement("p");
@@ -263,11 +257,11 @@ export class ChatController {
         msgEl.classList.add("streaming");
         msgEl.setAttribute("data-placeholder", "true");
       }
-      this.decorateAnchors(msgEl);
+      decorateMarkdownLinks(msgEl);
     } else if (message.role === "toolResult") {
       msgEl.classList.add("tool");
       if (message.isError) msgEl.classList.add("error");
-      const output = extractText(message);
+      const output = chatMessageText(message);
       const heading = document.createElement("p");
       setUiText(
         heading,
@@ -311,38 +305,11 @@ export class ChatController {
         msgEl.appendChild(list);
       }
     } else {
-      setUiText(msgEl, extractText(message));
+      setUiText(msgEl, chatMessageText(message));
     }
 
     return msgEl;
   }
-
-  private decorateAnchors(root: HTMLElement) {
-    for (const a of Array.from(root.querySelectorAll("a"))) {
-      const href = a.getAttribute("href") ?? "";
-      if (href.startsWith("timestamp:")) {
-        a.classList.add("chatTimestamp");
-        a.removeAttribute("target");
-        a.removeAttribute("rel");
-        continue;
-      }
-      a.setAttribute("target", "_blank");
-      a.setAttribute("rel", "noopener noreferrer");
-    }
-  }
-}
-
-function extractText(message: ChatMessage): string {
-  if (message.role !== "user" && message.role !== "assistant" && message.role !== "toolResult") {
-    return "";
-  }
-  const { content } = message;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("");
 }
 
 type ToolAttachment = { fileName: string; mimeType: string; contentBase64: string };
@@ -374,21 +341,4 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
     bytes[i] = binary.charCodeAt(i);
   }
   return new Blob([bytes], { type: mimeType || "application/octet-stream" });
-}
-
-function splitAssistantMessage(message: ChatMessage): {
-  text: string;
-  toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
-} {
-  const { content } = message;
-  if (typeof content === "string") return { text: content, toolCalls: [] };
-  if (!Array.isArray(content)) return { text: "", toolCalls: [] };
-  const text = content
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("");
-  const toolCalls = content
-    .filter((part) => part.type === "toolCall")
-    .map((call) => ({ name: call.name, arguments: call.arguments }));
-  return { text, toolCalls };
 }

@@ -1,5 +1,6 @@
 import { logExtensionEvent } from "../../lib/extension-logs";
 import { resolveText, type LocalizedText } from "../../lib/i18n";
+import type { ContextMenuTarget } from "./context-menu";
 import { resolvePanelState } from "./panel-state";
 import { summarizeActiveTab as runPanelSummarize } from "./panel-summarize";
 
@@ -56,7 +57,7 @@ export function createBackgroundPanelRuntime<
     try {
       session.port.postMessage(msg);
     } catch {
-      // ignore
+      // The panel may disconnect before the asynchronous response arrives.
     }
   };
 
@@ -119,14 +120,14 @@ export function createBackgroundPanelRuntime<
   const summarizeActiveTab = (
     session: Session,
     reason: string,
-    opts?: { refresh?: boolean; inputMode?: "page" | "video" },
+    opts?: { refresh?: boolean; inputMode?: "page" | "video"; expectedTab?: ContextMenuTarget },
   ) =>
     runPanelSummarize({
       session,
       reason,
       opts,
       loadSettings,
-      emitState: (currentSession, nextStatus) => emitState(currentSession, nextStatus),
+      emitState,
       getActiveTab,
       canSummarizeUrl,
       panelSessionStore,

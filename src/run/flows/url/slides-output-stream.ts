@@ -39,31 +39,17 @@ export function createSlidesSummaryStreamHandler({
         richTty: isRichTty(stdout),
       })
     : null;
-  const createStreamer = () =>
-    shouldRenderMarkdown ? createTerminalMarkdownStreamer({ stdout, env, envForRun }) : null;
-  let streamer = createStreamer();
-
-  let wroteLeadingBlankLine = false;
+  const markdown = shouldRenderMarkdown
+    ? createTerminalMarkdownStreamer({
+        stdout,
+        env,
+        envForRun,
+        clearProgressForStdout,
+        restoreProgressAfterStdout,
+      })
+    : null;
   let visible = "";
   let emittedInChunk = false;
-
-  const handleMarkdownChunk = (nextVisible: string, prevVisible: string) => {
-    if (!streamer) return false;
-    const appended = nextVisible.slice(prevVisible.length);
-    if (!appended) return false;
-    const out = streamer.push(appended);
-    if (!out) return false;
-    clearProgressForStdout();
-    if (!wroteLeadingBlankLine) {
-      stdout.write(`\n${out.replace(/^\n+/, "")}`);
-      wroteLeadingBlankLine = true;
-    } else {
-      stdout.write(out);
-    }
-    restoreProgressAfterStdout?.();
-    return true;
-  };
-
   const pushVisible = (segment: string) => {
     if (!segment) return;
     const prevVisible = visible;
@@ -72,7 +58,7 @@ export function createSlidesSummaryStreamHandler({
       emittedInChunk = outputGate.handleChunk(visible, prevVisible) || emittedInChunk;
       return;
     }
-    emittedInChunk = handleMarkdownChunk(visible, prevVisible) || emittedInChunk;
+    emittedInChunk = markdown?.push(segment) || emittedInChunk;
   };
 
   const pushVisibleLines = (segment: string) => {
@@ -114,33 +100,12 @@ export function createSlidesSummaryStreamHandler({
     onDone: async () => {
       emittedInChunk = false;
       await stream.finish();
-      let emitted = emittedInChunk;
-      if (outputGate) {
-        return outputGate.finalize(visible) || emitted;
-      }
-      const out = streamer?.finish();
-      if (out) {
-        clearProgressForStdout();
-        if (!wroteLeadingBlankLine) {
-          stdout.write(`\n${out.replace(/^\n+/, "")}`);
-          wroteLeadingBlankLine = true;
-        } else {
-          stdout.write(out);
-        }
-        restoreProgressAfterStdout?.();
-        emitted = true;
-      } else if (visible && !wroteLeadingBlankLine) {
-        clearProgressForStdout();
-        stdout.write(`\n${visible.trim()}\n`);
-        restoreProgressAfterStdout?.();
-        emitted = true;
-      }
-      return emitted;
+      const emitted = outputGate ? outputGate.finalize(visible) : markdown?.finish(visible);
+      return emitted || emittedInChunk;
     },
     onReset: () => {
       outputGate?.reset();
-      streamer = createStreamer();
-      wroteLeadingBlankLine = false;
+      markdown?.reset();
       visible = "";
       emittedInChunk = false;
       stream = createStream();

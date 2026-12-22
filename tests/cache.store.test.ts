@@ -225,6 +225,29 @@ describe("cache store", () => {
     store.close();
   });
 
+  it("returns an expired transcript once for revalidation and deletes the row", async () => {
+    const store = await createCacheStore({
+      path: join(createCacheTestDir(), "cache.sqlite"),
+      maxBytes: 1024,
+    });
+    const url = "https://example.com/video";
+    try {
+      store.setJson(
+        "transcript",
+        buildTranscriptCacheKey({ url, namespace: null }),
+        { content: "stale" },
+        -1,
+      );
+      expect(await store.transcriptCache.get({ url })).toMatchObject({
+        content: "stale",
+        expired: true,
+      });
+      expect(await store.transcriptCache.get({ url })).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+
   it("namespaces transcript cache by namespace", async () => {
     const root = createCacheTestDir();
     const path = join(root, "cache.sqlite");

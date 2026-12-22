@@ -1,14 +1,9 @@
 import { execFile } from "node:child_process";
-import { CommanderError, type Command } from "commander";
+import { handleDaemonRequest } from "../daemon/cli.js";
 import { resolveCliLocaleFromArgs } from "../locale.js";
 import type { ExecFileFn } from "../markitdown.js";
-import {
-  handleDaemonCliRequest,
-  handleHelpRequest,
-  handleRefreshFreeRequest,
-} from "./cli-preflight.js";
+import { parseCliProgram, handleHelpRequest, handleRefreshFreeRequest } from "./cli-preflight.js";
 import { executeCliSummarizeCommand } from "./cli-summarize-command.js";
-import { attachRichHelp, buildProgram } from "./help.js";
 import { createPerfTrace } from "./perf-trace.js";
 import {
   applyWidthOverride,
@@ -41,26 +36,29 @@ export async function runCli(
   try {
     const { normalizedArgv, preSeparatorArgv, envForRun } = prepareRunEnvironment(argv, inputEnv);
     perfTrace?.mark("cli:environment");
-    const env = envForRun;
-    const locale = resolveCliLocaleFromArgs(normalizedArgv, env);
-    env.SUMMARIZE_LOCALE = locale;
+    const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
+    envForRun.SUMMARIZE_LOCALE = locale;
     const preflightArgv = stripCliLocaleArgs(preSeparatorArgv, locale);
-
+    const ctx = {
+      normalizedArgv: preflightArgv,
+      envForRun,
+      fetchImpl: fetch,
+      stdout: runStdout,
+      stderr,
+    };
+    if (handleHelpRequest(ctx)) return;
+    if (await handleRefreshFreeRequest(ctx)) return;
+    if (await handleStatusCliRequest(ctx)) return;
+    if (await handleDaemonRequest(ctx)) return;
+    // Slides also accepts a source after the option separator.
     if (
-      await handleImmediateCliRequests({
-        normalizedArgv,
-        preSeparatorArgv: preflightArgv,
-        envForRun,
-        fetchImpl: fetch,
-        stdout: runStdout,
-        stderr,
-      })
-    ) {
+      await handleSlidesCliRequest({ ...ctx, normalizedArgv: stripCliLocaleArgs(normalizedArgv) })
+    )
       return;
-    }
+    if (await handleTranscriberCliRequest(ctx)) return;
     perfTrace?.mark("cli:preflight");
-    const execFileImpl = execFileOverride ?? execFile;
-    const program = buildCliProgram({ normalizedArgv, envForRun, stdout: runStdout, stderr });
+
+    const program = parseCliProgram({ ...ctx, normalizedArgv });
     if (!program) return;
     perfTrace?.mark("cli:parsed");
 
@@ -74,135 +72,23 @@ export async function runCli(
       return;
     }
 
-    applyWidthOverride({ width: program.opts().width, env });
+    applyWidthOverride({ width: program.opts().width, env: envForRun });
 
     const promptOverride = await resolvePromptOverride({
       prompt: program.opts().prompt,
       promptFile: program.opts().promptFile,
     });
 
-    if (
-      await handleCacheUtilityFlags({
-        normalizedArgv: preflightArgv,
-        envForRun,
-        stdout: runStdout,
-      })
-    ) {
-      return;
-    }
+    if (await handleCacheUtilityFlags(ctx)) return;
     await executeCliSummarizeCommand({
-      normalizedArgv: preflightArgv,
+      ...ctx,
       program,
-      env,
-      envForRun,
-      fetchImpl: fetch,
-      execFileImpl,
+      execFileImpl: execFileOverride ?? execFile,
       stdin,
-      stdout: runStdout,
-      stderr,
       promptOverride,
       perfTrace,
     });
   } finally {
     perfTrace?.finish();
-  }
-}
-
-async function handleImmediateCliRequests(options: {
-  normalizedArgv: string[];
-  preSeparatorArgv: string[];
-  envForRun: Record<string, string | undefined>;
-  fetchImpl: typeof fetch;
-  stdout: NodeJS.WritableStream;
-  stderr: NodeJS.WritableStream;
-}) {
-  const { normalizedArgv, preSeparatorArgv, envForRun, fetchImpl, stdout, stderr } = options;
-  if (handleHelpRequest({ normalizedArgv: preSeparatorArgv, envForRun, stdout, stderr })) {
-    return true;
-  }
-  if (
-    await handleRefreshFreeRequest({
-      normalizedArgv: preSeparatorArgv,
-      envForRun,
-      fetchImpl,
-      stdout,
-      stderr,
-    })
-  ) {
-    return true;
-  }
-  if (
-    await handleStatusCliRequest({
-      normalizedArgv: preSeparatorArgv,
-      envForRun,
-      fetchImpl,
-      stdout,
-    })
-  ) {
-    return true;
-  }
-  if (
-    await handleDaemonCliRequest({
-      normalizedArgv: preSeparatorArgv,
-      envForRun,
-      fetchImpl,
-      stdout,
-      stderr,
-    })
-  ) {
-    return true;
-  }
-  if (
-    await handleSlidesCliRequest({
-      normalizedArgv: stripCliLocaleArgs(normalizedArgv),
-      envForRun,
-      fetchImpl,
-      stdout,
-      stderr,
-    })
-  ) {
-    return true;
-  }
-  if (
-    await handleTranscriberCliRequest({
-      normalizedArgv: preSeparatorArgv,
-      envForRun,
-      stdout,
-      stderr,
-    })
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function buildCliProgram(options: {
-  normalizedArgv: string[];
-  envForRun: Record<string, string | undefined>;
-  stdout: NodeJS.WritableStream;
-  stderr: NodeJS.WritableStream;
-}): Command | null {
-  const { normalizedArgv, envForRun, stdout, stderr } = options;
-  const locale = resolveCliLocaleFromArgs(normalizedArgv, envForRun);
-  const program = buildProgram(locale);
-  program.configureOutput({
-    writeOut(str) {
-      stdout.write(str);
-    },
-    writeErr(str) {
-      stderr.write(str);
-    },
-  });
-  program.exitOverride();
-  attachRichHelp(program, envForRun, stdout);
-
-  try {
-    program.parse(normalizedArgv, { from: "user" });
-    return program;
-  } catch (error) {
-    if (error instanceof CommanderError && error.code === "commander.helpDisplayed") {
-      return null;
-    }
-    throw error;
   }
 }

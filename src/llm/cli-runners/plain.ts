@@ -4,12 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseAgyModel } from "../../agy-model.js";
-import { execCliWithInput } from "../cli-exec.js";
+import { execCliWithInput, hasAnyFlag } from "../cli-exec.js";
 import type { CliRunResult, ResolvedCliRunOptions } from "./types.js";
-
-function hasAnyFlag(args: string[], flags: string[]): boolean {
-  return args.some((arg) => flags.some((flag) => arg === flag || arg.startsWith(`${flag}=`)));
-}
 
 const AGY_MAX_PRINT_ARG_BYTES = 120 * 1024;
 const AGY_WINDOWS_MAX_COMMAND_CHARS = 30_000;
@@ -49,23 +45,18 @@ export function estimateWindowsCommandChars(args: string[]): number {
   }, 0);
 }
 
+function plainResult(stdout: string): CliRunResult {
+  const text = stdout.trim();
+  if (!text) throw new Error("CLI returned empty output");
+  return { text, usage: null, costUsd: null };
+}
+
 export async function runCopilotCli(options: ResolvedCliRunOptions): Promise<CliRunResult> {
   const args = [...options.providerExtraArgs, "-p", options.prompt];
   if (options.allowTools) args.push("--allow-all-tools");
   if (options.requestedModel) args.push("--model", options.requestedModel);
-  const { stdout } = await execCliWithInput({
-    execFileImpl: options.execFileImpl,
-    cmd: options.binary,
-    args,
-    input: "",
-    timeoutMs: options.timeoutMs,
-    env: options.env,
-    cwd: options.cwd,
-    signal: options.signal,
-  });
-  const text = stdout.trim();
-  if (!text) throw new Error("CLI returned empty output");
-  return { text, usage: null, costUsd: null };
+  const stdout = await execCliWithInput({ ...options, args });
+  return plainResult(stdout);
 }
 
 export const AGY_NO_TOOLS_GUIDANCE =
@@ -153,23 +144,16 @@ export async function runAgyCli(options: ResolvedCliRunOptions): Promise<CliRunR
       options.binary,
       ...args.map((arg, index) => (args[index - 1] === "--print" ? "[prompt redacted]" : arg)),
     ].join(" ");
-    const { stdout } = await execCliWithInput({
-      execFileImpl: options.execFileImpl,
-      cmd: options.binary,
+    const stdout = await execCliWithInput({
+      ...options,
       args,
-      input: "",
-      timeoutMs: options.timeoutMs,
-      env: options.env,
       cwd: options.allowTools ? options.cwd : (temporaryDirectory ?? options.cwd),
-      signal: options.signal,
       redactedCommand,
       failureHint: hasAnyFlag(args, ["--model", "-model"])
         ? "Check the selected Antigravity model with `agy models` and use agy 1.1.5 or newer. Unknown models fail in print mode; remove cli.agy.model and model extraArgs to use the active session model."
         : undefined,
     });
-    const text = stdout.trim();
-    if (!text) throw new Error("CLI returned empty output");
-    return { text, usage: null, costUsd: null };
+    return plainResult(stdout);
   } finally {
     if (temporaryDirectory) {
       await fs.rm(temporaryDirectory, { recursive: true, force: true }).catch(() => {});

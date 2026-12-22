@@ -4,31 +4,22 @@ import type { Attachment } from "../attachments.js";
 import type { LlmTokenUsage } from "../types.js";
 import { normalizeGoogleUsage, normalizeTokenUsage } from "../usage.js";
 import { resolveGoogleModel } from "./models.js";
-import { bytesToBase64, resolveBaseUrlOverride } from "./shared.js";
+import { bytesToBase64, extractText, resolveBaseUrlOverride } from "./shared.js";
 
 type GoogleAssistantLike = {
   stopReason?: string;
   errorMessage?: string;
 };
 
-type GoogleContentBlockLike = {
-  type: string;
-  text?: string;
-};
-
-function parseGoogleErrorJson(value: string): unknown | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  for (const candidate of [
-    trimmed,
-    trimmed.slice(trimmed.indexOf("{"), trimmed.lastIndexOf("}") + 1),
-  ]) {
-    if (!candidate.startsWith("{") || !candidate.endsWith("}")) continue;
-    try {
-      return JSON.parse(candidate) as unknown;
-    } catch {}
+function parseGoogleErrorJson(value: string): unknown {
+  const start = value.indexOf("{");
+  const end = value.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(value.slice(start, end + 1));
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function extractGoogleErrorMessage(value: unknown): string | null {
@@ -94,16 +85,7 @@ export function normalizeGoogleAssistantError(
     )
       ? new Error(`Google API rejected model "${modelId}": ${message}`)
       : new Error(`Google request failed for model "${modelId}": ${message}`);
-  if (statusCode !== null) (error as { statusCode?: number }).statusCode = statusCode;
-  return error;
-}
-
-function extractGoogleResponseText(content: GoogleContentBlockLike[]): string {
-  return content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text ?? "")
-    .join("")
-    .trim();
+  return statusCode === null ? error : Object.assign(error, { statusCode });
 }
 
 export async function completeGoogleText({
@@ -132,7 +114,7 @@ export async function completeGoogleText({
   });
   const normalizedError = normalizeGoogleAssistantError(result, modelId);
   if (normalizedError) throw normalizedError;
-  const text = extractGoogleResponseText(result.content as GoogleContentBlockLike[]);
+  const text = extractText(result);
   if (!text) throw new Error(`LLM returned an empty summary (model google/${modelId}).`);
   return { text, usage: normalizeTokenUsage(result.usage) };
 }
@@ -201,10 +183,10 @@ export async function completeGoogleDocument({
     if (!response.ok) {
       const detail = extractGoogleErrorMessage(bodyText);
       const hint = detail ? `: ${detail}` : "";
-      const error = new Error(`Google API error (${response.status})${hint}.`);
-      (error as { statusCode?: number }).statusCode = response.status;
-      (error as { responseBody?: string }).responseBody = bodyText;
-      throw error;
+      throw Object.assign(new Error(`Google API error (${response.status})${hint}.`), {
+        statusCode: response.status,
+        responseBody: bodyText,
+      });
     }
 
     const data = JSON.parse(bodyText) as {

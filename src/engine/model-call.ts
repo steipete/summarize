@@ -10,27 +10,28 @@ function isCustomGoogleBaseUrl(raw: string | null | undefined): boolean {
 
 export async function resolveModelIdForLlmCall({
   parsedModel,
-  apiKeys,
+  googleApiKey,
   googleBaseUrlOverride,
   fetchImpl,
   timeoutMs,
 }: {
   parsedModel: ReturnType<typeof parseGatewayStyleModelId>;
-  apiKeys: {
-    googleApiKey: string | null;
-  };
+  googleApiKey: string | null;
   googleBaseUrlOverride?: string | null;
   fetchImpl: typeof fetch;
   timeoutMs: number;
 }): Promise<{ modelId: string; note: string | null }> {
-  const key = apiKeys.googleApiKey;
-  if (parsedModel.provider !== "google" || !key || isCustomGoogleBaseUrl(googleBaseUrlOverride)) {
+  if (
+    parsedModel.provider !== "google" ||
+    !googleApiKey ||
+    isCustomGoogleBaseUrl(googleBaseUrlOverride)
+  ) {
     return { modelId: parsedModel.canonical, note: null };
   }
 
   const resolved = await resolveGoogleModelForUsage({
     requestedModelId: parsedModel.model,
-    apiKey: key,
+    apiKey: googleApiKey,
     fetchImpl,
     timeoutMs,
   });

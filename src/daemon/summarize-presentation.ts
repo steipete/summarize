@@ -5,10 +5,9 @@ import {
 import type { SummaryResult } from "../application/summarize-contracts.js";
 import { isYouTubeUrl } from "../content/index.js";
 import type { ExtractedLinkContent } from "../content/index.js";
-import type { RunMetricsReport } from "../costs.js";
+import { sumTokenUsage } from "../costs.js";
 import { cliMessage } from "../locale.js";
 import { buildFinishLineVariants, buildLengthPartsForFinishLine } from "../run/finish-line.js";
-import { sumNumbersOrNull } from "../shared/numbers.js";
 import {
   estimateDurationSecondsFromWords,
   buildInputSummaryMessage,
@@ -40,10 +39,9 @@ export function buildInputSummaryForExtracted(extracted: ExtractedLinkContent) {
       ? extracted.transcriptCharacters
       : null;
   const hasTranscript = transcriptChars != null;
-  const transcriptWords =
-    hasTranscript && transcriptChars != null
-      ? (extracted.transcriptWordCount ?? Math.max(0, Math.round(transcriptChars / 6)))
-      : null;
+  const transcriptWords = hasTranscript
+    ? (extracted.transcriptWordCount ?? Math.max(0, Math.round(transcriptChars / 6)))
+    : null;
   const exactDurationSeconds =
     typeof extracted.mediaDurationSeconds === "number" && extracted.mediaDurationSeconds > 0
       ? extracted.mediaDurationSeconds
@@ -89,7 +87,7 @@ export function buildDaemonSummaryMetrics(result: SummaryResult): VisiblePageMet
     elapsedLabel: result.summaryFromCache ? cliMessage("finish.cached") : null,
     label,
     model: result.usedModel,
-    report: result.report satisfies RunMetricsReport,
+    report: result.report,
     costUsd: result.costUsd,
     compactExtraParts,
     detailedExtraParts,
@@ -103,9 +101,7 @@ export function buildDaemonSummaryMetrics(result: SummaryResult): VisiblePageMet
       source: label,
       sourceUrl: result.extracted.url,
       model: result.usedModel,
-      promptTokens: sumNumbersOrNull(result.report.llm.map((row) => row.promptTokens)),
-      completionTokens: sumNumbersOrNull(result.report.llm.map((row) => row.completionTokens)),
-      totalTokens: sumNumbersOrNull(result.report.llm.map((row) => row.totalTokens)),
+      ...sumTokenUsage(result.report.llm),
     }),
     elapsedMs: result.elapsedMs,
     summary: compact.line,

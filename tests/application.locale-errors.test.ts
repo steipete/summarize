@@ -7,11 +7,7 @@ import { CliError, describeCliError } from "../src/locale.js";
 
 describe("localized CLI input validation", () => {
   it.each([
-    [
-      { input: { kind: "file", filePath: "fixture.txt" }, extractOnly: true },
-      "error.extractLocalFiles",
-    ],
-    [{ input: { kind: "stdin" }, extractOnly: true }, "error.extractStdin"],
+    [{ input: { kind: "stdin" }, extractOnly: true }, "error.stdinStreamMissing"],
     [{ input: { kind: "stdin" }, extractOnly: false }, "error.stdinStreamMissing"],
   ])("retains a descriptor for input validation: %j", async (request, key) => {
     const error = await prepareExecutionInput({

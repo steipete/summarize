@@ -1,6 +1,6 @@
 import type { ModelConfig } from "../config.js";
 
-export const GPT_FAST_MODEL_ID = "openai/gpt-5.5";
+export const GPT_FAST_MODEL_ID = "openai/gpt-6.2-sol";
 export const CODEX_GPT_FAST_MODEL_ID = "cli/codex/gpt-fast";
 
 export const BUILTIN_MODELS: Record<string, ModelConfig> = {

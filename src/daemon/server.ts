@@ -105,14 +105,11 @@ export async function runDaemonServer({
         return;
       }
 
+      const context = { req, res, pathname, cors, env };
       if (
         await handleAdminRoutes({
-          req,
-          res,
+          ...context,
           url,
-          pathname,
-          cors,
-          env,
           fetchImpl,
           summarizeConfig,
           daemonLogger,
@@ -127,11 +124,7 @@ export async function runDaemonServer({
 
       if (
         await handleRefreshFreeRoute({
-          req,
-          res,
-          pathname,
-          cors,
-          env,
+          ...context,
           fetchImpl,
           runtime,
           createSessionId: randomUUID,
@@ -143,11 +136,7 @@ export async function runDaemonServer({
 
       if (
         await handleSummarizeRoute({
-          req,
-          res,
-          pathname,
-          cors,
-          env,
+          ...context,
           fetchImpl,
           cacheState,
           mediaCache,
@@ -164,11 +153,8 @@ export async function runDaemonServer({
 
       if (
         await handleAgentRoute({
-          req,
-          res,
+          ...context,
           url,
-          cors,
-          env,
           cacheState,
           createRunId: randomUUID,
         })
@@ -178,11 +164,7 @@ export async function runDaemonServer({
 
       if (
         await handleSessionRoutes({
-          req,
-          res,
-          pathname,
-          cors,
-          env,
+          ...context,
           port,
           sessions,
           refreshSessions,
