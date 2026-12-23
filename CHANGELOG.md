@@ -2,6 +2,7 @@
 
 ## 0.31.2 - Unreleased
 
+- Downloads: stop reading pages and feeds above 32 MiB and apply the existing file size limit while streaming.
 - Daemon: replace settings atomically and verify file permissions on POSIX systems.
 
 ## 0.31.1 - 2026-12-23

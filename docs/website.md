@@ -12,7 +12,7 @@ Use this for non-YouTube URLs.
 
 ## What it does
 
-- Fetches the page HTML.
+- The CLI and daemon read up to 32 MiB per page or feed and 50 MiB per remote file. They count bytes after decompression and stop the download if it exceeds the limit. For larger pages, save the article as text and use stdin.
 - Extracts the article and normalizes it into clean text.
 - If extraction looks blocked or too thin, it can retry via Firecrawl (Markdown).
   - Firecrawl applies to non-YouTube URLs only; YouTube URLs use the `--youtube` transcript path instead.

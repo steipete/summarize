@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Message } from "@earendil-works/pi-ai";
+import { readResponseBytesWithLimit } from "@steipete/summarize-core/content";
 import { fileTypeFromBuffer } from "file-type";
 import mime from "mime";
 import { userTextAndImageMessage } from "../llm/prompt.js";
@@ -412,22 +413,7 @@ export async function loadRemoteAsset({
       throw new Error(`Download failed: ${res.status} ${res.statusText}`);
     }
 
-    const contentLength = res.headers.get("content-length");
-    if (contentLength) {
-      const parsed = Number(contentLength);
-      if (Number.isFinite(parsed) && parsed > maxBytes) {
-        throw new Error(`Remote file too large (${parsed} bytes). Limit is ${maxBytes} bytes.`);
-      }
-    }
-
-    const arrayBuffer = await res.arrayBuffer();
-    if (arrayBuffer.byteLength > maxBytes) {
-      throw new Error(
-        `Remote file too large (${arrayBuffer.byteLength} bytes). Limit is ${maxBytes} bytes.`,
-      );
-    }
-
-    const bytes = new Uint8Array(arrayBuffer);
+    const bytes = await readResponseBytesWithLimit(res, { label: "Remote file", maxBytes });
     const parsedUrl = new URL(url);
     const filename = path.basename(parsedUrl.pathname) || null;
     const headerContentType = res.headers.get("content-type");

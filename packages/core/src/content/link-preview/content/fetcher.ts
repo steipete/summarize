@@ -3,6 +3,7 @@ import {
   withBunCompressionHeaders,
   withBunIdentityEncoding,
 } from "../../bun.js";
+import { readDocumentText } from "../../response-limit.js";
 import { isYouTubeUrl } from "../../url.js";
 import type {
   FirecrawlScrapeResult,
@@ -205,29 +206,6 @@ function appendSniffBytes(existing: Uint8Array, chunk: Uint8Array): Uint8Array {
   return merged;
 }
 
-async function assertHtmlPayloadOrCancel(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  controller: AbortController,
-  bytes: Uint8Array,
-  options: {
-    contentType: string | null;
-    contentDisposition: string | null;
-    rejectNonHtmlText?: boolean;
-  },
-) {
-  try {
-    assertHtmlPayload(bytes, options);
-  } catch (error) {
-    controller.abort();
-    try {
-      await reader.cancel();
-    } catch {
-      // The abort above may already have closed the reader.
-    }
-    throw error;
-  }
-}
-
 async function fetchHtmlOnce(
   fetchImpl: typeof fetch,
   url: string,
@@ -279,51 +257,28 @@ async function fetchHtmlOnce(
       return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
     })();
 
-    const body = response.body;
-    if (!body) {
-      const text = await response.text();
-      const bytes = new TextEncoder().encode(text);
-      assertHtmlPayload(bytes, { contentType, contentDisposition, rejectNonHtmlText });
-      onProgress?.({ kind: "fetch-html-done", url, downloadedBytes: bytes.byteLength, totalBytes });
-      return { html: text, finalUrl };
-    }
-
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
+    const payloadOptions = { contentType, contentDisposition, rejectNonHtmlText };
     let downloadedBytes = 0;
-    let text = "";
     let sniffBytes: Uint8Array<ArrayBufferLike> = new Uint8Array();
-    let sniffChecked = false;
 
-    onProgress?.({ kind: "fetch-html-progress", url, downloadedBytes: 0, totalBytes });
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      if (!sniffChecked) {
-        sniffBytes = appendSniffBytes(sniffBytes, value);
-        if (sniffBytes.byteLength >= PAYLOAD_SNIFF_BYTES) {
-          await assertHtmlPayloadOrCancel(reader, controller, sniffBytes, {
-            contentType,
-            contentDisposition,
-            rejectNonHtmlText,
-          });
-          sniffChecked = true;
+    onProgress?.({ kind: "fetch-html-progress", url, downloadedBytes, totalBytes });
+    const text = await readDocumentText(response, (chunk, received) => {
+      if (sniffBytes.byteLength < PAYLOAD_SNIFF_BYTES) {
+        sniffBytes = appendSniffBytes(sniffBytes, chunk);
+        if (sniffBytes.byteLength === PAYLOAD_SNIFF_BYTES) {
+          assertHtmlPayload(sniffBytes, payloadOptions);
         }
       }
-      downloadedBytes += value.byteLength;
-      text += decoder.decode(value, { stream: true });
+      downloadedBytes = received;
       onProgress?.({ kind: "fetch-html-progress", url, downloadedBytes, totalBytes });
+    });
+    if (sniffBytes.byteLength < PAYLOAD_SNIFF_BYTES) {
+      assertHtmlPayload(sniffBytes, payloadOptions);
     }
-
-    if (!sniffChecked) {
-      assertHtmlPayload(sniffBytes, { contentType, contentDisposition, rejectNonHtmlText });
-    }
-    text += decoder.decode();
     onProgress?.({ kind: "fetch-html-done", url, downloadedBytes, totalBytes });
     return { html: text, finalUrl };
   } catch (error) {
+    controller.abort();
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("Fetching HTML document timed out");
     }

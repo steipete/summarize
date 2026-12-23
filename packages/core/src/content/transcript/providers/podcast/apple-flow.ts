@@ -1,3 +1,4 @@
+import { readDocumentText } from "../../../response-limit.js";
 import { extractApplePodcastIds } from "../../../url.js";
 import type { ProviderResult } from "../../types.js";
 import { extractAppleEpisodeTitleFromHtml, extractEmbeddedJsonUrl } from "./apple.js";
@@ -39,7 +40,7 @@ export async function fetchAppleTranscriptFromItunesLookup(
       if (feedResponse.ok) {
         const transcript = await fetchFeedTranscript(
           flow,
-          await feedResponse.text(),
+          await readDocumentText(feedResponse),
           episode.episodeTitle,
           {
             kind: "apple_itunes_rss_transcript",
@@ -108,7 +109,7 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
       if (!feedResponse.ok) {
         throw new Error(`Feed fetch failed (${feedResponse.status})`);
       }
-      const xml = await feedResponse.text();
+      const xml = await readDocumentText(feedResponse);
 
       const transcript = await fetchFeedTranscript(flow, xml, appleEpisodeTitle, {
         kind: "apple_feed_transcript",

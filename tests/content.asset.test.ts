@@ -11,6 +11,27 @@ import {
 } from "../src/content/asset.js";
 
 describe("asset loaders", () => {
+  it("stops reading a remote file at the first chunk over budget", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2));
+        controller.enqueue(new Uint8Array(2));
+      },
+      cancel,
+    });
+    await expect(
+      loadRemoteAsset({
+        url: "https://example.com/file.bin",
+        timeoutMs: 2000,
+        maxBytes: 3,
+        fetchImpl: async () => new Response(body),
+      }),
+    ).rejects.toThrow("Remote file too large");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
+  });
+
   it("rejects non-files and oversize local files", async () => {
     const root = mkdtempSync(join(tmpdir(), "summarize-asset-"));
     const dirPath = join(root, "dir");

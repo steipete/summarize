@@ -13,6 +13,6 @@ The `@steipete/summarize-core/processes` entry point provides `signalTrackedProc
 
 HTML-to-Markdown converters may return `{ markdown, provider: "llm" | "markitdown" }` to preserve their provenance in `diagnostics.markdown.provider`. Existing converters that return a string remain supported and retain the `llm` label.
 
-The core package bundles its HTML parser, patched domutils and Readability. The HTML downloader enforces a request timeout and has no explicit byte limit. Extraction has no separate length or node limit. Above 256 nested elements, including the added HTML root for fragments, extraction skips the DOM and Readability and returns visible text. DOM-based metadata, formatting and embedded media detection are unavailable on that path.
+The core package bundles its HTML parser, patched domutils and Readability. The downloader enforces a request timeout and a 32 MiB limit per page or feed after decompression. Extraction has no separate length or node limit. Above 256 nested elements, including the added HTML root for fragments, extraction skips the DOM and Readability and returns visible text. DOM-based metadata, formatting and embedded media detection are unavailable on that path.
 
 For HTML audio and video caption tracks, automatic extraction keeps a substantial article and adds a separate section for a substantial transcript. Set `mediaTranscript: "prefer"` to request the transcript, or use `embeddedVideo: "off" | "prefer" | "both"` to choose the article, transcript or both.

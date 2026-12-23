@@ -3,6 +3,10 @@ import {
   fetchHtmlDocument,
   fetchWithFirecrawl,
 } from "../packages/core/src/content/link-preview/content/fetcher.js";
+import {
+  MAX_DOCUMENT_BYTES,
+  readResponseTextWithLimit,
+} from "../packages/core/src/content/response-limit.js";
 
 const htmlResponse = (html: string, status = 200) =>
   new Response(html, {
@@ -11,6 +15,43 @@ const htmlResponse = (html: string, status = 200) =>
   });
 
 describe("link preview fetcher", () => {
+  it("checks the advertised document length before reading", async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }), {
+      headers: { "content-length": String(MAX_DOCUMENT_BYTES + 1) },
+    });
+    await expect(fetchHtmlDocument(async () => response, "https://example.com")).rejects.toThrow(
+      "Document too large",
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("uses the decoded length for encoded documents", async () => {
+    const response = new Response("abc", {
+      headers: { "content-encoding": "gzip", "content-length": "23" },
+    });
+    await expect(
+      readResponseTextWithLimit(response, { label: "Document", maxBytes: 3 }),
+    ).resolves.toBe("abc");
+  });
+
+  it("counts decoded bytes, including text split across chunks", async () => {
+    const bytes = new TextEncoder().encode("café");
+    const read = (maxBytes: number) => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, 4));
+          controller.enqueue(bytes.slice(4));
+          controller.close();
+        },
+      });
+      const response = new Response(body, { headers: { "content-length": "3" } });
+      return readResponseTextWithLimit(response, { label: "Document", maxBytes });
+    };
+    await expect(read(5)).resolves.toBe("café");
+    await expect(read(4)).rejects.toThrow("Document too large");
+  });
+
   it("does not request compressed HTML outside Bun", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = init?.headers as Record<string, string>;

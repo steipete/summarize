@@ -28,6 +28,7 @@ export {
   type AssetLikeHtmlFetchReason,
 } from "./link-preview/content/fetcher.js";
 export { fetchWithDnsPinnedAddresses } from "./dns-pinned-fetch.js";
+export { readResponseBytesWithLimit } from "./response-limit.js";
 export {
   assertNetworkTargetAllowed,
   createNetworkGuardedFetch,
