@@ -1,6 +1,10 @@
-import { parseHtmlDocument, serializeHtmlDocument } from "../../html-document.js";
+import {
+  extractTextWithoutDom,
+  parseHtmlDocument,
+  serializeHtmlDocument,
+} from "../../html-document.js";
 
-const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
+const SHOW_COMMENT = 0x80;
 const CSS_COMMENT_PATTERN = /\/\*[\s\S]*?\*\//g;
 export const nonTextTags = [
   "style",
@@ -95,24 +99,34 @@ function shouldStripElement(tagName: string, attributes: AttributeMap): boolean 
 
   if ("hidden" in attributes) return true;
 
-  const ariaHidden = attributes["aria-hidden"];
+  const ariaHidden = attributes["aria-hidden"]?.toLowerCase();
   if (ariaHidden === "true" || ariaHidden === "1") return true;
 
-  if (tagName === "input" && attributes.type === "hidden") return true;
+  if (tagName === "input" && attributes.type?.toLowerCase() === "hidden") return true;
 
   return Boolean(attributes.style && isHiddenByStyle(attributes.style));
 }
 
-export function stripHiddenHtml(html: string): string {
-  if (!html) return html;
-  const withoutComments = html.replace(COMMENT_PATTERN, "");
-  const document = parseHtmlDocument(withoutComments);
+export function extractVisibleTextWithoutDom(html: string): string {
+  return extractTextWithoutDom(html, shouldStripElement);
+}
 
+export function stripHiddenHtml(html: string): string | null {
+  if (!html) return html;
+  const document = parseHtmlDocument(html);
+  if (!document) return null;
+
+  if (html.includes("<!--")) {
+    const walker = document.createTreeWalker(document, SHOW_COMMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      node.parentNode?.removeChild(node);
+    }
+  }
   for (const element of document.querySelectorAll("*")) {
     const tagName = element.tagName.toLowerCase();
     const attributes: AttributeMap = {};
     for (const attribute of element.attributes) {
-      attributes[attribute.name.toLowerCase()] = attribute.value.toLowerCase();
+      attributes[attribute.name.toLowerCase()] = attribute.value;
     }
     if (shouldStripElement(tagName, attributes)) {
       element.remove();

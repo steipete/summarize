@@ -18,6 +18,7 @@ export type EmbeddedMedia = {
 
 export function detectEmbeddedMedia(html: string, baseUrl: string): EmbeddedMedia | null {
   const document = parseHtmlDocument(html);
+  if (!document) return null;
 
   const trackCandidates: EmbeddedTrack[] = [];
   for (const element of document.querySelectorAll(

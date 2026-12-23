@@ -1,5 +1,5 @@
-import { parseHtmlDocument } from "../../html-document.js";
 import { normalizeCandidate } from "./cleaner.js";
+import { isPodcastLikeJsonLdType } from "./podcast-utils.js";
 
 export type JsonLdContent = {
   title: string | null;
@@ -7,33 +7,43 @@ export type JsonLdContent = {
   type: string | null;
 };
 
-export function extractJsonLdContent(html: string): JsonLdContent | null {
-  const document = parseHtmlDocument(html);
-  try {
-    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-    const candidates: JsonLdContent[] = [];
-
-    for (const script of scripts) {
-      const raw = script.textContent;
-      if (!raw) continue;
-      try {
-        const data = JSON.parse(raw);
-        collectCandidates(data, candidates);
-      } catch {
-        // ignore malformed jsonld
-      }
+export function readStructuredMetadata(document: Document) {
+  const candidates: JsonLdContent[] = [];
+  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    const raw = script.textContent;
+    if (!raw) continue;
+    try {
+      collectCandidates(JSON.parse(raw), candidates);
+    } catch {
+      // Ignore malformed JSON-LD.
     }
-
-    let best: JsonLdContent | null = null;
-    for (const candidate of candidates) {
-      if (!best || (candidate.description?.length ?? 0) > (best.description?.length ?? 0)) {
-        best = candidate;
-      }
-    }
-    return best;
-  } catch {
-    return null;
   }
+
+  let jsonLd: JsonLdContent | null = null;
+  for (const candidate of candidates) {
+    if (!candidate.title && !candidate.description) continue;
+    if (!jsonLd || (candidate.description?.length ?? 0) > (jsonLd.description?.length ?? 0)) {
+      jsonLd = candidate;
+    }
+  }
+
+  const ogType = document
+    .querySelector('meta[property="og:type"], meta[name="og:type"]')
+    ?.getAttribute("content")
+    ?.trim()
+    .toLowerCase();
+  // An Article graph can describe a clip as a separate VideoObject.
+  const article =
+    ogType === "article" ||
+    candidates.some(({ type }) => type?.endsWith("article") || type === "blogposting");
+  const mediaPage =
+    !article &&
+    (/^(?:video|audio|music|podcast)(?:\.|$)/.test(ogType ?? "") ||
+      candidates.some(({ type }) => type !== "audioobject" && isPodcastLikeJsonLdType(type)) ||
+      (candidates.some(({ type }) => type === "videoobject" || type === "audioobject") &&
+        Boolean(document.querySelector('meta[property="og:video"], meta[property="og:audio"]'))) ||
+      Boolean(document.querySelector("video, audio") && document.querySelector("#transcript")));
+  return { jsonLd, mediaPage };
 }
 
 function collectCandidates(input: unknown, out: JsonLdContent[]) {
@@ -55,9 +65,7 @@ function collectCandidates(input: unknown, out: JsonLdContent[]) {
   if (type) {
     const title = firstString(record, ["name", "headline", "title"]);
     const description = firstString(record, ["description", "summary"]);
-    if (title || description) {
-      out.push({ title, description, type: normalizeCandidate(type) });
-    }
+    out.push({ title, description, type: normalizeCandidate(type) });
   }
 }
 

@@ -54,7 +54,7 @@ export interface EmbeddedVideoDiagnostics {
   detected: boolean;
   used: boolean;
   url: string | null;
-  source: "iframe" | "open-graph" | "video-tag" | null;
+  source: "iframe" | "open-graph" | "video-tag" | "track" | null;
   confidence: "high" | "medium" | null;
   composition: "article" | "transcript" | "both";
   notes?: string | null;

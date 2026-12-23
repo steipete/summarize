@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { extractJsonLdContent } from "../packages/core/src/content/link-preview/content/jsonld.js";
+import { parseHtmlDocument } from "../packages/core/src/content/html-document.js";
+import { readStructuredMetadata } from "../packages/core/src/content/link-preview/content/jsonld.js";
+
+function extractJsonLdContent(source: string) {
+  const document = parseHtmlDocument(source);
+  return document ? readStructuredMetadata(document).jsonLd : null;
+}
 
 function html(...scripts: string[]): string {
   return scripts.map((script) => `<script type="application/ld+json">${script}</script>`).join("");

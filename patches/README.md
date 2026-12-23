@@ -1,5 +1,13 @@
 # Dependency patches
 
+## @mozilla/readability 0.6.0
+
+Snapshot article siblings once before moving them. LinkeDOM reconstructs the
+collection on each read. During conditional cleanup, stop at the first
+nonempty text descendant when only a zero-density check is needed. Keep the
+numeric density calculation for headings. Core bundles these changes with
+the parser so installed packages and the browser extension agree.
+
 ## adm-zip 0.6.1
 
 The patch stops asynchronous extraction after a rejected directory so that the

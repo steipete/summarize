@@ -172,7 +172,11 @@ export function createUrlExtractionSession({
           cached.transcriptMetadata?.site !== "bilibili" ||
           cached.transcriptMetadata?.videoUrl !== bilibili.url),
       );
-      if (cached && !needsBilibiliTranscript) {
+      // Older extracts always replaced articles with the first available caption track.
+      const needsCaptionSelection =
+        cached?.transcriptSource === "embedded" &&
+        cached.diagnostics?.embeddedVideo?.source !== "track";
+      if (cached && !needsBilibiliTranscript && !needsCaptionSelection) {
         const cachedVideoId = resolveYoutubeVideoId(cached, targetUrl);
         const separatelyCachedMetrics = cacheStore.getJson<
           NonNullable<ExtractedLinkContent["sourceMetrics"]>

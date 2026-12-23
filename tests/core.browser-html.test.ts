@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { extractBrowserHtmlContent } from "../packages/core/src/content/browser-html.js";
+import {
+  combineBrowserMedia,
+  extractBrowserHtmlContent,
+  selectBrowserCaptionMode,
+} from "../packages/core/src/content/browser-html.js";
 
 describe("browser HTML content extraction", () => {
+  it("chooses substantial captions before clipping the browser payload", () => {
+    const article = "An article with a video. ".repeat(120);
+    const transcript = "A separate talk about the subject. ".repeat(80);
+    const mode = selectBrowserCaptionMode(article, transcript, false);
+    const result = combineBrowserMedia(article.slice(0, 600), transcript.slice(0, 600), 600, mode);
+    expect(result?.content).toContain("Article:\nAn article");
+    expect(result?.content).toContain("Embedded media transcript:\nA separate talk");
+    expect(result?.content.length).toBeLessThanOrEqual(600);
+  });
+
   it("extracts preferred metadata and readable text within a budget", async () => {
     const result = await extractBrowserHtmlContent({
       url: "https://example.com/article",

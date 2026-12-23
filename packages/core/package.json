@@ -92,12 +92,12 @@
     "typecheck": "tsc -p tsconfig.build.json --noEmit"
   },
   "dependencies": {
-    "@mozilla/readability": "0.6.0",
     "intl-messageformat": "12.2.1",
     "sanitize-html": "^2.18.2",
     "undici": "8.14.1"
   },
   "devDependencies": {
+    "@mozilla/readability": "0.6.0",
     "@types/node": "^24.19.5",
     "@types/sanitize-html": "^2.16.2",
     "htmlparser2": "10.1.0",

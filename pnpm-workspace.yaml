@@ -49,6 +49,7 @@ overrides:
   # WXT 0.20.26 declares esbuild but its shipped runtime does not import it.
   "wxt>esbuild": "-"
 patchedDependencies:
+  "@mozilla/readability@0.6.0": patches/readability@0.6.0.patch
   # Upstream rejects unsafe destinations but still continues after a directory error.
   adm-zip@0.6.1: patches/adm-zip@0.6.1.patch
   domutils@4.1.2: patches/domutils@4.1.2.patch
