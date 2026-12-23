@@ -60,7 +60,7 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
       return target ? hrefToOutRel(target.outRel, page.outRel) : name + ".html";
     };
     return `<header class="home-hero">
-        <p class="eyebrow">CLI · Chrome Side Panel</p>
+        <div class="home-copy">
         <h1>${escapeHtml(tagline)}</h1>
         <p class="lede">${escapeHtml(description)}</p>
         <div class="home-cta">
@@ -75,6 +75,16 @@ export function createDocsLayout({ pageMap, nav, siteBase }) {
           ${heroModes.map(([label, color]) => `<span class="m-${color}">${escapeHtml(label)}</span>`).join("")}
         </div>
         <p class="muted"><a href="${link("install")}">Other install options →</a></p>
+        </div>
+        <figure class="home-run">
+          <pre tabindex="0"><span>$ </span>summarize https://en.wikipedia.org/wiki/Llama --length short</pre>
+          <div class="home-gist"><span>5,300 words</span><span>133 words</span></div>
+          <blockquote>
+            <p>The llama (Lama glama) is a domesticated South American camelid descended mainly from wild guanacos. Long central to Andean life, it has supplied transport, meat, fiber, fertilizer, and cultural symbolism since pre-Columbian times; as a pack animal, it can carry roughly 25-30% of its body weight for 8-13 km. Its camelid ancestors originated in North America, migrated south about three million years ago, and later disappeared from North America.</p>
+            <p>Llamas are intelligent, social herd animals with soft, low-lanolin wool, three-compartment stomachs adapted to coarse food, and long intestines that conserve water. They communicate through humming, alarm calls, posture, and spitting, though &quot;spitting at a human is a rare thing&quot; when they are properly raised. Beyond farming, llamas serve as livestock guardians and therapy animals, while their unusual antibodies have drawn medical research interest.</p>
+          </blockquote>
+          <figcaption>Actual output, 8.5 seconds. Source: <a href="https://en.wikipedia.org/wiki/Llama" rel="noopener">Wikipedia</a>, CC BY-SA 4.0.</figcaption>
+        </figure>
       </header>`;
   }
 

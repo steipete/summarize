@@ -9,11 +9,13 @@ description: "Use the CLI, Chrome Side Panel or Firefox Sidebar to read an artic
 ## Try it
 
 ```bash
-printf 'Pickup at Oak Street at 19:45.\n' | summarize - --extract --plain --metrics off
-summarize status
+summarize "https://en.wikipedia.org/wiki/Llama" --length short  # article
+summarize "https://www.youtube.com/watch?v=<id>" --slides       # video + slides
+summarize report.pdf --length long                              # file
+summarize "https://en.wikipedia.org/wiki/Llama" --extract       # text only, no model
 ```
 
-The first command prints the text without calling a model. The second shows the configured providers and selected model.
+Summaries need a [model provider](llm.md) or a [CLI you're signed in to](cli.md), such as Codex or Claude. `summarize status` shows what's ready. `--extract` works without either.
 
 ## Guides
 
