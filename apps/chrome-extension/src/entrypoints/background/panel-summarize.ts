@@ -1,10 +1,17 @@
 import {
+  combineBrowserMedia,
+  EMBEDDED_VIDEO_ARTICLE_THRESHOLD,
+  MIN_HTML_CONTENT_CHARACTERS,
+  selectBrowserCaptionMode,
+} from "@steipete/summarize-core/content/browser-html";
+import {
   isDirectMediaUrl,
   isLoomVideoUrl,
   isYouTubeVideoUrl,
   shouldPreferUrlMode,
 } from "@steipete/summarize-core/content/url";
 import { buildBrowserSummaryPayload } from "../../lib/browser-summary";
+import { daemonOrigin } from "../../lib/daemon-url";
 import {
   message as uiMessage,
   readLocalizedMessage,
@@ -15,12 +22,14 @@ import {
 import { planMediaExtraction } from "../../lib/media-extraction-plan";
 import { resolveSummaryExecution } from "../../lib/model-routing";
 import type { BgToPanel, RunStart } from "../../lib/panel-contracts";
+import { normalizePanelUrl } from "../../lib/panel-url";
 import type { Settings } from "../../lib/settings";
 import type { BrowserLocalMediaTranscript } from "./browser-local-transcript";
 import { createCachedExtract, type CachedExtract } from "./cached-extract";
 import type { ExtractResponse } from "./content-script-bridge";
 import type { ContextMenuTarget } from "./context-menu";
 import type { ExtractorContext } from "./extractors/router";
+import { fetchDaemonExtract } from "./extractors/url-daemon";
 import { ensurePreparedPanelTranscript, preparePanelContent } from "./panel-content-preparation";
 import { summarizePanelDirectly } from "./panel-direct-summary";
 import { startPanelDaemonSummary } from "./panel-summary-daemon";
@@ -149,14 +158,23 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
     return;
   const tabId = tab.id;
   const tabUrl = tab.url ?? "";
+  const explicitMode = opts?.inputMode ?? (settings.requestMode === "page" ? "page" : undefined);
   const extractionPlan = planMediaExtraction({
     url: tabUrl,
-    requestedInputMode: opts?.inputMode,
+    requestedInputMode: explicitMode,
   });
+  // Keep long Bilibili transcripts out of article and embedded clip detection.
+  const selectedMode = extractionPlan.directBilibiliTranscript ? "video" : explicitMode;
   const requestedInputMode = extractionPlan.inputMode;
   const prefersUrlModeForTab = extractionPlan.prefersUrlMode;
+  // Daemon slides require URL mode, which discards the tab's captions on Bilibili BV pages.
+  const slidesEnabled =
+    settings.slidesEnabled &&
+    !(extractionPlan.directBilibiliTranscript && settings.slideRuntime === "daemon");
   const requestedWantsSlides =
-    settings.slidesEnabled && (requestedInputMode === "video" || prefersUrlModeForTab);
+    slidesEnabled &&
+    requestedInputMode !== "page" &&
+    (requestedInputMode === "video" || prefersUrlModeForTab);
   const requestedRun = {
     url: tabUrl,
     inputMode: requestedInputMode,
@@ -184,10 +202,20 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
     clear: clearCurrentRun,
   } = beginSummaryRequest(session, requestedRun);
 
+  // Keep enough text to classify both sources before sharing a small output budget.
+  const selectionSettings =
+    useStandaloneExtraction &&
+    !selectedMode &&
+    !isYouTubeVideoUrl(tabUrl) &&
+    !isDirectMediaUrl(tabUrl) &&
+    settings.maxChars > 0 &&
+    settings.maxChars < EMBEDDED_VIDEO_ARTICLE_THRESHOLD
+      ? { ...settings, maxChars: EMBEDDED_VIDEO_ARTICLE_THRESHOLD }
+      : settings;
   const prepared = await preparePanelContent({
     tab: { id: tab.id, url: tabUrl, title: tab.title },
     tabUrl,
-    settings,
+    settings: selectionSettings,
     reason,
     refresh: Boolean(opts?.refresh),
     requestedInputMode,
@@ -222,13 +250,23 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
   let resolvedPayload = preparedContent.payload;
   const resolvedTitle = preparedContent.title;
   let browserTranscriptTimedText = preparedContent.transcriptTimedText;
+  const { media, url, text, truncated, captions } = resolvedPayload;
+  const preferUrl = shouldPreferUrlMode(url);
+  const inferMedia =
+    !isLoomVideoUrl(url) &&
+    (media?.hasVideo || media?.hasAudio || media?.hasCaptions) &&
+    (preferUrl ||
+      media.primary ||
+      (!truncated && text.trim().length < MIN_HTML_CONTENT_CHARACTERS));
+  const effectiveInputMode =
+    selectedMode ?? (inferMedia || isYouTubeVideoUrl(url) ? "video" : undefined);
   const ensureLocalBrowserTranscript = async () => {
     preparedContent = await ensurePreparedPanelTranscript({
       content: preparedContent,
       tab: { id: tabId, url: tabUrl, title: tab.title },
       tabUrl,
-      settings,
-      requestedInputMode,
+      settings: selectionSettings,
+      requestedInputMode: effectiveInputMode ?? requestedInputMode,
       sendStatus,
       logPanel,
       urlsMatch,
@@ -238,17 +276,112 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
     resolvedPayload = preparedContent.payload;
     browserTranscriptTimedText = preparedContent.transcriptTimedText;
   };
-  if (useStandaloneExtraction) {
+  const pageMedia = !isLoomVideoUrl(url) && !isYouTubeVideoUrl(url) && !isDirectMediaUrl(url);
+  const autoMedia = !selectedMode && inferMedia && pageMedia;
+  const useLoadedCaptions =
+    captions &&
+    pageMedia &&
+    effectiveInputMode !== "page" &&
+    (useStandaloneExtraction || (!selectedMode && !preferUrl && settings.requestMode !== "url"));
+  if (useLoadedCaptions) {
+    resolvedPayload = { ...resolvedPayload, text: captions.text, truncated: captions.truncated };
+    browserTranscriptTimedText = captions.timed.text;
+  } else if (useStandaloneExtraction && effectiveInputMode !== "page") {
     await ensureLocalBrowserTranscript();
     if (isSuperseded()) return;
+  }
+  if (!selectedMode && pageMedia && resolvedPayload.text !== text) {
+    const choice = useLoadedCaptions
+      ? captions.mode
+      : selectBrowserCaptionMode(text, resolvedPayload.text, Boolean(inferMedia));
+    if (settings.summaryTimestamps && browserTranscriptTimedText && choice !== "off") {
+      resolvedPayload = {
+        ...resolvedPayload,
+        text: browserTranscriptTimedText,
+        truncated: resolvedPayload.truncated || Boolean(captions?.timed.truncated),
+      };
+    }
+    const combined = combineBrowserMedia(text, resolvedPayload.text, settings.maxChars, choice);
+    if (combined) {
+      resolvedPayload = {
+        ...resolvedPayload,
+        text: combined.content,
+        truncated:
+          truncated ||
+          combined.truncated ||
+          (combined.content !== text && resolvedPayload.truncated),
+      };
+      // Timed text would replace the combined source in browser and direct prompts.
+      browserTranscriptTimedText = null;
+    }
+  }
+  // The daemon can read disabled tracks and identify primary YouTube embeds.
+  // Keep visible article text unless it can supply a usable selection.
+  let confirmedYouTubeEmbed = false;
+  if (
+    !useStandaloneExtraction &&
+    !selectedMode &&
+    !inferMedia &&
+    pageMedia &&
+    (media?.hasCaptions || media?.youtubeEmbed) &&
+    (!captions || (media.youtubeEmbed && captions.mode === "off")) &&
+    settings.requestMode !== "url" &&
+    /^https?:/i.test(url)
+  ) {
+    const extracted = await fetchDaemonExtract(
+      daemonOrigin(settings.daemonPort),
+      {
+        fetchImpl: daemonFetchImpl,
+        url,
+        title: resolvedTitle,
+        token: settings.token,
+        maxChars: settings.maxChars,
+        noCache: opts?.refresh,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]),
+      },
+      settings,
+    ).catch(() => null);
+    if (isSuperseded()) return;
+    const selection = extracted?.diagnostics?.embeddedVideo;
+    const sameDocument =
+      extracted?.url && normalizePanelUrl(extracted.url) === normalizePanelUrl(url);
+    confirmedYouTubeEmbed = Boolean(
+      sameDocument &&
+      media.youtubeEmbed &&
+      selection?.source !== "track" &&
+      selection?.confidence === "high",
+    );
+    if (
+      extracted?.content &&
+      sameDocument &&
+      ((selection?.source === "track" && selection.composition === "both") ||
+        (confirmedYouTubeEmbed && selection?.used))
+    ) {
+      resolvedPayload = {
+        ...resolvedPayload,
+        text: extracted.content,
+        truncated: Boolean(extracted.truncated),
+      };
+    }
+  }
+  if (useStandaloneExtraction) {
+    if (selectionSettings !== settings && resolvedPayload.text.length > settings.maxChars) {
+      resolvedPayload = {
+        ...resolvedPayload,
+        text: resolvedPayload.text.slice(0, settings.maxChars),
+        truncated: true,
+      };
+      browserTranscriptTimedText = null;
+    }
     const browserExtractionPlan = planMediaExtraction({
       url: resolvedPayload.url,
-      requestedInputMode,
+      requestedInputMode: effectiveInputMode ?? requestedInputMode,
     });
     const requiresMediaTranscript =
       browserExtractionPlan.isYouTubeVideo ||
       isDirectMediaUrl(resolvedPayload.url) ||
-      Boolean(resolvedPayload.media?.hasVideo || resolvedPayload.media?.hasAudio);
+      (Boolean(resolvedPayload.media?.hasVideo || resolvedPayload.media?.hasAudio) &&
+        !(autoMedia && text.trim().length >= MIN_HTML_CONTENT_CHARACTERS));
     const localTranscriptMessage = readLocalizedMessage(preparedContent.localTranscriptMessage);
     const localTranscriptError =
       localTranscriptMessage ?? preparedContent.localTranscriptError?.trim().replace(/[.!?]+$/, "");
@@ -264,30 +397,12 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
             : null;
     if (browserError) return reportExtractionError(browserError);
   }
-  const allowPageMediaInference =
-    !isLoomVideoUrl(resolvedPayload.url) || opts?.inputMode === "video";
-  const effectiveInputMode =
-    opts?.inputMode ??
-    (allowPageMediaInference &&
-    (resolvedPayload.media?.hasVideo === true ||
-      resolvedPayload.media?.hasAudio === true ||
-      resolvedPayload.media?.hasCaptions === true ||
-      (resolvedPayload.url && isYouTubeVideoUrl(resolvedPayload.url)))
-      ? "video"
-      : undefined);
-  const wantsSummaryTimestamps =
-    settings.summaryTimestamps &&
-    (effectiveInputMode === "video" ||
-      (allowPageMediaInference &&
-        (resolvedPayload.media?.hasVideo === true ||
-          resolvedPayload.media?.hasAudio === true ||
-          resolvedPayload.media?.hasCaptions === true)) ||
-      shouldPreferUrlMode(resolvedPayload.url));
-  const wantsSlides =
-    settings.slidesEnabled &&
-    (effectiveInputMode === "video" ||
-      (allowPageMediaInference && resolvedPayload.media?.hasVideo === true) ||
-      shouldPreferUrlMode(resolvedPayload.url));
+  const mediaRun =
+    confirmedYouTubeEmbed ||
+    effectiveInputMode === "video" ||
+    (effectiveInputMode !== "page" && preferUrl);
+  const wantsSummaryTimestamps = settings.summaryTimestamps && mediaRun;
+  const wantsSlides = slidesEnabled && mediaRun;
   const wantsDaemonSlides = wantsSlides && settings.slideRuntime === "daemon";
   const summaryTimestamps = wantsSummaryTimestamps || wantsSlides;
 
@@ -454,13 +569,25 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
 
   let id: string;
   try {
+    // A disabled track may have no browser cues. Let the daemon combine it with
+    // show notes. Thin pages still need the audio fallback if captions fail.
+    const hasShowNotes = truncated || text.length >= EMBEDDED_VIDEO_ARTICLE_THRESHOLD;
+    const autoCaptions =
+      (confirmedYouTubeEmbed && wantsDaemonSlides) ||
+      (autoMedia && (media?.youtubeEmbed || (media?.hasCaptions && hasShowNotes)));
+    // Runtime-injected tracks may only be available in the active tab. Daemon
+    // slide extraction still needs the URL, just as it does for YouTube.
     const requestInputMode =
-      browserTranscriptTimedText && resolvedPayload.text.trim().length > 0 && !wantsDaemonSlides
+      (browserTranscriptTimedText || useLoadedCaptions) &&
+      resolvedPayload.text.trim().length > 0 &&
+      !wantsDaemonSlides
         ? "page"
-        : effectiveInputMode;
+        : autoCaptions
+          ? undefined
+          : effectiveInputMode;
     id = await startPanelDaemonSummary({
       extracted: resolvedPayload,
-      settings,
+      settings: autoCaptions ? { ...settings, requestMode: "url" } : settings,
       noCache: Boolean(opts?.refresh),
       inputMode: requestInputMode,
       timestamps: summaryTimestamps,

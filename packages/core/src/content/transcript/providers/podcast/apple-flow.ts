@@ -1,3 +1,4 @@
+import { readDocumentText } from "../../../response-limit.js";
 import { extractApplePodcastIds } from "../../../url.js";
 import type { ProviderResult } from "../../types.js";
 import { extractAppleEpisodeTitleFromHtml, extractEmbeddedJsonUrl } from "./apple.js";
@@ -32,14 +33,13 @@ export async function fetchAppleTranscriptFromItunesLookup(
 
     if (episode.feedUrl && episode.episodeTitle) {
       flow.pushOnce("podcastTranscript");
-      const feedResponse = await flow.options.fetch(episode.feedUrl, {
-        redirect: "follow",
+      const feedResponse = await flow.fetchResource(episode.feedUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       });
       if (feedResponse.ok) {
         const transcript = await fetchFeedTranscript(
           flow,
-          await feedResponse.text(),
+          await readDocumentText(feedResponse),
           episode.episodeTitle,
           {
             kind: "apple_itunes_rss_transcript",
@@ -102,13 +102,13 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
   const appleFeedUrl = extractEmbeddedJsonUrl(flow.context.html, "feedUrl");
   if (appleFeedUrl) {
     try {
-      const feedResponse = await flow.options.fetch(appleFeedUrl, {
+      const feedResponse = await flow.fetchResource(appleFeedUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       });
       if (!feedResponse.ok) {
         throw new Error(`Feed fetch failed (${feedResponse.status})`);
       }
-      const xml = await feedResponse.text();
+      const xml = await readDocumentText(feedResponse);
 
       const transcript = await fetchFeedTranscript(flow, xml, appleEpisodeTitle, {
         kind: "apple_feed_transcript",

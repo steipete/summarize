@@ -14,6 +14,29 @@ describe("chrome/extension-logs", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps simultaneous background and sidepanel diagnostics", async () => {
+    const storage: Record<string, unknown> = {};
+    installChromeStorage(storage, "session");
+    let pending = Promise.resolve();
+    const request = vi.fn((_name: string, write: () => Promise<void>) => {
+      pending = pending.then(write);
+      return pending;
+    });
+    vi.stubGlobal("navigator", { locks: { request } });
+    const background = await import("../apps/chrome-extension/src/lib/extension-logs.js");
+    vi.resetModules();
+    const panel = await import("../apps/chrome-extension/src/lib/extension-logs.js");
+    background.logExtensionEvent({ event: "extract:browser-media:transcript" });
+    panel.logExtensionEvent({ event: "browser-ai:summary" });
+    vi.advanceTimersByTime(250);
+    await vi.runAllTimersAsync();
+    const logs = await panel.readExtensionLogs(2);
+    expect(logs.lines.map((line) => JSON.parse(line).event)).toEqual([
+      "extract:browser-media:transcript",
+      "browser-ai:summary",
+    ]);
+  });
+
   it("returns not ok when no storage backend exists", async () => {
     installChromeStorage({}, "none");
     const { logExtensionEvent, readExtensionLogs } =

@@ -92,7 +92,7 @@ The daemon is documented in detail in [Chrome extension](../chrome-extension.md)
 ## Files
 
 `~/.summarize/daemon.json`
-: Bearer token(s), port, and an env snapshot captured at install (includes provider API keys). Mode `0600`.
+: Bearer token(s), port, and an env snapshot captured at install (includes provider API keys). On POSIX systems, installation requires directory mode `0700` and file mode `0600`. If the update fails, the previous file stays in place.
 
 `~/.summarize/daemon.log`
 : Rolling log written by the autostart service.

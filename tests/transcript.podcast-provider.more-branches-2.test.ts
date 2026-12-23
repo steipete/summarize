@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it, vi } from "vitest";
 import type { ScrapeWithFirecrawl } from "../packages/core/src/content/link-preview/deps.js";
 

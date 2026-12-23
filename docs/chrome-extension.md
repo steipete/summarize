@@ -37,6 +37,7 @@ Quickstart:
 
 Firefox notes:
 
+- The Firefox build requests the DNS permission to check linked pages before fetching them. Direct mode requires public addresses for every name it resolves. If Firefox hides the destination of a redirect, use the final URL or the daemon. Firefox can resolve the name again when connecting. The daemon pins connections to the checked addresses.
 - Sidebar UX differs from Chrome’s side panel (persistent sidebar instead of slide-in panel).
 - Firefox loading is smoke-tested with Mozilla `web-ext`; Playwright page-level Firefox tests remain diagnostic-only. See `apps/chrome-extension/tests/README-firefox.md`.
 - Compatibility details: `apps/chrome-extension/docs/firefox.md`.
@@ -48,6 +49,14 @@ Dev (repo checkout):
   - First run: `pnpm -C apps/chrome-extension exec playwright install chromium`
   - Chromium runs headless by default.
   - Visible debugging: `SHOW_UI=1 pnpm -C apps/chrome-extension test:e2e` or `HEADLESS=0 pnpm -C apps/chrome-extension test:e2e`
+
+## README screenshots
+
+With FFmpeg and pngquant on your path, run `pnpm docs:screenshots` from the repository root after `pnpm install`. The script builds core and the Chrome extension, installs Playwright’s Chromium if missing and writes compressed light and dark PNGs to `docs/assets/`. It needs network access to the pinned Wikipedia revision and the 110 MiB NASA video. The browser skin and system fonts can change how text wraps.
+
+Playwright opens a fresh headless profile and captures the page and the built `sidepanel.html` separately. The frame joins the two views and omits revision notices and metrics. A local Playwright route replays [the recorded summary and answer](https://github.com/steipete/summarize/blob/main/apps/chrome-extension/scripts/llama.json). The summary is the [short CLI example](https://github.com/steipete/summarize/pull/666) verbatim. Qwen2.5 1.5B Instruct answered the follow-up once locally using the article’s guard llama paragraph.
+
+The CLI runs `--slides --extract` on NASA’s silent animation. The panel’s test hook receives the extracted frames and timestamps along with two caption excerpts from the narrated edition. Regeneration needs no daemon, provider account or model call.
 
 ## Troubleshooting
 
@@ -72,7 +81,7 @@ Dev (repo checkout):
   - Enable “Extended logging” in Advanced settings for full pipeline traces.
 - Captionless YouTube transcription is slow on first use:
   - Chrome downloads and caches the multilingual Whisper Tiny model on demand.
-  - WebGPU is preferred; a slower WASM/CPU path is used when WebGPU is unavailable.
+  - Chrome checks for a usable WebGPU adapter before loading Whisper. If the browser exposes WebGPU without an adapter, the extension starts on the CPU with WebAssembly.
   - Offline model bundling and subscription/download workflows are not currently provided.
 - “Stream ended unexpectedly” / empty chat response:
   - The daemon likely stopped mid-stream. Restart it, then click “Try again”.
@@ -167,6 +176,8 @@ A successful entry includes the selected language and any `skipped` tracks. On f
 `ai-zh=timeout, ai-en=HTTP 403`. Caption links and their signatures stay out of the log.
 
 Caption timestamps and language/source diagnostics remain available for summaries and chat.
+The daemon summarizes the captions from the tab. Daemon slides are unavailable on Bilibili
+BV pages because they require a direct video or YouTube URL. Use Browser slides for capture.
 Choose Page explicitly to summarize the page text instead. If the session has no usable
 caption tracks, the extension does not substitute the video description for a transcript.
 This browser path does not require yt-dlp or export browser cookies to the daemon or CLI.

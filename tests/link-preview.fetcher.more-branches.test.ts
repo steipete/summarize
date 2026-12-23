@@ -53,6 +53,7 @@ describe("link preview fetcher - more branches", () => {
     const reader = (() => {
       let i = 0;
       return {
+        releaseLock: vi.fn(),
         async read() {
           i += 1;
           if (i === 1) return { done: false, value: undefined as unknown as Uint8Array };

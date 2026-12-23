@@ -2,6 +2,7 @@ import { extractYoutubePlayerBootstrap, resolveYoutubeAudio } from "../../../you
 import { normalizeTranscriptText } from "../../normalize.js";
 import type { ProviderResult } from "../../types.js";
 import { transcribeMediaUrl } from "../podcast/media.js";
+import { createTranscriptResourceFetch } from "../resource-fetch.js";
 import type { YouTubeProviderFlow } from "./provider-flow.js";
 
 export async function tryNativeYoutubeMediaTranscript(
@@ -27,7 +28,7 @@ export async function tryNativeYoutubeMediaTranscript(
       watchHtml: flow.htmlText,
     });
     const result = await transcribeMediaUrl({
-      fetchImpl: flow.options.fetch,
+      fetchImpl: createTranscriptResourceFetch(flow.options.fetch),
       transcription: flow.transcription,
       url: media.url,
       filenameHint: media.filename,

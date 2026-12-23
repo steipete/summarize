@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it, vi } from "vitest";
 import { fetchTranscript } from "../packages/core/src/content/transcript/providers/podcast.js";
 import {

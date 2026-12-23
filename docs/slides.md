@@ -29,7 +29,7 @@ Slide mode shows vertical image/timestamp/text cards instead of the large summar
 
 Generated slide summaries take precedence over transcript fallbacks. Gemini Nano can generate slide summaries locally using transcript context and available images; it falls back to text-only or smaller requests when needed. Other models use the configured summary runtime. Transcript windows supply missing descriptions, with enabled OCR as a fallback when no transcript is available. Selecting OCR mode prefers recognized text; the toggle appears only when enabled OCR has enough meaningful text.
 
-Fallback text budgets scale with `--length`: approximately 120/200/320/480/700 characters for `short`/`medium`/`long`/`xl`/`xxl`. Custom character targets are divided across at most ten slides and clamped to 80–900 characters per slide. Transcript windows grow from 30 to 180 seconds, stop at the next slide, and include a short lead-in. These are fallback-text budgets, not limits on model-generated summaries.
+Fallback text budgets scale with `--length`: approximately 120/200/320/480/700 characters for `short`/`medium`/`long`/`xl`/`xxl`. Custom character targets are divided across at most ten slides and clamped to 80–900 characters per slide. Transcript windows grow from 30 to 180 seconds, stop before the next slide’s displayed timestamp, and include a short lead-in. These are fallback-text budgets, not limits on model-generated summaries.
 
 Browser extraction uses MediaBunny/WebCodecs for fetchable videos and visible-tab capture as a fallback. Daemon extraction uses downloaded media with FFmpeg and optional Tesseract OCR. See [browser settings](chrome-extension.md) for runtime selection.
 

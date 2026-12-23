@@ -12,9 +12,19 @@ vi.mock("@steipete/summarize-core/content/youtube", () => ({
 import {
   downloadYoutubeBytesWithRanges,
   resolveYoutubeDirectAudio,
+  youtubeFallbackError,
 } from "../apps/chrome-extension/src/entrypoints/offscreen/youtube-audio";
 
 describe("Chrome YouTube audio fallback", () => {
+  it("preserves both failures without exposing a signed media URL", () => {
+    const error = youtubeFallbackError(
+      new Error("Error fetching https://media.example/audio?signature=example 403 Forbidden"),
+      new Error("Stream stalled"),
+    );
+    expect(error.message).toContain("403 Forbidden");
+    expect(error.message).toContain("Stream stalled");
+    expect(error.message).not.toContain("signature");
+  });
   beforeEach(() => {
     mocks.resolveYoutubeAudioWithAndroidVr.mockReset();
   });

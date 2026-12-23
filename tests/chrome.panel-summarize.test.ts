@@ -1,8 +1,10 @@
+import { selectBrowserCaptionMode } from "@steipete/summarize-core/content/browser-html";
 import { describe, expect, it, vi } from "vitest";
 import { friendlyFetchError } from "../apps/chrome-extension/src/entrypoints/background/daemon-client.js";
 import { summarizeActiveTab } from "../apps/chrome-extension/src/entrypoints/background/panel-summarize.js";
 import { buildSummarizeRequestBody } from "../apps/chrome-extension/src/lib/daemon-payload.js";
 import { message } from "../apps/chrome-extension/src/lib/i18n";
+import { panelUrlsMatch } from "../apps/chrome-extension/src/lib/panel-url";
 import { defaultSettings } from "../apps/chrome-extension/src/lib/settings.js";
 
 const youtubeUrl = "https://www.youtube.com/watch?v=KnUFH5GX_fI";
@@ -16,13 +18,13 @@ const browserMediaDiagnostics = {
   whisper: { device: "wasm" as const, loadMs: 10, reused: false },
 };
 
-function createHarness() {
+function createHarness(lastSummarizedUrl: string | null = null) {
   const session = {
     windowId: 1,
     runController: null,
     inflightUrl: null,
     inflightRequest: null,
-    lastSummarizedUrl: null,
+    lastSummarizedUrl,
     activeSummaryRun: null,
     daemonRecovery: { recordFailure: vi.fn() },
     daemonStatus: { markReady: vi.fn() },
@@ -85,6 +87,49 @@ function createHarness() {
 }
 
 describe("chrome panel summarize", () => {
+  it.each([false, true])(
+    "summarizes the next Bilibili part from its long captions (daemon slides=%s)",
+    async (slidesEnabled) => {
+      const firstPart = "https://www.bilibili.com/video/BV1ipnr6cExW/";
+      const harness = createHarness(firstPart);
+      const url = `${firstPart}?p=2`;
+      const transcriptTimedText = `[0:01] ${"Selected part caption. ".repeat(100)}`;
+      const text = `Transcript:\n${transcriptTimedText}`;
+      const result = {
+        ok: true,
+        url,
+        text,
+        transcriptTimedText,
+        truncated: false,
+        durationSeconds: 567,
+        language: "ai-zh",
+        generated: true,
+      };
+      vi.stubGlobal("chrome", { scripting: { executeScript: async () => [{ result }] } });
+      try {
+        await harness.summarize({
+          urlsMatch: panelUrlsMatch,
+          loadSettings: async () => ({
+            ...defaultSettings,
+            token: "token",
+            summaryRuntime: "daemon",
+            slideRuntime: "daemon",
+            slidesEnabled,
+          }),
+          getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" }),
+        });
+        expect(harness.fetchImpl).toHaveBeenCalledOnce();
+        const body = JSON.parse(String(harness.fetchImpl.mock.calls[0]?.[1]?.body));
+        expect(body).toMatchObject({ url, text, timestamps: true, mode: "page" });
+        expect(body.videoMode).toBeUndefined();
+        expect(body.slides).toBeUndefined();
+        expect(harness.sent).toMatchObject([{ type: "run:start", run: { slides: false } }]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("shows Bilibili login and Page choices when captions and blob audio are unavailable", async () => {
     const harness = createHarness();
     const url = "https://www.bilibili.com/video/BV1ipnr6cExW/";
@@ -359,6 +404,203 @@ describe("chrome panel summarize", () => {
     expect(body.videoMode).toBeUndefined();
   });
 
+  it.each([
+    { text: "Article. ".repeat(200), primary: false, video: false, loaded: false },
+    { text: "A short episode description", primary: false, video: true, loaded: false },
+    { text: "A short episode description", primary: false, video: true, loaded: true },
+    { text: "Show notes. ".repeat(200), primary: true, video: true, loaded: true },
+    { text: "Show notes. ".repeat(200), primary: true, video: true, loaded: false },
+  ])(
+    "uses page text unless media is primary or the page is thin (video=$video)",
+    async ({ text, primary, video, loaded }) => {
+      const harness = createHarness();
+      const url = "https://example.com/story";
+      await harness.summarize({
+        getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Story" }),
+        extractFromTab: async () => ({
+          ok: true,
+          data: {
+            ok: true,
+            url,
+            title: "Story",
+            text,
+            truncated: false,
+            captions: loaded
+              ? {
+                  text: "Usable captions",
+                  timed: { text: "[0:02] Usable captions", truncated: false },
+                  truncated: false,
+                  mode: "prefer",
+                }
+              : null,
+            media: { hasVideo: true, hasAudio: true, hasCaptions: true, primary },
+          },
+        }),
+      });
+      expect(harness.fetchImpl).toHaveBeenCalledTimes(video ? 1 : 2);
+      const body = JSON.parse(String(harness.fetchImpl.mock.calls.at(-1)?.[1]?.body));
+      expect(body.text).toBe(loaded ? "[0:02] Usable captions" : text);
+      expect(body.videoMode).toBe(video && !primary ? "transcript" : undefined);
+      expect(body.mode).toBe(video ? "url" : undefined);
+      expect(body.slides).toBe(video ? true : undefined);
+      expect(body.timestamps).toBe(video ? true : undefined);
+    },
+  );
+
+  it.each([false, true])(
+    "uses the daemon's selection for a disabled track or primary YouTube embed (youtube=%s)",
+    async (youtube) => {
+      const harness = createHarness();
+      const url = "https://example.com/story?id=2#chapter";
+      const text = "The main article. ".repeat(150);
+      const combined = `Article:\n${text}\n\nEmbedded media transcript:\n${"A distinct transcript. ".repeat(80)}`;
+      harness.fetchImpl.mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          extracted: {
+            url: "https://example.com/story?id=2",
+            content: combined,
+            diagnostics: {
+              embeddedVideo: {
+                source: youtube ? "iframe" : "track",
+                composition: "both",
+                used: true,
+                confidence: "high",
+              },
+            },
+          },
+        }),
+      );
+      await harness.summarize({
+        loadSettings: async () => ({
+          ...defaultSettings,
+          token: "token",
+          autoSummarize: true,
+          summaryRuntime: "daemon",
+          slidesEnabled: true,
+          slideRuntime: "daemon",
+          youtubeMode: "no-auto",
+        }),
+        getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Story" }),
+        extractFromTab: async () => ({
+          ok: true,
+          data: {
+            ok: true,
+            url,
+            title: "Story",
+            text,
+            truncated: false,
+            media: {
+              hasVideo: true,
+              hasAudio: false,
+              hasCaptions: true,
+              youtubeEmbed: youtube,
+            },
+            captions: youtube
+              ? {
+                  text: "Short clip",
+                  truncated: false,
+                  timed: { text: "[0:00] Short clip", truncated: false },
+                  mode: "off",
+                }
+              : null,
+          },
+        }),
+      });
+      const requests = harness.fetchImpl.mock.calls.map(([, init]) =>
+        JSON.parse(String(init?.body)),
+      );
+      expect(requests[0]).toMatchObject({
+        extractOnly: true,
+        youtube: "no-auto",
+        videoMode: "auto",
+        embeddedVideo: "auto",
+      });
+      expect(requests[1].text).toBe(combined);
+      expect(requests[1].videoMode).toBeUndefined();
+      expect(requests[1].slides).toBe(youtube ? true : undefined);
+      expect(requests[1].mode).toBe(youtube ? "url" : undefined);
+    },
+  );
+
+  it.each([false, true])(
+    "keeps podcast previews out of daemon input (explicit page=%s)",
+    async (page) => {
+      const harness = createHarness();
+      const url = "https://podcasts.apple.com/us/podcast/example/id123?i=456";
+      await harness.summarize({
+        reason: "manual",
+        opts: page ? { inputMode: "page" } : undefined,
+        loadSettings: async () => ({
+          ...defaultSettings,
+          token: "token",
+          summaryRuntime: "daemon",
+          slidesEnabled: false,
+        }),
+        getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Episode" }),
+        extractFromTab: async () => ({
+          ok: true,
+          data: {
+            ok: true,
+            url,
+            title: "Episode",
+            text: "Show notes",
+            truncated: false,
+            media: { hasVideo: false, hasAudio: true, hasCaptions: true },
+            captions: {
+              text: "Preview",
+              timed: { text: "[0:00] Preview", truncated: false },
+              truncated: false,
+              mode: "prefer",
+            },
+          },
+        }),
+      });
+      const body = JSON.parse(String(harness.fetchImpl.mock.calls[0]?.[1]?.body));
+      expect(body).toMatchObject({ mode: page ? "page" : "url", text: "Show notes" });
+    },
+  );
+
+  it("sends captions loaded only in the tab as the daemon's page input", async () => {
+    const harness = createHarness();
+    const url = "https://example.com/talk";
+    await harness.summarize({
+      reason: "manual",
+      loadSettings: async () => ({
+        ...defaultSettings,
+        token: "token",
+        summaryRuntime: "daemon",
+        summaryTimestamps: true,
+        slidesEnabled: false,
+      }),
+      getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Talk" }),
+      extractFromTab: async () => ({
+        ok: true,
+        data: {
+          ok: true,
+          url,
+          title: "Talk",
+          text: "Intro",
+          truncated: false,
+          media: { hasVideo: true, hasAudio: false, hasCaptions: true, primary: true },
+          captions: {
+            text: "Caption from a runtime track.",
+            timed: { text: "[0:03] Caption from a runtime track.", truncated: false },
+            truncated: false,
+            mode: "prefer",
+          },
+        },
+      }),
+    });
+    const body = JSON.parse(String(harness.fetchImpl.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({
+      mode: "page",
+      text: "[0:03] Caption from a runtime track.",
+      timestamps: true,
+    });
+    expect(body.videoMode).toBeUndefined();
+  });
+
   it("does not infer Loom video, timestamps, or slides from page media flags", async () => {
     const harness = createHarness();
     const url = "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f";
@@ -625,6 +867,135 @@ describe("chrome panel summarize", () => {
       type: "run:snapshot",
       markdown: expect.stringContaining("Timed fallback transcript"),
     });
+  });
+
+  it.each([
+    { explicit: false, maxChars: 600 },
+    { explicit: false, maxChars: 120_000 },
+    { explicit: true, maxChars: 120_000 },
+  ])(
+    "preserves show notes in browser mode unless Video is explicit (explicit=$explicit, budget=$maxChars)",
+    async ({ explicit, maxChars }) => {
+      const harness = createHarness();
+      const url = "https://example.com/talk";
+      const notes = "The speaker explains the motivation for this project. ".repeat(60);
+      const talk = "Here is the recording of our presentation. ".repeat(40);
+      await harness.summarize({
+        reason: "manual",
+        opts: explicit ? { inputMode: "video" } : undefined,
+        loadSettings: async () => ({
+          ...defaultSettings,
+          token: "",
+          slidesEnabled: false,
+          maxChars,
+          summaryTimestamps: true,
+        }),
+        getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Talk" }),
+        extractFromTab: async (_, limit) => ({
+          ok: true,
+          data: {
+            ok: true,
+            url,
+            title: "Talk",
+            text: notes.slice(0, limit),
+            truncated: notes.length > limit,
+            media: { hasVideo: true, hasAudio: false, hasCaptions: true, primary: true },
+          },
+        }),
+        transcribeMediaLocally: async ({ maxChars: limit }) => ({
+          ok: true,
+          url,
+          text: talk.slice(0, limit),
+          transcriptTimedText: `[0:00] ${talk}`,
+          truncated: talk.length > limit,
+          durationSeconds: 300,
+          source: "embedded",
+          diagnostics: browserMediaDiagnostics,
+        }),
+      });
+      if (maxChars === 600) {
+        const source = (harness.sent[0] as { browserAi: { text: string } }).browserAi.text;
+        expect(source.length).toBeLessThanOrEqual(maxChars);
+        expect(source).toContain("Article:\nThe speaker");
+        expect(source).toContain("Embedded media transcript:\n[0:00] Here is the recording");
+        return;
+      }
+      expect(harness.sent[0]).toMatchObject({
+        type: "run:snapshot",
+        browserAi: {
+          text: explicit
+            ? talk.trim()
+            : `Article:\n${notes.trim()}\n\nEmbedded media transcript:\n[0:00] ${talk.trim()}`,
+        },
+      });
+    },
+  );
+
+  it.each([false, true])(
+    "uses loaded article captions without transcribing audio (substantial=%s)",
+    async (substantial) => {
+      const harness = createHarness();
+      const url = "https://example.com/story";
+      const text = "The story of an important discovery. ".repeat(100).trim();
+      const caption = "A scientist explains the discovery. ".repeat(substantial ? 50 : 1).trim();
+      const transcribeMediaLocally = vi.fn();
+      await harness.summarize({
+        reason: "manual",
+        loadSettings: async () => ({ ...defaultSettings, token: "", slidesEnabled: false }),
+        getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Story" }),
+        extractFromTab: async () => ({
+          ok: true,
+          data: {
+            ok: true,
+            url,
+            title: "Story",
+            text,
+            truncated: false,
+            captions: {
+              text: caption,
+              timed: { text: `[0:02] ${caption}`, truncated: false },
+              truncated: false,
+              mode: selectBrowserCaptionMode(text, caption, false),
+            },
+            media: { hasVideo: true, hasAudio: false, hasCaptions: true },
+          },
+        }),
+        transcribeMediaLocally,
+      });
+      expect(transcribeMediaLocally).not.toHaveBeenCalled();
+      expect(harness.sent[0]).toMatchObject({
+        type: "run:snapshot",
+        browserAi: {
+          text: substantial
+            ? `Article:\n${text}\n\nEmbedded media transcript:\n[0:02] ${caption}`
+            : text,
+        },
+      });
+    },
+  );
+
+  it("keeps explicit Page selection out of local YouTube transcription", async () => {
+    const harness = createHarness();
+    const transcribeYouTubeLocally = vi.fn();
+    await harness.summarize({
+      reason: "manual",
+      opts: { inputMode: "page" },
+      loadSettings: async () => ({ ...defaultSettings, token: "", slidesEnabled: false }),
+      extractFromTab: async () => ({
+        ok: true,
+        data: {
+          ok: true,
+          url: youtubeUrl,
+          title: "Talk",
+          text: "The selected page.",
+          truncated: false,
+          media: { hasVideo: true, hasAudio: true, hasCaptions: true },
+        },
+      }),
+      transcribeYouTubeLocally,
+    });
+    expect(transcribeYouTubeLocally).not.toHaveBeenCalled();
+    expect(harness.sent[0]).toMatchObject({ browserAi: { text: "The selected page." } });
   });
 
   it("transcribes direct media locally in browser runtime", async () => {

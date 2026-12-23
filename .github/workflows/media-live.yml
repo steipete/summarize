@@ -1,8 +1,6 @@
 name: Media Live
 
 on:
-  schedule:
-    - cron: "23 7 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -66,12 +64,14 @@ jobs:
       - name: Build extension
         run: pnpm -C apps/chrome-extension build
 
-      - name: Live daemonless YouTube transcription
+      - name: Live daemonless transcription (public speech and YouTube)
         env:
+          SUMMARIZE_LIVE_BROWSER_MEDIA: "1"
           SUMMARIZE_LIVE_TESTS: "1"
         run: |
           xvfb-run --auto-servernum --server-args='-screen 0 1280x720x24' \
             pnpm -C apps/chrome-extension exec playwright test \
               -c playwright.config.ts \
               --project=chromium \
+              tests/browser-media-local.live.spec.ts \
               tests/youtube-local.live.spec.ts

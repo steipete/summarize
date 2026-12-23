@@ -110,6 +110,23 @@ describe("sidepanel session policy", () => {
     ).toBe(true);
   });
 
+  it("invalidates the implicit first Bilibili part when the same tab moves to part two", () => {
+    const first = "https://www.bilibili.com/video/BV1ipnr6cExW/";
+    const second = `${first}?p=2`;
+    expect(panelUrlsMatch(first, `${first}?p=1`)).toBe(true);
+    expect(panelUrlsMatch(second, `${second}&t=30`)).toBe(true);
+    expect(shouldInvalidateCurrentSource({ stateTabUrl: second, currentSourceUrl: first })).toBe(
+      true,
+    );
+    expect(
+      shouldAcceptRunForCurrentPage({
+        runUrl: first,
+        activeTabUrl: second,
+        currentSourceUrl: first,
+      }),
+    ).toBe(false);
+  });
+
   it("normalizes hashes and equivalent youtube urls", () => {
     expect(normalizePanelUrl("https://example.com/a#hash")).toBe("https://example.com/a");
     expect(

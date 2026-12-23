@@ -1,5 +1,6 @@
 import type { SourceMetrics } from "../../../link-preview/content/types.js";
 import type { TranscriptProgressStage } from "../../../link-preview/deps.js";
+import { readDocumentText } from "../../../response-limit.js";
 import { normalizeTranscriptText } from "../../normalize.js";
 import type { TranscriptionConfig } from "../../transcription-config.js";
 import type {
@@ -65,7 +66,7 @@ export async function loadYoutubeHtml(
 
   try {
     const response = await options.fetch(url, { headers: WATCH_PAGE_HEADERS });
-    if (response.ok) return await response.text();
+    if (response.ok) return await readDocumentText(response);
   } catch {
     // Ignore and fall back to the caller-provided HTML.
   }

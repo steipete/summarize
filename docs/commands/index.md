@@ -21,10 +21,16 @@ summary: "Every summarize subcommand and flag, with examples."
 
 Results go to stdout. Progress, warnings and errors go to stderr. Use `summarize help <topic>` for a subcommand or `summarize --help` for the main command.
 
+`--help` and `-h` anywhere before `--` print help and exit successfully, even after an option that expects a value. For example, `summarize daemon run --port --help` prints help for `daemon run`. Help works without reading `.env`, config files, prompts, or input.
+
+Omit an option to use its default. Empty and whitespace-only arguments are errors. The optional values for `--cli`, `--diarize`, and `--slides` can still be omitted. A value passed as `--cli=provider` always selects a provider and requires a separate input.
+
+Values can start with a dash, as in `summarize note.txt --prompt "- list the main points"`. A registered flag or a token shaped like a long option (such as `--jsn`) starts a new option. To pass that text literally, use `--prompt=--json` or `--prompt=--help`. Put `--` before a filename that looks like an option, as in `summarize --extract -- --help`. A single `-` selects stdin.
+
 | Flag                          | Where it works                                                                                   |
 | ----------------------------- | ------------------------------------------------------------------------------------------------ |
 | `--locale <locale>`           | Everywhere. Interface language: `auto` plus the shipped UI locales (`SUMMARIZE_LOCALE` too).     |
-| `--help`                      | Everywhere (`summarize help <topic>` prints topic help).                                         |
+| `--help`, `-h`                | Everywhere (`summarize help <topic>` prints topic help).                                         |
 | `-V`, `--version`             | `summarize`, `summarize slides`.                                                                 |
 | `--json`                      | `summarize`, `summarize slides`, `summarize status`.                                             |
 | `--no-color`                  | `summarize`, `summarize status`, `summarize refresh-free`, `summarize transcriber`.              |

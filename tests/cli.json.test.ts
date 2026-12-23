@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
+import { captureStream } from "./helpers/streams.js";
 
 const htmlResponse = (html: string, status = 200) =>
   new Response(html, {
@@ -13,6 +14,24 @@ const htmlResponse = (html: string, status = 200) =>
 
 describe("cli --json", () => {
   const home = mkdtempSync(join(tmpdir(), "summarize-tests-json-"));
+
+  it("keeps a multiline bullet prompt intact in extracted JSON", async () => {
+    const prompt = "- list the main points\n- explain the evidence";
+    const stdout = captureStream();
+    const url = "https://example.com";
+    await runCli(["--json", "--no-cache", "--extract", "--prompt", prompt, url], {
+      env: { HOME: home, PATH: "" },
+      fetch: async (input) => {
+        expect(String(input)).toBe(url);
+        return htmlResponse(
+          "<html><body><article><p>A synthetic article.</p></article></body></html>",
+        );
+      },
+      stdout: stdout.stream,
+      stderr: captureStream().stream,
+    });
+    expect(JSON.parse(stdout.getText()).prompt).toContain(prompt);
+  });
 
   it("preserves read-only host logging settings while keeping stdout JSON", async () => {
     const globalObject = globalThis as unknown as { AI_SDK_LOG_WARNINGS?: boolean };

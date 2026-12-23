@@ -15,6 +15,7 @@ function shouldSoftSkipLiveError(message: string): boolean {
   const apiKeys = {
     xaiApiKey: process.env.XAI_API_KEY ?? null,
     openaiApiKey: process.env.OPENAI_API_KEY ?? null,
+    openrouterApiKey: null,
     googleApiKey:
       process.env.GEMINI_API_KEY ??
       process.env.GOOGLE_GENERATIVE_AI_API_KEY ??
@@ -136,14 +137,14 @@ function shouldSoftSkipLiveError(message: string): boolean {
   );
 
   it(
-    "Anthropic (sonnet 5.5) returns text",
+    "Anthropic (sonnet 5.6) returns text",
     async ({ skip }) => {
       if (!apiKeys.anthropicApiKey) {
         skip("requires ANTHROPIC_API_KEY");
       }
       try {
         const result = await generateTextWithModelId({
-          modelId: "anthropic/claude-sonnet-5-5",
+          modelId: "anthropic/claude-sonnet-5-6",
           apiKeys,
           prompt: { userText: "Say exactly: ok" },
           maxOutputTokens: 32,

@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render nie jest obsługiwane z wyjściem --json.",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "Slajdy są wyłączone (włącz --slides-ocr lub sprawdź argumenty).",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "Slajdy są obsługiwane tylko dla YouTube, bezpośrednich adresów wideo i lokalnych plików wideo.",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides wymaga adresu URL lub lokalnego pliku wideo.",
   "transcriber.setup": "Konfiguracja transkrypcji",
   "transcriber.mode": "Tryb transkrypcji: {mode}",
   "to.enable.onnx.locally": "Aby włączyć lokalny ONNX:",
@@ -115,7 +114,6 @@
   "providers": "Dostawcy:",
   "width.must.be.a.number.20": "--width musi być liczbą >= 20.",
   "use.either.prompt.or.prompt.file.not.both": "Użyj --prompt albo --prompt-file, nie obu naraz.",
-  "prompt.must.not.be.empty": "Instrukcja nie może być pusta.",
   "unable.to.resolve.cache.path.missing.home": "Nie można ustalić ścieżki pamięci podręcznej (brak HOME).",
   "clear.cache.must.be.used.alone": "--clear-cache należy używać osobno.",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "Przestarzały alias --markdown-mode (użyj --extract --format md --markdown-mode ...)",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}: {state, select, configured {skonfigurowany} available {dostępny} usable {gotowy do użycia} other {niedostępny}}{hasMeta, select, true { ({hasModel, select, true {model {model}} other {}}{modelComma, select, true {, } other {}}{details}{detailsComma, select, true {, } other {}}{hasSource, select, true {przez {source}} other {}})} other {}}",
   "status.compatibleApi": "API zgodne z OpenAI{hasHost, select, true { ({host})} other {}}",
   "status.deepgram": "Transkrypcja Deepgram",
-  "status.unknownOption": "Nieznana opcja status: {option}",
   "help.heading.usage": "Użycie:",
   "help.heading.arguments": "Argumenty:",
   "help.heading.options": "Opcje:",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "Nie znaleziono zbudowanego CLI w {paths}. Najpierw uruchom „pnpm build:cli” (lub „pnpm build”) albo użyj --dev, aby zainstalować demona deweloperskiego.",
   "service.healthUnreachable": "Demon niedostępny pod adresem {address}",
   "error.githubModelsRetired": "Dostawca github-copilot został wycofany: GitHub Models zamknięto 30 lipca 2026 r. Wybierz innego dostawcę w ustawieniach modelu. GitHub Copilot CLI pozostaje dostępny jako cli/copilot.",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Użyj dostawcy CLI: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (odpowiednik --model cli/<provider>). Jeśli pominięto: automatyczny wybór z włączonym CLI."
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "Użyj dostawcy CLI: claude, gemini, codex, agent, openclaw, opencode, copilot, agy, pi, devin, grok (odpowiednik --model cli/<provider>). Jeśli pominięto: automatyczny wybór z włączonym CLI.",
+  "error.optionValue": "{flag} wymaga wartości. Użyj {option}=wartość, aby przekazać flagę jako dosłowną wartość.",
+  "error.blankArgument": "Podaj niepusty argument."
 }

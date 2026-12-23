@@ -1,6 +1,5 @@
-import { hasFlag, readCliOptionValue } from "../cli-args.js";
+import type { Command } from "commander";
 import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
-import { buildDaemonHelp } from "../run/help.js";
 import {
   checkAuth,
   checkAuthWithRetries,
@@ -34,49 +33,38 @@ import { runDaemonServer } from "./server.js";
 import { isWindowsContainerEnvironment } from "./windows-container.js";
 
 type DaemonCliContext = {
-  normalizedArgv: string[];
+  program: Command;
   envForRun: Record<string, string | undefined>;
   fetchImpl: typeof fetch;
   stdout: NodeJS.WritableStream;
   stderr: NodeJS.WritableStream;
 };
 
-function wantHelp(argv: string[]): boolean {
-  return argv.includes("--help") || argv.includes("-h") || argv.includes("help");
-}
-
-function readPortArg(argv: string[]): number | null {
-  const portRaw = readCliOptionValue(argv, "--port");
-  if (!portRaw) return null;
-  const port = Number(portRaw);
-  if (!Number.isFinite(port) || port <= 0 || port > 65535) throw new CliError("error.daemonPort");
-  return Math.floor(port);
-}
-
-function readExtensionIdArg(argv: string[]): string | null {
-  const extensionId = readCliOptionValue(argv, "--extension-id");
+function readExtensionIdArg(extensionId?: string): string | null {
   if (!extensionId) return null;
   if (!/^[a-p]{32}$/.test(extensionId)) throw new CliError("error.extensionId");
   return extensionId;
 }
 
 export async function handleDaemonRequest({
-  normalizedArgv,
+  program: command,
   envForRun,
   fetchImpl,
   stdout,
   stderr,
 }: DaemonCliContext): Promise<boolean> {
-  if (normalizedArgv[0]?.toLowerCase() !== "daemon") return false;
-
+  const [topic, sub] = command.name().split(" ");
+  if (topic !== "daemon") return false;
+  const opts = command.opts<{
+    token?: string;
+    port?: number;
+    extensionId?: string;
+    dev?: boolean;
+  }>();
+  const token = opts.token?.trim();
+  const extensionId = readExtensionIdArg(opts.extensionId?.trim());
   const locale = resolveCliLocaleFromEnv(envForRun);
   const t = createCliTranslator(locale);
-  const sub = normalizedArgv[1]?.toLowerCase() ?? null;
-  if (!sub || wantHelp(normalizedArgv)) {
-    stdout.write(`${buildDaemonHelp(locale)}\n`);
-    return true;
-  }
-
   const inWindowsContainer = () =>
     process.platform === "win32" && isWindowsContainerEnvironment(envForRun);
   function writeCommand(program: DaemonProgram | null) {
@@ -90,19 +78,16 @@ export async function handleDaemonRequest({
   }
 
   if (sub === "install") {
-    const token = readCliOptionValue(normalizedArgv, "--token");
     if (!token) throw new CliError("error.daemonToken");
-    const requestedPort = readPortArg(normalizedArgv);
-    const dev = hasFlag(normalizedArgv, "--dev");
-    const extensionId = readExtensionIdArg(normalizedArgv);
+    const dev = Boolean(opts.dev);
     if (extensionId && !dev) throw new CliError("error.extensionDevOnly");
 
     const envSnapshot = buildEnvSnapshotFromEnv(envForRun);
     const existingConfig = await readDaemonConfig({ env: envForRun });
-    const port = requestedPort ?? existingConfig?.port ?? DAEMON_PORT_DEFAULT;
+    const port = opts.port ?? existingConfig?.port ?? DAEMON_PORT_DEFAULT;
     const mergedTokens = existingConfig
-      ? Array.from(new Set([...daemonConfigTokens(existingConfig), token.trim()]))
-      : [token.trim()];
+      ? Array.from(new Set([...daemonConfigTokens(existingConfig), token]))
+      : [token];
     const configPath = await writeDaemonConfig({
       env: envForRun,
       config: {
@@ -116,7 +101,7 @@ export async function handleDaemonRequest({
     const program = await resolveDaemonProgramArguments({ dev });
     const verifyInstallation = async () => {
       await waitForHealthWithRetries(fetchImpl, port, "install");
-      if (!(await checkAuthWithRetries(fetchImpl, port, token.trim())))
+      if (!(await checkAuthWithRetries(fetchImpl, port, token)))
         throw new CliError("error.daemonAuth");
     };
     if (inWindowsContainer()) {
@@ -226,9 +211,8 @@ export async function handleDaemonRequest({
 
   if (sub === "run") {
     const existingConfig = await readDaemonConfig({ env: envForRun });
-    const tokenOverride = readCliOptionValue(normalizedArgv, "--token")?.trim() || null;
-    const port = readPortArg(normalizedArgv) ?? existingConfig?.port ?? DAEMON_PORT_DEFAULT;
-    if (!existingConfig && !tokenOverride) {
+    const port = opts.port ?? existingConfig?.port ?? DAEMON_PORT_DEFAULT;
+    if (!existingConfig && !token) {
       stderr.write(`${t("daemon.configMissing")}\n`);
       stderr.write(`${t("daemon.installHint")}\n`);
       stderr.write(`${t("daemon.foregroundToken")}\n`);
@@ -237,16 +221,16 @@ export async function handleDaemonRequest({
     const cfg = existingConfig
       ? {
           ...existingConfig,
-          token: tokenOverride ?? daemonConfigPrimaryToken(existingConfig),
-          tokens: tokenOverride
-            ? Array.from(new Set([...daemonConfigTokens(existingConfig), tokenOverride]))
+          token: token ?? daemonConfigPrimaryToken(existingConfig),
+          tokens: token
+            ? Array.from(new Set([...daemonConfigTokens(existingConfig), token]))
             : daemonConfigTokens(existingConfig),
           port,
         }
       : {
           version: 2 as const,
-          token: tokenOverride!,
-          tokens: [tokenOverride!],
+          token: token!,
+          tokens: [token!],
           port,
           env: buildEnvSnapshotFromEnv(envForRun),
           installedAt: new Date().toISOString(),
@@ -265,10 +249,9 @@ export async function handleDaemonRequest({
   }
 
   if (sub === "native-host") {
-    const extensionId = readExtensionIdArg(normalizedArgv.slice(2));
     await runNativeMessagingHost({
       env: envForRun,
-      argv: normalizedArgv.slice(2),
+      argv: command.args,
       stdin: process.stdin,
       stdout: process.stdout,
       extensionId: extensionId ?? undefined,
@@ -277,6 +260,5 @@ export async function handleDaemonRequest({
     return true;
   }
 
-  stdout.write(`${buildDaemonHelp(locale)}\n`);
-  return true;
+  return false;
 }

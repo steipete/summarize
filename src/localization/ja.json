@@ -105,7 +105,6 @@
   "render.is.not.supported.with.json.output": "--render と --json 出力は併用できません。",
   "slides.are.disabled.enable.slides.ocr.or.check.arguments": "スライドが無効です（--slides-ocr を有効にするか、引数を確認してください）。",
   "slides.are.only.supported.for.youtube.direct.video.urls.or.local.video.files": "スライドに対応しているのは YouTube、動画の直接 URL、ローカル動画ファイルのみです。",
-  "summarize.slides.requires.a.url.or.local.video.file": "summarize slides には URL またはローカル動画ファイルが必要です。",
   "transcriber.setup": "文字起こしの設定",
   "transcriber.mode": "文字起こしモード: {mode}",
   "to.enable.onnx.locally": "ローカルで ONNX を有効にするには:",
@@ -115,7 +114,6 @@
   "providers": "プロバイダー:",
   "width.must.be.a.number.20": "--width には 20 以上の数値を指定してください。",
   "use.either.prompt.or.prompt.file.not.both": "--prompt と --prompt-file はどちらか一方だけを指定してください。",
-  "prompt.must.not.be.empty": "プロンプトを空にはできません。",
   "unable.to.resolve.cache.path.missing.home": "キャッシュのパスを解決できません（HOME が未設定）。",
   "clear.cache.must.be.used.alone": "--clear-cache は単独で使用してください。",
   "help.option.deprecated.alias.for.markdown.mode.use.extract.format.md.markdown.mode": "--markdown-mode の非推奨の別名（--extract --format md --markdown-mode ... を使用してください）",
@@ -154,7 +152,6 @@
   "status.provider": "  {provider}: {state, select, configured {設定済み} available {利用可能} usable {使用可能} other {利用不可}}{hasMeta, select, true {（{hasModel, select, true {モデル {model}} other {}}{modelComma, select, true {、} other {}}{details}{detailsComma, select, true {、} other {}}{hasSource, select, true {取得元: {source}} other {}}）} other {}}",
   "status.compatibleApi": "OpenAI 互換 API{hasHost, select, true {（{host}）} other {}}",
   "status.deepgram": "Deepgram の文字起こし",
-  "status.unknownOption": "不明な status オプション: {option}",
   "help.heading.usage": "使い方:",
   "help.heading.arguments": "引数:",
   "help.heading.options": "オプション:",
@@ -258,5 +255,7 @@
   "service.cliBuildMissing": "ビルド済み CLI が {paths} に見つかりません。先に「pnpm build:cli」（または「pnpm build」）を実行するか、--dev を指定して開発用デーモンをインストールしてください。",
   "service.healthUnreachable": "{address} のデーモンに接続できません",
   "error.githubModelsRetired": "github-copilot プロバイダーは廃止されました。GitHub Models は2026年7月30日に終了しました。モデル設定で別のプロバイダーを選択してください。GitHub Copilot CLI は cli/copilot として引き続き利用できます。",
-  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用する CLI プロバイダー: claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（--model cli/<provider> と同じ）。プロバイダーを省略すると、CLI を含めて自動選択します。"
+  "use.a.cli.provider.claude.gemini.codex.agent.openclaw.opencode.copilot.agy.pi.devin.grok.equivalent.to.model.cli.provider.if.omitted.use.auto.selection.with.cli.enabled": "使用する CLI プロバイダー: claude、gemini、codex、agent、openclaw、opencode、copilot、agy、pi、devin、grok（--model cli/<provider> と同じ）。プロバイダーを省略すると、CLI を含めて自動選択します。",
+  "error.optionValue": "{flag} に値が必要です。フラグをそのまま値として渡すには {option}=値 を使ってください。",
+  "error.blankArgument": "空白以外の引数を指定してください。"
 }

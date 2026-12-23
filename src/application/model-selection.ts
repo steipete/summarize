@@ -1,3 +1,4 @@
+import { isBareAnthropicModel } from "@steipete/summarize-core/runtime";
 import type { ModelConfig, SummarizeConfig } from "../config.js";
 import type { LengthArg } from "../flags.js";
 import { mergeModelRequestOptions } from "../llm/model-options.js";
@@ -11,9 +12,10 @@ import { resolveDesiredOutputTokens } from "./output-policy.js";
 function resolveRequestedCliModelFromConfig(
   requestedModel: RequestedModel,
   config: SummarizeConfig | null,
+  input: string,
 ): RequestedModel {
   if (requestedModel.kind !== "fixed" || requestedModel.transport !== "cli") return requestedModel;
-  if (requestedModel.cliModel) return requestedModel;
+  if (requestedModel.cliModel && input.toLowerCase() !== "cli/claude") return requestedModel;
   const configuredModel = config?.cli?.[requestedModel.cliProvider]?.model?.trim();
   if (!configuredModel) return requestedModel;
 
@@ -177,7 +179,11 @@ export function resolveModelSelection({
       });
     }
 
-    if (requestedModelInputLower !== "auto" && !requestedModelInput.includes("/")) {
+    if (
+      requestedModelInputLower !== "auto" &&
+      !requestedModelInput.includes("/") &&
+      !isBareAnthropicModel(requestedModelInput)
+    ) {
       throw new CliError("error.namedModelUnknown", {
         model: requestedModelInput,
         path: configPath ?? "~/.summarize/config.json",
@@ -190,6 +196,7 @@ export function resolveModelSelection({
   const requestedModelResolved = resolveRequestedCliModelFromConfig(
     requestedModel,
     configForModelSelection,
+    namedModelConfig && "id" in namedModelConfig ? namedModelConfig.id : requestedModelInput,
   );
 
   const requestedModelLabel = isNamedModelSelection

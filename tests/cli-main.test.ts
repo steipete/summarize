@@ -356,7 +356,7 @@ describe("cli main wiring", async () => {
       });
 
       expect(runCliMock).toHaveBeenCalledTimes(1);
-      const merged = runCliMock.mock.calls[0]?.[1]?.env as Record<string, string | undefined>;
+      const merged = await runCliMock.mock.calls[0][1].loadEnv();
       expect(merged.SUMMARIZE_DOTENV_TEST_KEY).toBe("from-env");
       expect(merged.DOTENV_ONLY).toBe("only");
       expect(process.env.DOTENV_ONLY).toBeUndefined();

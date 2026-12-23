@@ -1,5 +1,6 @@
 import { parseHtmlDocument } from "../../html-document.js";
 import { decodeHtmlEntities, normalizeCandidate } from "./cleaner.js";
+import { readStructuredMetadata } from "./jsonld.js";
 import { pickFirstText, safeHostname } from "./utils.js";
 
 export interface ParsedMetadata {
@@ -8,8 +9,17 @@ export interface ParsedMetadata {
   siteName: string | null;
 }
 
-export function extractMetadataFromHtml(html: string, url: string): ParsedMetadata {
+export function extractMetadataFromHtml(html: string, url: string) {
   const document = parseHtmlDocument(html);
+  if (!document) {
+    return {
+      title: null,
+      description: null,
+      siteName: safeHostname(url),
+      jsonLd: null,
+      mediaPage: false,
+    };
+  }
 
   const title = pickFirstText([
     pickMetaContent(document, [
@@ -31,7 +41,7 @@ export function extractMetadataFromHtml(html: string, url: string): ParsedMetada
     safeHostname(url),
   ]);
 
-  return { title, description, siteName };
+  return { title, description, siteName, ...readStructuredMetadata(document) };
 }
 
 export function extractMetadataFromFirecrawl(

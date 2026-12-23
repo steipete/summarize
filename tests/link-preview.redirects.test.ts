@@ -1,3 +1,4 @@
+import "./helpers/page-fetch.js";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({

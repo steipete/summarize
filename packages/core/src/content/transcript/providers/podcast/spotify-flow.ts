@@ -1,4 +1,5 @@
 import { extractSpotifyEpisodeId } from "../../../link-preview/content/podcast-utils.js";
+import { readDocumentText } from "../../../response-limit.js";
 import type { ProviderResult } from "../../types.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { fetchFeedTranscript } from "./feed-flow.js";
@@ -100,13 +101,13 @@ export async function fetchSpotifyTranscript(
 
     const feedUrl = await resolvePodcastFeedUrlFromItunesSearch(flow.options.fetch, showTitle);
     if (feedUrl) {
-      const feedResponse = await flow.options.fetch(feedUrl, {
+      const feedResponse = await flow.fetchResource(feedUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       });
       if (!feedResponse.ok) {
         throw new Error(`Podcast feed fetch failed (${feedResponse.status})`);
       }
-      const feedXml = await feedResponse.text();
+      const feedXml = await readDocumentText(feedResponse);
       const transcript = await fetchFeedTranscript(flow, feedXml, episodeTitle, {
         kind: "spotify_itunes_rss_transcript",
         episodeId: spotifyEpisodeId,

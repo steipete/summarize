@@ -76,6 +76,13 @@ describe("transcription/whisper", () => {
           return proc;
         }
 
+        expect(args.slice(args.indexOf("-i") - 4, args.indexOf("-i"))).toEqual([
+          "-format_whitelist",
+          expect.stringContaining("mp3"),
+          "-protocol_whitelist",
+          "file",
+        ]);
+
         // Segmenter: last arg is output pattern
         if (args.includes("-f") && args.includes("segment")) {
           const pattern = args[args.length - 1] ?? "";

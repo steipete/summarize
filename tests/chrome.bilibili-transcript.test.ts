@@ -592,19 +592,48 @@ describe("Bilibili captions in the active browser tab", () => {
     },
   );
 
+  it.each([200, 403])(
+    "cancels an oversized or failed caption response before fallback (%i)",
+    async (status) => {
+      const cancel = vi.fn();
+      const normalFetch = fetchImpl.getMockImplementation()!;
+      fetchImpl.mockImplementation(async (url, options) => {
+        if (!String(url).includes("/zh?")) return normalFetch(url, options);
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(4_000_001));
+          },
+          cancel,
+        });
+        return new Response(body, { status });
+      });
+      expect(await choose(aiTracks, "cmn")).toMatchObject({
+        ok: true,
+        language: "ai-en",
+        skipped: status === 200 ? "ai-zh=response too large" : "ai-zh=HTTP 403",
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
+
   it("rejects navigation while a caption response body is loading", async () => {
     const normalFetch = fetchImpl.getMockImplementation()!;
     fetchImpl.mockImplementation(async (url, options) => {
       if (String(url) !== captionUrl) return normalFetch(url, options);
-      return {
-        ok: true,
-        text: async () => {
-          href = `${videoUrl}?p=2`;
-          return JSON.stringify(captions);
-        },
-      } as Response;
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            href = `${videoUrl}?p=2`;
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(captions)));
+            controller.close();
+          },
+        }),
+      );
     });
-    expect(await extractBilibiliTranscriptInTab(7, 10_000, videoUrl)).toMatchObject({ ok: false });
+    expect(await extractBilibiliTranscriptInTab(7, 10_000, videoUrl)).toMatchObject({
+      ok: false,
+      reason: "stale",
+    });
   });
 
   it("keeps readable edit-locked human tracks and requests legacy URLs only over HTTPS", async () => {

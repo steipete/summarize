@@ -1,6 +1,7 @@
 import type { TranscriptSegment } from "../../../link-preview/types.js";
-import { createNetworkGuardedFetch, type NetworkLookup } from "../../../network-guard.js";
+import { NetworkAddressError, type NetworkLookup } from "../../../network-guard.js";
 import { parseJsonTranscript, parseVttTranscript } from "../../parse.js";
+import { createTranscriptResourceFetch } from "../resource-fetch.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import {
@@ -11,8 +12,6 @@ import {
 } from "./rss-feed.js";
 
 type TranscriptCandidate = { url: string; type: string | null };
-
-const MAX_TRANSCRIPT_REDIRECTS = 10;
 
 export async function tryFetchTranscriptFromFeedXml({
   fetchImpl,
@@ -32,15 +31,12 @@ export async function tryFetchTranscriptFromFeedXml({
   transcriptType: string | null;
   segments: TranscriptSegment[] | null;
 } | null> {
-  const fetchTranscript = createNetworkGuardedFetch(fetchImpl, {
-    targetLabel: "RSS transcript URL",
-    lookup,
-    maxRedirects: MAX_TRANSCRIPT_REDIRECTS,
-  });
+  const fetchTranscript = createTranscriptResourceFetch(fetchImpl, lookup);
   const items = extractFeedItems(feedXml);
   const normalizedTarget = episodeTitle ? normalizeLooseTitle(episodeTitle) : null;
   if (episodeTitle !== null && !normalizedTarget) return null;
 
+  const failures = new Set<string>();
   for (const item of items) {
     if (normalizedTarget) {
       const title = extractItemTitle(item);
@@ -84,14 +80,14 @@ export async function tryFetchTranscriptFromFeedXml({
       };
     } catch (error) {
       if (normalizedTarget) {
-        notes.push(
-          `RSS <podcast:transcript> fetch failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return null;
+        failures.add(error instanceof Error ? error.message : String(error));
+        break;
       }
+      if (error instanceof NetworkAddressError && failures.size < 3) failures.add(error.message);
     }
   }
 
+  for (const failure of failures) notes.push(`RSS <podcast:transcript> fetch failed: ${failure}`);
   return null;
 }
 

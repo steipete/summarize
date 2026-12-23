@@ -92,6 +92,7 @@ export async function fetchBilibiliPageTranscript(
         signal: controller.signal,
       });
       if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
         blocked = response.status === 412 || response.status === 429;
         return {
           error: `HTTP ${response.status}`,
@@ -99,9 +100,25 @@ export async function fetchBilibiliPageTranscript(
           refresh: [401, 403, 404, 410].includes(response.status),
         };
       }
-      const raw = await response.text();
+      // Bound decoded JSON as it arrives, including responses without a Content-Length.
+      const reader = response.body?.getReader();
+      if (!reader) return { error: "invalid JSON" };
+      const decoder = new TextDecoder();
+      let raw = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          raw += decoder.decode(value, { stream: !done });
+          if (raw.length > 4_000_000) {
+            void reader.cancel().catch(() => {});
+            return { error: "response too large" };
+          }
+          if (done) break;
+        }
+      } finally {
+        reader.releaseLock();
+      }
       if (!currentPageMatches()) return { error: "video changed" };
-      if (raw.length > 4_000_000) return { error: "response too large" };
       try {
         const json = object(JSON.parse(raw));
         if (typeof json?.code === "number" && [-352, -412, -509, -799].includes(json.code)) {

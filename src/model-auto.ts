@@ -1,6 +1,12 @@
 import * as piAi from "@earendil-works/pi-ai/compat";
+import { resolveConfiguredBaseUrl } from "@steipete/summarize-core";
+import { ANTHROPIC_CURRENT_MODELS, openRouterClaudeId } from "@steipete/summarize-core/runtime";
 import type { AutoRuleKind, CliProvider, SummarizeConfig } from "./config.js";
-import { normalizeGatewayStyleModelId, parseGatewayStyleModelId } from "./llm/model-id.js";
+import {
+  normalizeGatewayStyleModelId,
+  parseGatewayStyleModelId,
+  parseModelForRequest,
+} from "./llm/model-id.js";
 import type { ModelRequestOptions } from "./llm/model-options.js";
 import {
   envHasRequiredKey,
@@ -102,7 +108,10 @@ function getOpenRouterModelIndex(
     typeof piAi.getModels === "function"
       ? piAi.getModels("openrouter").map((model) => model.id)
       : [];
-  cachedOpenRouterIndex = ids.length > 0 ? buildOpenRouterModelIndex(ids) : null;
+  cachedOpenRouterIndex = buildOpenRouterModelIndex([
+    ...ids,
+    ...ANTHROPIC_CURRENT_MODELS.map(({ id }) => openRouterClaudeId(id)),
+  ]);
   return cachedOpenRouterIndex;
 }
 
@@ -214,7 +223,7 @@ export function buildAutoModelAttempts(input: AutoSelectionInput): AutoModelAtte
 
     const pricing = resolveLiteLlmPricingForModelId(
       catalog ?? {},
-      catalogModelId,
+      modelId.startsWith("openrouter/anthropic/") ? modelId : catalogModelId,
       input.promptTokens,
     );
     const estimated = estimateCostUsd({
@@ -259,6 +268,10 @@ export function buildAutoModelAttempts(input: AutoSelectionInput): AutoModelAtte
     });
   };
 
+  const anthropicBaseUrl = resolveConfiguredBaseUrl({
+    envValue: input.env.ANTHROPIC_BASE_URL,
+    configValue: input.config?.anthropic?.baseUrl,
+  });
   for (const raw of candidates) {
     const modelId = raw.trim();
     if (!modelId) continue;
@@ -269,10 +282,11 @@ export function buildAutoModelAttempts(input: AutoSelectionInput): AutoModelAtte
       continue;
     }
     if (input.requiresVideoUnderstanding && !isVideoUnderstandingCapableModelId(modelId)) continue;
-    addAttempt(modelId, "native");
+    const nativeModelId = parseModelForRequest(modelId, anthropicBaseUrl).canonical;
+    addAttempt(nativeModelId, "native");
     if (!openrouterIndex) continue;
     const fallback = resolveOpenRouterModelIdForNative({
-      nativeModelId: modelId,
+      nativeModelId,
       index: openrouterIndex,
     });
     if (fallback) addAttempt(`openrouter/${fallback}`, "openrouter");

@@ -8,6 +8,7 @@ import {
   openExtensionPage,
   seedSettings,
   sendPanelMessage,
+  waitForActiveTabUrl,
 } from "./helpers/extension-harness";
 import { getPanelModel, getPanelPhase, getPanelSummaryMarkdown } from "./helpers/panel-hooks";
 
@@ -22,6 +23,12 @@ test("transcribes public browser media through MediaBunny and local Whisper", as
   test.setTimeout(10 * 60 * 1000);
 
   const harness = await launchExtension(getBrowserFromProject(testInfo.project.name));
+  harness.context.on("response", (response) => {
+    if (response.status() >= 400) {
+      const { hostname } = new URL(response.url());
+      console.warn(`Browser media request to ${hostname} returned HTTP ${response.status()}`);
+    }
+  });
   try {
     const body = `<!doctype html><html><head><title>Speech fixture</title></head><body><audio controls preload="auto" src="${AUDIO_URL}"></audio></body></html>`;
     await harness.context.route(PAGE_URL, async (route) => {
@@ -84,6 +91,7 @@ test("transcribes public browser media through MediaBunny and local Whisper", as
         await contentPage.goto(url, { waitUntil: "domcontentloaded" });
       }
       await activateTabByUrl(harness, url);
+      await waitForActiveTabUrl(harness, url);
       await sendPanelMessage(panel, { type: "panel:summarize", refresh: true, inputMode: "video" });
       const deadline = Date.now() + 4 * 60 * 1000;
       let diagnostic: Record<string, unknown> | null | undefined;
@@ -95,19 +103,30 @@ test("transcribes public browser media through MediaBunny and local Whisper", as
           phase === "error" ||
           diagnostic?.event === "extract:browser-media:local-transcript-failed"
         ) {
+          // The error phase can precede both the subtitle update and the batched log write.
+          const subtitle = panel.locator("#subtitle");
+          let failure = diagnostic;
+          const until = Date.now() + 3000;
+          while (!failure && Date.now() < until) {
+            await panel.waitForTimeout(100);
+            const latest = await readDiagnostics();
+            if (latest.length > previousCount) failure = latest[0];
+          }
+          const message = String(
+            failure?.error ?? (await subtitle.textContent()) ?? "unknown error",
+          );
           throw new Error(
             JSON.stringify({
               source,
               phase,
-              status: await panel.locator("#subtitle").textContent(),
-              diagnostic,
+              message: message.replace(/https?:\/\/\S+/gi, "[…]"),
             }),
           );
         }
         if (diagnostic && (await getPanelModel(panel)) === "Browser") break;
         await panel.waitForTimeout(500);
       }
-      expect(diagnostic).toMatchObject({
+      expect(diagnostic, `Missing transcript diagnostic for ${source} audio`).toMatchObject({
         event: "extract:browser-media:transcript",
         decoder: "mediabunny-webcodecs",
         mediaInput: "url-range",

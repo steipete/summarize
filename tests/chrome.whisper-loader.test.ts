@@ -2,9 +2,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadWhisperTranscriber } from "../apps/chrome-extension/src/entrypoints/offscreen/whisper";
 
 describe("Chrome local Whisper loader", () => {
+  const gpu = { requestAdapter: async () => ({}) };
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  it.each(["missing", "rejected", "stalled"])(
+    "starts directly on CPU when the WebGPU adapter is %s",
+    async (mode) => {
+      vi.useFakeTimers();
+      const requestAdapter = vi.fn(async () => {
+        if (mode === "rejected") throw new Error("Unavailable");
+        if (mode === "stalled") return await new Promise<never>(() => {});
+        return null;
+      });
+      const createPipeline = vi.fn().mockResolvedValue(vi.fn());
+      const result = loadWhisperTranscriber({
+        gpu: { requestAdapter },
+        onStatus: vi.fn(),
+        createPipeline,
+      });
+      await vi.advanceTimersByTimeAsync(3000);
+      await result;
+      expect(requestAdapter).toHaveBeenCalledWith({ powerPreference: "high-performance" });
+      expect(createPipeline.mock.calls.map(([device]) => device)).toEqual(["wasm"]);
+    },
+  );
 
   it("falls back to WASM when WebGPU initialization stalls", async () => {
     vi.useFakeTimers();
@@ -16,7 +39,7 @@ describe("Chrome local Whisper loader", () => {
       .mockResolvedValueOnce(transcriber);
 
     const result = loadWhisperTranscriber({
-      hasWebGpu: true,
+      gpu,
       onStatus: (status) => statuses.push(status),
       createPipeline,
       webGpuTimeoutMs: 100,
@@ -32,7 +55,6 @@ describe("Chrome local Whisper loader", () => {
   it("fails instead of hanging when CPU initialization stalls", async () => {
     vi.useFakeTimers();
     const result = loadWhisperTranscriber({
-      hasWebGpu: false,
       onStatus: vi.fn(),
       createPipeline: async () => await new Promise(() => {}),
       wasmTimeoutMs: 100,
@@ -61,7 +83,7 @@ describe("Chrome local Whisper loader", () => {
       .mockResolvedValueOnce(cpu);
 
     const result = loadWhisperTranscriber({
-      hasWebGpu: true,
+      gpu,
       onStatus: vi.fn(),
       createPipeline,
       webGpuTimeoutMs: 100,

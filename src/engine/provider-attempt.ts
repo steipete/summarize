@@ -1,4 +1,4 @@
-import { parseGatewayStyleModelId } from "../llm/model-id.js";
+import { parseModelForRequest } from "../llm/model-id.js";
 import {
   resolveProviderOpenAiOverrides,
   type ProviderRuntimeBindings,
@@ -10,9 +10,13 @@ export function applyProviderRuntimeToModelAttempt(
   runtime: ProviderRuntimeBindings,
 ): ModelAttempt {
   if (attempt.transport !== "native" || !attempt.llmModelId) return { ...attempt };
-  const { provider } = parseGatewayStyleModelId(attempt.llmModelId);
+  const { provider, canonical } = parseModelForRequest(
+    attempt.llmModelId,
+    runtime.baseUrls.anthropic,
+  );
   return {
     ...attempt,
+    llmModelId: canonical,
     ...resolveProviderOpenAiOverrides({
       provider,
       runtime,

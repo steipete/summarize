@@ -3,9 +3,16 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { buildSharedVideoMediaCacheKey, type MediaCache } from "../../../cache/types.js";
+import {
+  isDirectMediaExtension,
+  resolveDirectMediaExtension,
+  resolveDirectMediaType,
+} from "../../../direct-media.js";
 import type { LinkPreviewProgressEvent } from "../../../link-preview/deps.js";
 import { ProgressKind } from "../../../link-preview/deps.js";
 import type { LocalDirectMediaSource } from "../../../local-file.js";
+import { MAX_REMOTE_MEDIA_BYTES } from "../podcast/constants.js";
+import { downloadToFile, normalizeHeaderType } from "../podcast/media-download.js";
 import { runYtDlpDownload } from "./yt-dlp-process.js";
 
 // The final fallback accepts unknown codec metadata, while still excluding known video-only media.
@@ -21,8 +28,11 @@ export type AcquiredYtDlpMedia = {
   cleanup: () => Promise<void>;
 };
 
+type EmbeddedDownload = { fetch: typeof fetch; maxBytes: number | null };
+
 export async function acquireYtDlpMedia({
   ytDlpPath,
+  embedded,
   url,
   service,
   mediaKind,
@@ -34,6 +44,7 @@ export async function acquireYtDlpMedia({
   onNote,
 }: {
   ytDlpPath: string | null;
+  embedded?: EmbeddedDownload;
   url: string;
   service: "youtube" | "podcast" | "generic";
   mediaKind: "video" | "audio" | null;
@@ -99,7 +110,7 @@ export async function acquireYtDlpMedia({
     };
   }
 
-  if (!ytDlpPath) {
+  if (!ytDlpPath && !embedded) {
     throw new Error("yt-dlp is not configured (set YT_DLP_PATH or ensure yt-dlp is on PATH)");
   }
 
@@ -127,10 +138,11 @@ export async function acquireYtDlpMedia({
   let cleanupDownloaded: (() => Promise<void>) | null = null;
 
   try {
-    const downloaded =
-      downloadVideo && !cachedSharedVideo?.filePath
-        ? await downloadSlidesVideoAndAudio(ytDlpPath, url, extraArgs, onDownloadProgress)
-        : await downloadAudio(ytDlpPath, url, outputFile, extraArgs, onDownloadProgress);
+    const downloaded = embedded
+      ? await downloadEmbeddedFile(embedded, url, mediaKind, onDownloadProgress)
+      : downloadVideo && !cachedSharedVideo?.filePath
+        ? await downloadSlidesVideoAndAudio(ytDlpPath!, url, extraArgs, onDownloadProgress)
+        : await downloadAudio(ytDlpPath!, url, outputFile, extraArgs, onDownloadProgress);
     let filePath = downloaded.filePath;
     let mediaType = downloaded.mediaType;
     let filename = downloaded.filename;
@@ -180,6 +192,54 @@ export async function acquireYtDlpMedia({
     };
   } catch (error) {
     await cleanupDownloaded?.();
+    throw error;
+  }
+}
+
+async function downloadEmbeddedFile(
+  embedded: EmbeddedDownload,
+  url: string,
+  kind: "video" | "audio" | null,
+  onProgress: ((received: number, total: number | null) => void) | null,
+): Promise<AcquiredYtDlpMedia & { sharedVideo?: undefined }> {
+  const extension = resolveDirectMediaExtension(url);
+  if (extension === "m3u8" || extension === "mpd") {
+    throw new Error("Supply the playlist URL directly to transcribe it");
+  }
+  const suffix =
+    extension && isDirectMediaExtension(extension) ? extension : kind === "video" ? "mp4" : "mp3";
+  const filename = `media.${suffix}`;
+  const dir = await fs.mkdtemp(join(tmpdir(), "summarize-media-"));
+  const filePath = join(dir, filename);
+  const cleanup = () => fs.rm(dir, { recursive: true, force: true });
+  let mediaType = resolveDirectMediaType(filename, kind) ?? "application/octet-stream";
+  try {
+    await downloadToFile(
+      async (input, init) => {
+        const response = await embedded.fetch(input, init);
+        const type = normalizeHeaderType(response.headers.get("content-type"));
+        if (type?.includes("mpegurl") || type === "application/dash+xml") {
+          await response.body?.cancel().catch(() => {});
+          throw new Error("Supply the playlist URL directly to transcribe it");
+        }
+        if (type?.startsWith("text/") || type === "application/json" || type?.endsWith("xml")) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error("Expected an embedded audio or video file");
+        }
+        if (type?.startsWith("audio/") || type?.startsWith("video/")) mediaType = type;
+        return response;
+      },
+      url,
+      filePath,
+      {
+        maxBytes: embedded.maxBytes ?? MAX_REMOTE_MEDIA_BYTES,
+        totalBytes: null,
+        onProgress: (bytes) => onProgress?.(bytes, null),
+      },
+    );
+    return { filePath, filename, mediaType, cleanup };
+  } catch (error) {
+    await cleanup();
     throw error;
   }
 }

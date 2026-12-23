@@ -1,3 +1,4 @@
+import { readDocumentText } from "../../../response-limit.js";
 import { BLOCKED_HTML_HINT_PATTERN, TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { durationInSeconds, getJsonRecord, getRecordString } from "./json.js";
 
@@ -60,7 +61,7 @@ export async function fetchSpotifyEmbedHtml({
     if (!embedResponse.ok) {
       throw new Error(`Spotify embed fetch failed (${embedResponse.status})`);
     }
-    const embedHtml = await embedResponse.text();
+    const embedHtml = await readDocumentText(embedResponse);
     if (!looksLikeBlockedHtml(embedHtml)) {
       return { html: embedHtml, via: "fetch" };
     }

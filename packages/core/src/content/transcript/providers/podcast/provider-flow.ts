@@ -128,6 +128,7 @@ export function buildNoTranscriptResult(flow: PodcastFlowContext): ProviderResul
     source: null,
     attemptedProviders: flow.attemptedProviders,
     metadata: { provider: "podcast", reason: "no_enclosure_and_no_yt_dlp" },
+    notes: joinNotes(flow.notes),
   };
 }
 

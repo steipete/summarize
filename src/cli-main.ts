@@ -158,9 +158,20 @@ export async function runCliMain({
 
   let locale = resolveCliLocaleFromArgs(argv, env);
   try {
-    const mergedEnv = env === process.env ? { ...(await loadDotenvFromCwd()), ...env } : env;
-    locale = resolveCliLocaleFromArgs(argv, mergedEnv);
-    await runCli(argv, { env: mergedEnv, fetch, stdout, stderr });
+    await runCli(argv, {
+      env,
+      fetch,
+      stdout,
+      stderr,
+      loadEnv:
+        env === process.env
+          ? async () => {
+              const merged = { ...(await loadDotenvFromCwd()), ...env };
+              locale = resolveCliLocaleFromArgs(argv, merged);
+              return merged;
+            }
+          : undefined,
+    });
   } catch (error: unknown) {
     if (error instanceof CommanderError) {
       setExitCode(error.exitCode);

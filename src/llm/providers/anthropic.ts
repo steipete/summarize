@@ -1,14 +1,16 @@
 import type { Api, Context, Model, ThinkingLevel } from "@earendil-works/pi-ai";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
 import {
+  anthropicSummaryTokenBudget,
   findCurrentAnthropicModel,
   normalizeAnthropicPayload,
 } from "@steipete/summarize-core/runtime";
 export { normalizeAnthropicPayload };
+import { validateAnthropicEffort } from "../anthropic-catalog.js";
 import type { Attachment } from "../attachments.js";
 import type { OpenAiReasoningEffort } from "../model-options.js";
 import type { LlmTokenUsage } from "../types.js";
-import { normalizeAnthropicUsage, normalizeTokenUsage } from "../usage.js";
+import { normalizeAnthropicUsage } from "../usage.js";
 import { resolveAnthropicModel } from "./models.js";
 import {
   bytesToBase64,
@@ -26,14 +28,7 @@ export function prepareAnthropicReasoning({
   isSyntheticCustomGateway: boolean;
   reasoningEffort?: OpenAiReasoningEffort;
 }): { model: Model<Api>; reasoning?: ThinkingLevel } {
-  if (
-    reasoningEffort === "none" &&
-    findCurrentAnthropicModel(baseModel.id)?.thinking === "adaptive"
-  ) {
-    throw new Error(
-      `${baseModel.name} requires adaptive thinking; use --thinking low instead of none.`,
-    );
-  }
+  validateAnthropicEffort(baseModel.id, reasoningEffort);
   if (!reasoningEffort || reasoningEffort === "none") return { model: baseModel };
   if (baseModel.reasoning) return { model: baseModel, reasoning: reasoningEffort };
   if (!isSyntheticCustomGateway && !findCurrentAnthropicModel(baseModel.id)) {
@@ -136,7 +131,7 @@ export async function completeAnthropicText({
   throwIfAssistantMessageFailed(result, `anthropic/${modelId}`);
   const text = extractText(result);
   if (!text) throw new Error(`LLM returned an empty summary (model anthropic/${modelId}).`);
-  return { text, usage: normalizeTokenUsage(result.usage) };
+  return { text, usage: normalizeAnthropicUsage(result.usage) };
 }
 
 export async function completeAnthropicDocument({
@@ -145,6 +140,7 @@ export async function completeAnthropicDocument({
   promptText,
   document,
   system,
+  reasoningEffort,
   maxOutputTokens,
   timeoutMs,
   fetchImpl,
@@ -155,6 +151,7 @@ export async function completeAnthropicDocument({
   promptText: string;
   document: Attachment;
   system?: string;
+  reasoningEffort?: OpenAiReasoningEffort;
   maxOutputTokens?: number;
   timeoutMs: number;
   fetchImpl: typeof fetch;
@@ -163,6 +160,10 @@ export async function completeAnthropicDocument({
   if (document.kind !== "document") {
     throw new Error("Internal error: expected a document attachment for Anthropic.");
   }
+  validateAnthropicEffort(modelId, reasoningEffort);
+  const adaptive = Boolean(
+    reasoningEffort && reasoningEffort !== "none" && findCurrentAnthropicModel(modelId),
+  );
   const baseUrl = resolveBaseUrlOverride(anthropicBaseUrlOverride) ?? "https://api.anthropic.com";
   // A root-relative URL would discard the gateway's path prefix.
   const url = new URL(`${baseUrl.replace(/\/$/, "")}/v1/messages`);
@@ -170,7 +171,10 @@ export async function completeAnthropicDocument({
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const payload = normalizeAnthropicPayload({
     model: modelId,
-    max_tokens: maxOutputTokens ?? 4096,
+    ...(adaptive
+      ? { thinking: { type: "adaptive" }, output_config: { effort: reasoningEffort } }
+      : {}),
+    max_tokens: maxOutputTokens ?? anthropicSummaryTokenBudget(modelId, 4096, adaptive),
     ...(system ? { system } : {}),
     messages: [
       {
