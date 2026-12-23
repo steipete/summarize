@@ -80,7 +80,7 @@ The CLI runs `--slides --extract` on NASA’s silent animation. The panel’s te
   - Enable “Extended logging” in Advanced settings for full pipeline traces.
 - Captionless YouTube transcription is slow on first use:
   - Chrome downloads and caches the multilingual Whisper Tiny model on demand.
-  - WebGPU is preferred; a slower WASM/CPU path is used when WebGPU is unavailable.
+  - Chrome checks for a usable WebGPU adapter before loading Whisper. If the browser exposes WebGPU without an adapter, the extension starts on the CPU with WebAssembly.
   - Offline model bundling and subscription/download workflows are not currently provided.
 - “Stream ended unexpectedly” / empty chat response:
   - The daemon likely stopped mid-stream. Restart it, then click “Try again”.
