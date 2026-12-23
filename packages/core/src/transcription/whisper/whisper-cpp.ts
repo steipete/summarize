@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnTracked } from "../../processes.js";
+import { signalTrackedProcess, spawnTracked } from "../../processes.js";
 import {
   DISABLE_LOCAL_WHISPER_CPP_ENV,
+  TRANSCRIPTION_TIMEOUT_MS,
   WHISPER_CPP_BINARY_ENV,
   WHISPER_CPP_MODEL_PATH_ENV,
 } from "./constants.js";
@@ -37,12 +38,14 @@ export async function transcribeWithWhisperCppFile({
   totalDurationSeconds,
   onProgress,
   env,
+  timeoutMs = TRANSCRIPTION_TIMEOUT_MS,
 }: {
   filePath: string;
   mediaType: string;
   totalDurationSeconds: number | null;
   onProgress?: ((event: WhisperProgressEvent) => void) | null;
   env?: Record<string, string | undefined>;
+  timeoutMs?: number;
 }): Promise<WhisperTranscriptionResult> {
   const notes: string[] = [];
   const modelPath = await resolveWhisperCppModelPath(env);
@@ -118,6 +121,21 @@ export async function transcribeWithWhisperCppFile({
           label: "whisper.cpp",
           kind: "whisper.cpp",
         });
+        let timedOut = false;
+        let settled = false;
+        const timer = setTimeout(
+          () => {
+            timedOut = true;
+            signalTrackedProcess(proc, "SIGKILL");
+          },
+          Math.max(1, timeoutMs),
+        );
+        const settle = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fn();
+        };
         let stderr = "";
         proc.stderr?.setEncoding("utf8");
         let lastProgressPercent = -1;
@@ -146,13 +164,23 @@ export async function transcribeWithWhisperCppFile({
             });
           }
         });
-        proc.on("error", reject);
+        proc.on("error", (error) => {
+          settle(() =>
+            reject(timedOut ? new Error(`whisper.cpp timed out after ${timeoutMs}ms`) : error),
+          );
+        });
         proc.on("close", (code) => {
-          if (code === 0) {
-            resolve();
-            return;
-          }
-          reject(new Error(`whisper.cpp failed (${code ?? "unknown"}): ${stderr.trim()}`));
+          settle(() => {
+            if (timedOut) {
+              reject(new Error(`whisper.cpp timed out after ${timeoutMs}ms`));
+              return;
+            }
+            if (code === 0) {
+              resolve();
+              return;
+            }
+            reject(new Error(`whisper.cpp failed (${code ?? "unknown"}): ${stderr.trim()}`));
+          });
         });
       });
     } catch (error) {
