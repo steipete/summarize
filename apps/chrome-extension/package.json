@@ -1,6 +1,6 @@
 {
   "name": "@steipete/summarize-chrome-extension",
-  "version": "0.17.1",
+  "version": "0.31.0",
   "private": true,
   "type": "module",
   "scripts": {
