@@ -2,6 +2,7 @@
 
 ## 0.31.2 - Unreleased
 
+- Web pages: update sanitize-html to 2.19.0 to avoid slow URL cleanup and keep escaping intact when discarding nested frames.
 - Firefox: use the browser DNS permission to check link addresses in Direct mode.
 - Transcripts: check public addresses for linked captions, feeds and media on each request and redirect.
 - Media: download embedded files directly. Pass playlist URLs directly to use yt-dlp.

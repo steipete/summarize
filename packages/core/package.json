@@ -93,7 +93,7 @@
   },
   "dependencies": {
     "intl-messageformat": "12.2.1",
-    "sanitize-html": "^2.18.2",
+    "sanitize-html": "^2.19.0",
     "undici": "8.14.1"
   },
   "devDependencies": {
