@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { extractInitialPlayerResponse } from "../packages/core/src/content/transcript/utils.js";
 import { createLinkPreviewClient } from "../src/content/index.js";
 import { isYoutubeBotChallenge, youtubeSkipNotice } from "./helpers/youtube-live.js";
+import { playableWatchPage } from "./helpers/youtube-watch.js";
 
 const LIVE = process.env.SUMMARIZE_LIVE_TESTS === "1";
 const NO_TRANSCRIPT_URL =
@@ -13,6 +14,7 @@ describe("live YouTube transcript (web, no captions)", () => {
   run(
     "returns unavailable transcript when captions are missing",
     async ({ skip }) => {
+      await playableWatchPage(NO_TRANSCRIPT_URL, "captionless video extraction", skip);
       let playability: unknown;
       const failures: string[] = [];
       const client = createLinkPreviewClient({

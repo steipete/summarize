@@ -4,6 +4,7 @@ import {
   resolveYoutubeAudioWithAndroidVr,
 } from "../packages/core/src/content/youtube.js";
 import { isYoutubeResolverBotChallenge, youtubeSkipNotice } from "./helpers/youtube-live.js";
+import { playableWatchPage } from "./helpers/youtube-watch.js";
 
 const LIVE = process.env.SUMMARIZE_LIVE_TESTS === "1";
 const VIDEO_ID = process.env.SUMMARIZE_LIVE_YOUTUBE_VIDEO_ID ?? "jNQXAC9IVRw";
@@ -11,14 +12,8 @@ const VIDEO_ID = process.env.SUMMARIZE_LIVE_YOUTUBE_VIDEO_ID ?? "jNQXAC9IVRw";
 describe.runIf(LIVE)("live YouTube Android VR media resolver", () => {
   it("resolves and reads a direct audio stream without yt-dlp", async ({ skip }) => {
     const watchUrl = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
-    const htmlResponse = await fetch(watchUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/122 Safari/537.36",
-      },
-    });
-    expect(htmlResponse.ok).toBe(true);
-    const bootstrap = extractYoutubePlayerBootstrap(await htmlResponse.text());
+    const html = await playableWatchPage(watchUrl, "Android VR audio resolver", skip);
+    const bootstrap = extractYoutubePlayerBootstrap(html);
     expect(bootstrap).not.toBeNull();
 
     const media = await resolveYoutubeAudioWithAndroidVr({

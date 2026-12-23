@@ -1,7 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isYoutubeBotChallenge, isYoutubeResolverBotChallenge } from "./helpers/youtube-live.js";
+import { playableWatchPage } from "./helpers/youtube-watch.js";
 
 describe("live YouTube skip policy", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([403, 429, 500])(
+    "fails a watch-page HTTP %s before looking at the body",
+    async (status) => {
+      const skip = vi.fn((): never => {
+        throw new Error("unexpected skip");
+      });
+      vi.stubGlobal(
+        "fetch",
+        async () => new Response("Sign in to confirm you're not a bot", { status }),
+      );
+      await expect(
+        playableWatchPage("https://www.youtube.com/watch?v=test", "test", skip),
+      ).rejects.toThrow(`HTTP ${status}`);
+      expect(skip).not.toHaveBeenCalled();
+    },
+  );
   const reason = "Sign in to confirm you’re not a bot";
   it.each([reason, reason.replace("’", "'")])(
     "recognizes only the login challenge: %s",
