@@ -1,15 +1,20 @@
 # Changelog
 
-## 0.30.1 - Unreleased
+## 0.31.1 - Unreleased
 
-- Chrome: start Whisper on the CPU when Chrome exposes WebGPU without a usable adapter.
+## 0.31.0 - 2026-12-23
+
+**Highlights:** `claude` and `sonnet` now use Claude Sonnet 5.6, and `opus` uses Opus 5.6. A security fix keeps `--help` from printing private files. Chrome can transcribe audio even when WebGPU has no usable adapter.
+
 - Models: default to Claude Sonnet 5.6, add Opus 5.6, keep explicit 5.5 choices and account for Claude cache pricing in cost estimates.
+  To stay on 5.5, use `--model anthropic/claude-sonnet-5-5` or `--model anthropic/claude-opus-5-5`. Estimates include Haiku 5.5’s higher rate above 100,000 input tokens.
+- CLI: fix a bug where `--extract --prompt --help note.txt` could print private file contents instead of help. Reject missing or blank arguments before reading config while keeping dash-leading values such as `--prompt "- list the main points"` valid.
+- Chrome: start Whisper on the CPU when Chrome exposes WebGPU without a usable adapter.
+- CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.
+- CLI: identify piped summaries as stdin in JSON instead of reporting a deleted temporary file.
 - Chrome: show the original YouTube audio error when the fallback download also fails, without exposing signed media URLs.
 - Chrome: keep simultaneous background and sidepanel log writes from overwriting each other.
 - Slides: keep captions that start at the next slide’s timestamp off the previous slide card.
-- CLI: fix a bug where `--extract --prompt --help note.txt` could print private file contents instead of help. Reject missing or blank arguments before reading config while keeping dash-leading values such as `--prompt "- list the main points"` valid.
-- CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.
-- CLI: identify piped summaries as stdin in JSON instead of reporting a deleted temporary file.
 - Docs: wrap long paths and URLs in tables so the localization and Ollama guides fit on narrow screens.
 - Security: update the extension linter to parse5 8.1.1 to address GHSA-wp8c-jm64-5g84.
 - Maintenance: update Markdown rendering in the extension and refresh Vite and Oxc tooling.
