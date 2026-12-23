@@ -9,18 +9,19 @@ function parseIpv4(address: string): number[] | null {
   return octets.every((value) => value != null) ? (octets as number[]) : null;
 }
 
+function isPrivateIpv4([a, b]: number[]): boolean {
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
 function isBlockedIpv4(address: string): boolean {
   const octets = parseIpv4(address);
   if (!octets) return true;
   const [a, b] = octets;
   return (
     a === 0 ||
-    a === 10 ||
-    a === 127 ||
+    isPrivateIpv4(octets) ||
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
     (a === 192 && b === 0 && (octets[2] === 0 || octets[2] === 2)) ||
     (a === 198 && (b === 18 || b === 19)) ||
     (a === 198 && b === 51 && octets[2] === 100) ||
@@ -59,6 +60,21 @@ function embeddedIpv4(parts: number[]): string {
   const sixth = parts[6] ?? 0;
   const eighth = parts[7] ?? 0;
   return `${(sixth >> 8) & 0xff}.${sixth & 0xff}.${(eighth >> 8) & 0xff}.${eighth & 0xff}`;
+}
+
+export function isPrivateNetworkAddress(address: string): boolean {
+  const normalized = normalizeNetworkHostname(address);
+  const ipv4 = parseIpv4(normalized);
+  if (ipv4) return isPrivateIpv4(ipv4);
+  const parts = expandIpv6(normalized);
+  if (!parts) return false;
+  if (parts.slice(0, 5).every((part) => part === 0) && parts[5] === 0xffff) {
+    return isPrivateIpv4(parseIpv4(embeddedIpv4(parts))!);
+  }
+  return (
+    (parts[0] & 0xfe00) === 0xfc00 ||
+    (parts.slice(0, 7).every((part) => part === 0) && parts[7] === 1)
+  );
 }
 
 function isBlockedIpv6(address: string): boolean {

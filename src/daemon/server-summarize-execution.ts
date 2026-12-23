@@ -27,7 +27,7 @@ import {
 } from "./server-summarize-events.js";
 import type { ParsedSummarizeRequest } from "./server-summarize-request.js";
 import { buildDaemonSummaryMetrics } from "./summarize-presentation.js";
-import { assertDaemonUrlFetchAllowed, createDaemonUrlFetchGuard } from "./url-fetch-guard.js";
+import { createDaemonInputFetch } from "./url-fetch-guard.js";
 
 type LoggerLike = {
   info?: (payload: Record<string, unknown>) => void;
@@ -187,9 +187,8 @@ export async function executeSummarizeSession(context: ExecuteSummarizeSessionAr
         resolved === "url"
           ? urlInput(request)
           : { kind: "visible-page", url: pageUrl, title, text: textContent, truncated };
-      if (resolved === "url") {
-        await assertDaemonUrlFetchAllowed(pageUrl);
-        urlFetch = createDaemonUrlFetchGuard(runtime.fetch);
+      if (resolved === "url" && !urlFetch) {
+        urlFetch = await createDaemonInputFetch(runtime.fetch, pageUrl);
       }
 
       const result = await executeSummarize(

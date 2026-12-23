@@ -1,3 +1,4 @@
+import { createInputUrlFetch, isInputUrlFetch } from "../../network-guard.js";
 import { resolveTranscriptForLink } from "../../transcript/index.js";
 import { resolveTranscriptionConfig } from "../../transcript/transcription-config.js";
 import { isYouTubeUrl } from "../../url.js";
@@ -59,6 +60,8 @@ export async function fetchLinkContent(
   options: FetchLinkContentOptions | undefined,
   deps: LinkPreviewDeps,
 ): Promise<ExtractedLinkContent> {
+  const inputFetch = createInputUrlFetch(deps.fetch, url);
+  if (isInputUrlFetch(inputFetch)) deps = { ...deps, fetch: inputFetch };
   const transcription = resolveTranscriptionConfig({
     env: deps.env,
     transcription: deps.transcription ?? null,
@@ -289,7 +292,7 @@ export async function fetchLinkContent(
     deps.onProgress?.({ kind: ProgressKind.TwitterSyndicationStart, url: syndicationUrl });
 
     try {
-      const response = await deps.fetch(syndicationUrl, {
+      const response = await inputFetch(syndicationUrl, {
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -444,7 +447,7 @@ export async function fetchLinkContent(
     for (const nitterUrl of nitterUrls) {
       deps.onProgress?.({ kind: "nitter-start", url: nitterUrl });
       try {
-        const nitterResult = await fetchHtmlDocument(deps.fetch, nitterUrl, { timeoutMs });
+        const nitterResult = await fetchHtmlDocument(inputFetch, nitterUrl, { timeoutMs });
         const nitterHtml = nitterResult.html;
         if (!nitterHtml.trim()) {
           nitterError = new Error(`Nitter returned empty body from ${new URL(nitterUrl).host}`);
@@ -499,7 +502,7 @@ export async function fetchLinkContent(
   let htmlError: unknown = null;
 
   try {
-    htmlResult = await fetchHtmlDocument(deps.fetch, url, {
+    htmlResult = await fetchHtmlDocument(inputFetch, url, {
       timeoutMs,
       onProgress: deps.onProgress ?? null,
       rejectNonHtmlText: options?.throwOnAssetLikeHtmlError ?? false,
@@ -542,7 +545,7 @@ export async function fetchLinkContent(
     isBlockedRedditThreadHtml(effectiveUrl, html)
   ) {
     try {
-      const oldRedditResult = await fetchHtmlDocument(deps.fetch, oldRedditUrl, {
+      const oldRedditResult = await fetchHtmlDocument(inputFetch, oldRedditUrl, {
         timeoutMs,
         onProgress: deps.onProgress ?? null,
         rejectNonHtmlText: options?.throwOnAssetLikeHtmlError ?? false,

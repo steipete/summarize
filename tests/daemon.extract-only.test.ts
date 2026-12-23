@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { startTestDaemon } from "./helpers/daemon.js";
 
 describe("daemon /v1/summarize extractOnly", () => {
-  it("keeps articles in auto mode and returns the clip on explicit transcript requests", async () => {
+  const origins = ["https://93.184.216.34", "http://192.168.1.20:8080"];
+  it.each(origins)("keeps articles and resolves captions on %s", async (origin) => {
     const home = mkdtempSync(join(tmpdir(), "summarize-daemon-captions-"));
     const token = "test-token-123";
     const article = "This is the main text of an illustrated article. ".repeat(70).trim();
@@ -28,7 +29,7 @@ describe("daemon /v1/summarize extractOnly", () => {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({
-            url: "https://93.184.216.34/story",
+            url: `${origin}/story`,
             mode: "url",
             extractOnly: true,
             noCache: true,
