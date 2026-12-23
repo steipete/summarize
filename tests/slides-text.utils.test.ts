@@ -114,6 +114,19 @@ describe("slides text helpers", () => {
     ).toBe(0);
   });
 
+  it("keeps a caption at the next slide's displayed timestamp off the previous card", () => {
+    const fallback = buildSlideTextFallback({
+      slides: [
+        { index: 1, timestamp: 11.5 },
+        { index: 2, timestamp: 57.53 },
+      ],
+      transcriptTimedText: "[00:11] The Moon.\n[00:56] Approaching.\n[00:57] South Pole.",
+      lengthArg: { kind: "preset", preset: "medium" },
+    });
+    expect(fallback.get(1)).toBe("The Moon. Approaching.");
+    expect(fallback.get(2)).toBe("Approaching. South Pole.");
+  });
+
   it("ignores malformed transcript timestamps for slide fallbacks", () => {
     const segments = parseTranscriptTimedText("[00:05] Valid\n[00:60] Invalid\n[1:60:00] Bad");
     expect(segments).toEqual([{ startSeconds: 5, text: "Valid" }]);

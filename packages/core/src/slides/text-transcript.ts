@@ -166,18 +166,15 @@ export function getTranscriptTextForSlide({
   const start = Math.max(0, Math.floor(slide.timestamp));
   const leadIn = Math.min(6, Math.floor(windowSeconds * 0.2));
   const lower = Math.max(0, start - leadIn);
-  let upper = start + windowSeconds;
-  if (nextSlide && Number.isFinite(nextSlide.timestamp)) {
-    const next = Math.max(start, Math.floor(nextSlide.timestamp));
-    if (next > start) {
-      upper = Math.min(upper, next);
-    }
-  }
+  const upper = start + windowSeconds;
+  const nextStart = Math.floor(nextSlide?.timestamp ?? Infinity);
   if (upper < lower) return "";
   const parts: string[] = [];
   for (const segment of segments) {
     if (segment.startSeconds < lower) continue;
     if (segment.startSeconds > upper) break;
+    // A caption at the next card's displayed second belongs to that card.
+    if (nextStart > start && segment.startSeconds >= nextStart) break;
     parts.push(segment.text);
   }
   const text = normalizeSlideText(parts.join(" "));

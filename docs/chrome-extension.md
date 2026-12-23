@@ -49,6 +49,14 @@ Dev (repo checkout):
   - Chromium runs headless by default.
   - Visible debugging: `SHOW_UI=1 pnpm -C apps/chrome-extension test:e2e` or `HEADLESS=0 pnpm -C apps/chrome-extension test:e2e`
 
+## README screenshots
+
+With FFmpeg and pngquant on your path, run `pnpm docs:screenshots` from the repository root after `pnpm install`. The script builds core and the Chrome extension, installs Playwright’s Chromium if missing and writes compressed light and dark PNGs to `docs/assets/`. It needs network access to the pinned Wikipedia revision and the 110 MiB NASA video. The browser skin and system fonts can change how text wraps.
+
+Playwright opens a fresh headless profile and captures the page and the built `sidepanel.html` separately. The frame joins the two views and omits revision notices and metrics. A local Playwright route replays [the recorded summary and answer](https://github.com/steipete/summarize/blob/main/apps/chrome-extension/scripts/llama.json). The summary is the [short CLI example](https://github.com/steipete/summarize/pull/666) verbatim. Qwen2.5 1.5B Instruct answered the follow-up once locally using the article’s guard llama paragraph.
+
+The CLI runs `--slides --extract` on NASA’s silent animation. The panel’s test hook receives the extracted frames and timestamps along with two caption excerpts from the narrated edition. Regeneration needs no daemon, provider account or model call.
+
 ## Troubleshooting
 
 - “Daemon not reachable”:
