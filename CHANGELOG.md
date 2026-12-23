@@ -2,6 +2,8 @@
 
 ## 0.31.1 - Unreleased
 
+- Security: ship the HTML parser with patched domutils and limit HTML size, nesting and node count before building a document.
+
 ## 0.31.0 - 2026-12-23
 
 **Highlights:** `claude` and `sonnet` now use Claude Sonnet 5.6, and `opus` uses Opus 5.6. A security fix keeps `--help` from printing private files. Chrome can transcribe audio even when WebGPU has no usable adapter.

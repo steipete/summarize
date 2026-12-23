@@ -6,6 +6,36 @@ import {
 import { extractReadabilityFromHtml } from "../packages/core/src/content/link-preview/content/readability.js";
 
 describe("HTML document adapter", () => {
+  it("applies the element depth limit to the parsed structure, including the fragment root", () => {
+    const article = "<section>".repeat(255) + "Text" + "</section>".repeat(255);
+    expect(parseHtmlDocument(article).body.textContent).toBe("Text");
+    expect(() => parseHtmlDocument(`<main>${article}</main>`)).toThrow(/nesting limit/);
+  });
+
+  it("counts the doctype, elements, attributes, text and comments before building a DOM", () => {
+    // 99,996 tokens plus three for the last paragraph, one for html and one for the doctype.
+    const rows = '<p class="entry">Text<!--note--></p>'.repeat(24_999);
+    const html = `<!doctype html><html>${rows}<p class="entry">Last</p></html>`;
+    expect(() => parseHtmlDocument(html)).toThrow(/node limit/);
+  });
+
+  it("rejects oversized source strings before parsing", () => {
+    expect(() => parseHtmlDocument(" ".repeat(8 * 1024 * 1024 + 1))).toThrow(/input length limit/);
+  });
+
+  it("ignores tag-like text inside raw text elements when counting nesting", () => {
+    const html = `<script>${"<section>".repeat(300)}</script><p>Visible</p>`;
+    expect(parseHtmlDocument(html).body.textContent).toBe("Visible");
+  });
+
+  it("preserves textarea character references when serialized content is parsed again", () => {
+    const original = parseHtmlDocument("<textarea>&amp;copy;</textarea>");
+    const reopened = parseHtmlDocument(serializeHtmlDocument(original));
+    expect(reopened.querySelector("textarea")?.textContent).toBe(
+      original.querySelector("textarea")?.textContent,
+    );
+  });
+
   it("wraps fragments and keeps the doctype outside the body", () => {
     const document = parseHtmlDocument('<!doctype html><p id="content">Hello</p>');
     expect(document.documentElement?.tagName.toLowerCase()).toBe("html");

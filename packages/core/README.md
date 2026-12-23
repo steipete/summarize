@@ -12,3 +12,5 @@ The network guard revalidates every followed redirect and cancels discarded redi
 The `@steipete/summarize-core/processes` entry point provides `signalTrackedProcess(child, signal)` for stopping one tracked command and its process tree, alongside `terminateTrackedProcesses(signal)` for all tracked commands. Use the per-command helper for deadlines so sibling work continues.
 
 HTML-to-Markdown converters may return `{ markdown, provider: "llm" | "markitdown" }` to preserve their provenance in `diagnostics.markdown.provider`. Existing converters that return a string remain supported and retain the `llm` label.
+
+The core package bundles its HTML parser. Before building a DOM, it limits input to 8,388,608 UTF-16 code units, 256 levels of nesting and 100,000 combined elements, attributes, text segments, comments and processing instructions (including doctypes). For fragments, the added HTML root and doctype count toward the node limit. These checks apply to DOM construction, so they do not bound the size of a network download.
