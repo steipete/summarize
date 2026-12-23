@@ -1,3 +1,4 @@
+import { validateAnthropicEffort } from "../../anthropic-catalog.js";
 import { normalizeOpenAiUsage } from "../../usage.js";
 import { buildOpenAiChatRequestOptions, isOpenAiGpt6ModelId } from "./request-options.js";
 import { createOpenAiSseError, createOpenAiTextStream } from "./sse.js";
@@ -66,6 +67,9 @@ function extractChatCompletionText(payload: {
 
 function requestChatCompletion(request: OpenAiTextRequest, stream = false) {
   const { modelId, context, openaiConfig, maxOutputTokens, temperature } = request;
+  if (openaiConfig.isOpenRouter && modelId.startsWith("anthropic/")) {
+    validateAnthropicEffort(modelId, openaiConfig.requestOptions?.reasoningEffort, "chat");
+  }
   const url = resolveOpenAiChatCompletionsUrl(openaiConfig.baseURL ?? "https://api.openai.com/v1");
   return postOpenAiJson(request, url, {
     model: modelId,
@@ -109,7 +113,7 @@ export async function streamOpenAiChatText(
         delta && typeof delta === "object" ? (delta as { content?: unknown }).content : null;
       return {
         terminal,
-        ...(event.usage ? { usage: normalizeOpenAiUsage(event.usage) } : {}),
+        ...(event.usage ? { usage: normalizeOpenAiUsage(event.usage, modelId) } : {}),
         ...(typeof content === "string" ? { text: content } : {}),
       };
     },

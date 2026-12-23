@@ -1,9 +1,10 @@
+import { ANTHROPIC_DEFAULT_MODEL } from "@steipete/summarize-core/runtime";
 import type { AutoRule, AutoRuleKind, SummarizeConfig } from "./config.js";
 
 const standardCandidates = [
   "google/gemini-3-flash",
   "openai/gpt-6-luna",
-  "anthropic/claude-sonnet-5-5",
+  `anthropic/${ANTHROPIC_DEFAULT_MODEL}`,
 ];
 const longContextModel = "xai/grok-4-fast-non-reasoning";
 const DEFAULT_RULES: AutoRule[] = [

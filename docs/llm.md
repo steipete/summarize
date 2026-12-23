@@ -18,9 +18,25 @@ installed, auto mode can use local CLI models via `cli.enabled` or implicit auto
 - Default model: `auto`
 - Override with `SUMMARIZE_MODEL`, config file (`model`), or `--model`.
 
-Anthropic defaults use Claude Sonnet 5.5. Its requests omit unsupported sampling controls and use `between_tools` thinking when no reasoning effort is requested, preserving summaries without up-front thinking. Explicit model selections remain unchanged.
+Anthropic defaults to Claude Sonnet 5.6 for automatic selection, Markdown conversion and Direct mode. Use `--model claude` or `--model sonnet` for Sonnet 5.6 and `--model opus` for Opus 5.6. Your own named presets take precedence. For OpenRouter use dotted IDs such as `openrouter/anthropic/claude-sonnet-5.6`.
 
-Current Claude models share a 1M context window and 128K output ceiling. Fable 5.2 and Opus 5.5 always use adaptive thinking (`--thinking none` is rejected); Sonnet 5.5 uses `between_tools` without explicit reasoning, and Haiku 5.5 can disable thinking. All four support low, medium, high, xhigh, and max effort. Their standard input/output prices per million tokens are $8/$40, $4/$20, $2/$10, and $0.10/$0.50 respectively. Haiku prompts over 100,000 tokens cost $0.50/$2.50. See [Claude models](https://platform.claude.com/docs/en/models/overview).
+Both 5.6 models use adaptive thinking, default to medium effort and reject `--thinking none`. Use `--thinking low` for less reasoning. Summarize omits sampling controls. Pinned `anthropic/claude-sonnet-5-5` keeps `between_tools` when no effort is requested. Pinned `anthropic/claude-opus-5-5` and Fable 5.2 always use adaptive thinking. Haiku 5.5 can disable thinking.
+
+[OpenRouter Chat Completions](https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/claude-5-5) uses adaptive thinking by default for Sonnet and Haiku 5.5. Sonnet 5.5 requires reasoning on this route. Use the native Anthropic API for `between_tools`.
+
+These [Claude models](https://platform.claude.com/docs/en/models/overview) support 1M context, 128K output and low, medium, high, xhigh and max effort. [Prices](https://platform.claude.com/docs/en/about-claude/pricing) in USD per million tokens are shown below. Haiku counts cache reads and writes toward each prompt's threshold.
+
+| Model                                  | Input | Output | Cache read |
+| -------------------------------------- | ----: | -----: | ---------: |
+| Fable 5.2                              |     8 |     40 |       0.20 |
+| Opus 5.6 and 5.5                       |     4 |     20 |       0.20 |
+| Sonnet 5.6 and 5.5                     |     2 |     10 |       0.10 |
+| Haiku 5.5 through 100,000 input tokens |  0.10 |   0.50 |       0.01 |
+| Haiku 5.5 above 100,000 input tokens   |  0.50 |   2.50 |       0.05 |
+
+For regional Bedrock IDs on an Anthropic-compatible endpoint, estimates use the matching cached regional price or a 10% premium over global rates. GovCloud requires a matching cached price. Summarize leaves costs unknown for unprefixed Bedrock IDs such as `anthropic.claude-sonnet-5-5` because the same ID can carry different rates in different regions.
+
+In Direct mode, bare aliases apply only when the public Anthropic API is the selected provider. Use `anthropic/sonnet` to select Anthropic explicitly. Custom Direct endpoints keep their deployment names.
 
 The model picker omits retired Claude models, including Sonnet 4.5 (retired November 30, 2026). Older models still served by the provider remain selectable; explicit configs keep their original IDs. See [Claude deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations).
 
@@ -79,9 +95,9 @@ The model picker omits retired Claude models, including Sonnet 4.5 (retired Nove
     - `ollama/llama3.1:8b`
     - `xai/grok-4-fast-non-reasoning`
     - `google/gemini-2.0-flash`
-    - `anthropic/claude-sonnet-5-5`
+    - `anthropic/claude-sonnet-5-6`
     - `anthropic/claude-haiku-5-5`
-    - `anthropic/claude-opus-5-5`
+    - `anthropic/claude-opus-5-6`
     - `anthropic/claude-fable-5-2`
     - `openrouter/meta-llama/llama-3.3-70b-instruct:free` (force OpenRouter)
 - `--cli [provider]`
@@ -112,11 +128,11 @@ The model picker omits retired Claude models, including Sonnet 4.5 (retired Nove
   - Require a summary even when extracted content is shorter than the requested length. Exit with an error if all model attempts fail or none is available.
 - `--max-output-tokens <count>`
   - Hard cap for output tokens (optional).
-  - If omitted, no max token parameter is sent (provider default).
+  - With no explicit limit, Claude document requests and Direct summaries reserve an extra 16,384 tokens when using adaptive thinking. An explicit cap includes thinking tokens.
   - Minimum numeric value: 16.
   - Recommendation: prefer `--length` unless you need a hard cap (some providers count “reasoning” into the cap).
 - `--thinking none|low|medium|high|xhigh|max`
-  - Sets reasoning effort for supported `openai/...` models and models routed through OpenRouter. The allowed effort levels still depend on the selected model.
+  - Sets reasoning effort for supported OpenAI, Anthropic and OpenRouter models. The allowed effort levels depend on the selected model.
   - OpenRouter text requests omit the output cap unless `--max-output-tokens` is supplied, so reasoning tokens do not consume an implicit budget before the summary is written.
   - Short aliases: `off`, `min` (low), `mid` / `med`, `x-high`, `extra-high`.
 - `--fast`

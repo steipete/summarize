@@ -39,7 +39,7 @@ const flushPending = async () => {
     return;
   }
   flushInFlight = true;
-  try {
+  const append = async () => {
     const res = await store.get(LOG_KEY);
     const existing = Array.isArray(res?.[LOG_KEY]) ? (res[LOG_KEY] as string[]) : [];
     const combined = existing.concat(pendingLines);
@@ -48,6 +48,12 @@ const flushPending = async () => {
       combined.splice(0, combined.length - MAX_LOG_LINES);
     }
     await store.set({ [LOG_KEY]: combined });
+  };
+  try {
+    // The sidepanel and service worker have separate queues but share the same storage key.
+    const locks = globalThis.navigator?.locks;
+    if (locks) await locks.request(LOG_KEY, append);
+    else await append();
   } finally {
     flushInFlight = false;
     if (pendingLines.length > 0) {

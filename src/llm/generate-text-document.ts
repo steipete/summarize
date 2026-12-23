@@ -74,6 +74,7 @@ export async function maybeGenerateDocumentText(
           ...request,
           apiKey,
           system: prompt.system,
+          reasoningEffort: options.requestOptions?.reasoningEffort,
           anthropicBaseUrlOverride: options.anthropicBaseUrlOverride,
         }),
       );

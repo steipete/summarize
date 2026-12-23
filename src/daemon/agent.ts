@@ -1,5 +1,6 @@
 import type { AssistantMessage, Tool } from "@earendil-works/pi-ai";
 import { completeSimple, streamSimple } from "@earendil-works/pi-ai/compat";
+import { normalizeAnthropicPayload } from "@steipete/summarize-core/runtime";
 import { buildPromptHash } from "../cache.js";
 import { enableMinimaxReasoningSplit } from "../llm/providers/minimax.js";
 import { resolveAgentModel, resolveApiKeyForModel } from "./agent-model.js";
@@ -16,6 +17,7 @@ export function buildAgentPromptHash(automationEnabled: boolean): string {
 }
 
 function resolveProviderPayloadOptions(provider: string) {
+  if (provider === "anthropic") return { onPayload: normalizeAnthropicPayload };
   return provider === "minimax" ? { onPayload: enableMinimaxReasoningSplit } : {};
 }
 

@@ -1,3 +1,4 @@
+import { ANTHROPIC_DEFAULT_MODEL, resolveAnthropicAlias } from "@steipete/summarize-core/runtime";
 import type { DirectProvider, ProviderSettings } from "../settings";
 
 export type DirectModelConfig = {
@@ -13,7 +14,7 @@ export const OPENROUTER_LUNA_MODEL = "openai/gpt-6-luna";
 const DEFAULT_MODELS: Record<DirectModelConfig["provider"], string> = {
   openai: "gpt-6-luna",
   openrouter: OPENROUTER_LUNA_MODEL,
-  anthropic: "claude-sonnet-5-5",
+  anthropic: ANTHROPIC_DEFAULT_MODEL,
   google: "gemini-3-flash",
   xai: "grok-4-fast-non-reasoning",
   zai: "glm-4.5-flash",
@@ -129,7 +130,7 @@ export function resolveDirectModel(
   }
   return {
     provider,
-    model,
+    model: provider === "anthropic" ? (resolveAnthropicAlias(model, baseUrl) ?? model) : model,
     apiKey,
     baseUrl,
   };

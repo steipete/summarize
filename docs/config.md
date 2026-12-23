@@ -297,6 +297,8 @@ Notes:
 
 ## Presets
 
+The built-in names `claude` and `sonnet` select `anthropic/claude-sonnet-5-6`. Use `opus` for `anthropic/claude-opus-5-6`. A preset you define with the same name takes precedence.
+
 Define presets you can select via `--model <preset>`:
 
 ```json

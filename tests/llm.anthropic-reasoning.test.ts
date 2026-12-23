@@ -117,7 +117,29 @@ describe("prepareAnthropicReasoning", () => {
   });
 });
 
-describe("Sonnet 5.5 payload compatibility", () => {
+describe("Claude payload compatibility", () => {
+  it.each([
+    "claude-sonnet-5-6",
+    "claude-opus-5-6",
+    "claude-opus-5-5",
+    "claude-sonnet-5-6-20261221",
+    "global.anthropic.claude-opus-5-6",
+    "in.anthropic.claude-sonnet-5-6",
+    "jp.anthropic.claude-opus-5-5",
+    "us.anthropic.claude-sonnet-5-6-v1:0",
+  ])("requires adaptive thinking and keeps the exact wire ID for %s", (model) => {
+    for (const type of ["between_tools", "disabled", "enabled"]) {
+      expect(
+        normalizeAnthropicPayload({
+          model,
+          temperature: 0.2,
+          top_p: 0.5,
+          top_k: 5,
+          thinking: { type, budget_tokens: 2048 },
+        }),
+      ).toEqual({ model, thinking: { type: "adaptive" } });
+    }
+  });
   it.each(["claude-sonnet-5-5", "claude-sonnet-5-5-20261117"])(
     "omits rejected controls for %s",
     (model) => {

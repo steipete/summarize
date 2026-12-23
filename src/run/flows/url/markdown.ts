@@ -1,4 +1,5 @@
 import type { ConvertHtmlToMarkdown } from "@steipete/summarize-core/content";
+import { ANTHROPIC_DEFAULT_MODEL } from "@steipete/summarize-core/runtime";
 import { resolveFixedModelAttempt } from "../../../application/model-attempts.js";
 import type { ModelAttempt } from "../../../engine/types.js";
 import {
@@ -97,7 +98,7 @@ export function createMarkdownConverters(
       return resolveMarkdownModel("openrouter/openai/gpt-6-luna");
     }
     if (ctx.model.apiStatus.anthropicConfigured) {
-      return resolveMarkdownModel("anthropic/claude-sonnet-5-5");
+      return resolveMarkdownModel(`anthropic/${ANTHROPIC_DEFAULT_MODEL}`);
     }
     if (ctx.model.apiStatus.xaiApiKey) {
       return resolveMarkdownModel("xai/grok-4-fast-non-reasoning");

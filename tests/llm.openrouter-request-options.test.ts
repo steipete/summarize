@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateTextWithModelId, streamTextWithModelId } from "../src/llm/generate-text.js";
 import { completeOpenAiText } from "../src/llm/providers/openai.js";
+import { validateOpenAiRequestOptions } from "../src/llm/providers/openai/request-options.js";
 
 const mocks = vi.hoisted(() => ({
   completeSimple: vi.fn(() => {
@@ -51,6 +52,36 @@ afterEach(() => {
 });
 
 describe("OpenRouter Chat Completions request options", () => {
+  it("defers the Sonnet 5.5 restriction until the route is known", () => {
+    expect(() =>
+      validateOpenAiRequestOptions("openai", "anthropic/claude-sonnet-5-5", {
+        reasoningEffort: "none",
+      }),
+    ).not.toThrow();
+  });
+  it.each(["claude-opus-5.6", "claude-sonnet-5.6", "claude-opus-5.5", "claude-sonnet-5.5"])(
+    "keeps the OpenRouter slug and reasoning format for %s",
+    async (slug) => {
+      const fetchImpl = mockChatResponse(false);
+      const request = {
+        modelId: `openai/anthropic/${slug}`,
+        apiKeys: openRouterKeys,
+        prompt: { userText: "Summarize" },
+        timeoutMs: 2000,
+        temperature: 0.2,
+        fetchImpl,
+      };
+      await generateTextWithModelId({ ...request, requestOptions: { reasoningEffort: "max" } });
+      const { body } = readRequest(fetchImpl);
+      expect(body).toMatchObject({ model: `anthropic/${slug}`, reasoning: { effort: "max" } });
+      expect(body).not.toHaveProperty("temperature");
+      expect(body).not.toHaveProperty("thinking");
+      await expect(
+        generateTextWithModelId({ ...request, requestOptions: { reasoningEffort: "none" } }),
+      ).rejects.toThrow("requires adaptive thinking");
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    },
+  );
   it("sends an uncapped completion without forcing reasoning", async () => {
     const fetchImpl = mockChatResponse(false);
     const result = await generateTextWithModelId({

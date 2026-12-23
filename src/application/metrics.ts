@@ -79,16 +79,26 @@ export function createRunMetrics({
     let explicitTotal = 0;
     const calls = [];
     for (const { model, usage, costUsd } of llmCalls) {
-      if (isFiniteNumber(costUsd)) {
-        explicitTotal += costUsd;
+      const reported = costUsd ?? usage?.reportedCostUsd;
+      if (isFiniteNumber(reported)) {
+        explicitTotal += reported;
         continue;
       }
       if (!isFiniteNumber(usage?.promptTokens) || !isFiniteNumber(usage.completionTokens))
         return null;
+      const cache = usage.cache;
       calls.push({
         model,
+        write1h: cache?.write1h ?? 0,
         usage: normalizeTokenUsage({
           inputTokens: usage.promptTokens,
+          ...(cache
+            ? {
+                uncachedInputTokens: usage.promptTokens - cache.read - cache.write,
+                cachedInputTokens: cache.read,
+                cacheCreationInputTokens: cache.write - cache.write1h,
+              }
+            : {}),
           outputTokens: usage.completionTokens,
           totalTokens: usage.totalTokens ?? undefined,
         }),
@@ -104,14 +114,18 @@ export function createRunMetrics({
     let catalogTotal = 0;
     // Long-context pricing depends on the input size of each individual request.
     for (const call of calls) {
+      const pricing = resolveLiteLlmPricingForModelId(catalog, call.model, call.usage?.inputTokens);
+      if (!pricing) return null;
       const result = await tallyCosts({
         calls: [call],
-        resolvePricing: (modelId) =>
-          resolveLiteLlmPricingForModelId(catalog, modelId, call.usage?.inputTokens),
+        resolvePricing: () => pricing,
       });
       if (Object.values(result.byModel).some((row) => row.cost === null)) return null;
       if (result.total?.totalUsd == null) return null;
-      catalogTotal += result.total.totalUsd;
+      // TokenTally has one cache creation rate. Anthropic bills 1h writes separately at 2x.
+      catalogTotal +=
+        result.total.totalUsd +
+        call.write1h * (pricing.cacheCreation1hUsdPerToken ?? 2 * pricing.inputUsdPerToken);
     }
     return catalogTotal + explicitTotal + extraTotal;
   };
