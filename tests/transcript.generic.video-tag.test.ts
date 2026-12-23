@@ -37,6 +37,20 @@ const buildOptions = (overrides?: Partial<Parameters<typeof fetchTranscript>[1]>
 });
 
 describe("generic transcript provider (video tag fallback)", () => {
+  it("requires an HTTP media address for a page source", async () => {
+    fetchTranscriptWithYtDlp.mockClear();
+    const result = await fetchTranscript(
+      {
+        url: "https://example.com/story",
+        html: '<video src="about:blank"></video>',
+        resourceKey: null,
+      },
+      buildOptions({ mediaTranscriptMode: "prefer" }),
+    );
+    expect(fetchTranscriptWithYtDlp).not.toHaveBeenCalled();
+    expect(result.text).toBeNull();
+  });
+
   it("uses yt-dlp when mediaTranscriptMode=prefer and a video tag lacks src", async () => {
     const html = `
       <html>

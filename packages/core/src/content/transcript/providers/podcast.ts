@@ -23,6 +23,7 @@ import {
 import { looksLikeRssOrAtomFeed } from "./podcast/rss-feed.js";
 import { fetchSpotifyTranscript } from "./podcast/spotify-flow.js";
 import { fetchXiaoyuzhouTranscript } from "./podcast/xiaoyuzhou.js";
+import { createTranscriptResourceFetch } from "./resource-fetch.js";
 import {
   buildMissingTranscriptionProviderResult,
   resolveTranscriptProviderCapabilities,
@@ -71,8 +72,9 @@ export const fetchTranscript = async (
     onProgress: options.onProgress ?? null,
   };
 
+  const fetchResource = createTranscriptResourceFetch(options.fetch);
   const transcribe = ({
-    fetchImpl = options.fetch,
+    fetchImpl = fetchResource,
     ...request
   }: TranscribeRequest): Promise<TranscriptionResult> =>
     transcribeMediaUrl({
@@ -86,6 +88,7 @@ export const fetchTranscript = async (
   const flow: PodcastFlowContext = {
     context,
     options,
+    fetchResource,
     transcription,
     feedHtml: typeof context.html === "string" ? context.html : null,
     attemptedProviders,

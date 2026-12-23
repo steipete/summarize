@@ -7,6 +7,14 @@ import { spawnTracked } from "../../processes.js";
 
 type MediaTool = "ffmpeg" | "ffprobe";
 
+// FFmpeg uses demuxer names here, including aliases for the same container.
+const FILE_INPUT_OPTIONS = [
+  "-format_whitelist",
+  "aac,ac3,aiff,amr,ape,asf,avi,caf,dts,eac3,flac,flv,h264,hevc,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mp3,mpeg,mpegts,ogg,opus,wav,wv",
+  "-protocol_whitelist",
+  "file",
+];
+
 async function isNativeToolAvailable(tool: MediaTool): Promise<boolean> {
   return new Promise((resolve) => {
     const { proc } = spawnTracked(tool, ["-version"], {
@@ -44,6 +52,7 @@ export async function probeMediaDurationSecondsWithFfprobe(
     "format=duration",
     "-of",
     "default=noprint_wrappers=1:nokey=1",
+    ...FILE_INPUT_OPTIONS,
     filePath,
   ]);
   const { proc } = spawnTracked(resolved.command, resolved.args, {
@@ -85,6 +94,7 @@ export async function runFfmpegSegment({
       "-hide_banner",
       "-loglevel",
       "error",
+      ...FILE_INPUT_OPTIONS,
       "-i",
       inputPath,
       "-vn",
@@ -172,6 +182,7 @@ async function runFfmpegTranscode({
       "-loglevel",
       "error",
       ...(mode === "lenient" ? ["-err_detect", "ignore_err", "-fflags", "+genpts"] : []),
+      ...FILE_INPUT_OPTIONS,
       "-i",
       inputPath,
       "-vn",

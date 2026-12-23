@@ -5,6 +5,8 @@ import {
   type YoutubeCaptionTrack,
 } from "../../../youtube-captions.js";
 import { sanitizeYoutubeJsonResponse, extractInitialPlayerResponse } from "../../utils.js";
+import { createTranscriptResourceFetch } from "../resource-fetch.js";
+import { readTranscriptTextWithLimit } from "../response-size-limit.js";
 import { buildYoutubeiHeaders, extractYoutubeiBootstrap } from "./api.js";
 import { androidContext, playerHeaders, extractInnertubeApiKey } from "./captions-player.js";
 import {
@@ -168,11 +170,15 @@ const downloadCaptionTrack = async (
   fetchImpl: typeof fetch,
   track: YoutubeCaptionTrack,
 ): Promise<TranscriptPayload | null> => {
-  const transcript = await resolveYoutubeCaptionTrack(track.baseUrl, async (url) => {
-    const response = await fetchWithTimeout(fetchImpl, url, {
-      headers: REQUEST_HEADERS,
-    });
-    return response.ok ? await response.text() : null;
-  });
+  const fetchResource = createTranscriptResourceFetch(fetchImpl);
+  const transcript = await resolveYoutubeCaptionTrack(track.baseUrl, (url) =>
+    fetchWithTimeout(
+      fetchResource,
+      url,
+      { headers: REQUEST_HEADERS },
+      undefined,
+      async (response) => (response.ok ? await readTranscriptTextWithLimit(response) : null),
+    ),
+  );
   return transcript ? { text: transcript.text, segments: transcript.segments } : null;
 };

@@ -21,6 +21,9 @@ read_when:
 
 ## CLI behavior
 
+- Caption tracks, linked podcast feeds and episode downloads use public HTTP(S) addresses. Summarize checks each redirect before following it. URLs and local files supplied directly still use their normal input handling.
+- Summarize downloads embedded media files without yt-dlp, using the podcast downloader and its size limit. Audio conversion and duration checks accept self-contained audio and video files, including MP3, MP4, WebM, WAV, Ogg and FLAC. For playlists, supply a supported media URL directly to use yt-dlp.
+- With `--video-mode transcript`, a player without a file address can still use yt-dlp on the page URL you supplied. External downloaders manage their own network connections.
 - RSS and Atom feed URLs use the podcast/content pipeline rather than raw XML file handling. Published feed transcripts take precedence over media transcription; ordinary XML documents remain file inputs.
 - Podcast episode title matching preserves non-Latin letters and combining marks while ignoring case, punctuation, and Latin accents. Explicit titles without letters or numbers do not select an arbitrary RSS episode; feed requests without an episode title still use the first available transcript.
 - `--video-mode transcript` prefers transcript-first media handling even when a page has text.

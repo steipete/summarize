@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("node:child_process", () => ({

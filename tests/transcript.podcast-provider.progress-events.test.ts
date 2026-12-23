@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { stat } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 

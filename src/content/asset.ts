@@ -413,6 +413,7 @@ export async function loadRemoteAsset({
       throw new Error(`Download failed: ${res.status} ${res.statusText}`);
     }
 
+    // i18n-ignore: Preserve the existing remote file size diagnostic.
     const bytes = await readResponseBytesWithLimit(res, { label: "Remote file", maxBytes });
     const parsedUrl = new URL(url);
     const filename = path.basename(parsedUrl.pathname) || null;

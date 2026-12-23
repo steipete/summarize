@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it, vi } from "vitest";
 import { fetchTranscriptFromCaptionTracks } from "../packages/core/src/content/transcript/providers/youtube/captions.js";
 
@@ -146,7 +147,7 @@ describe("YouTube captionTracks extra branches", () => {
     );
   });
 
-  it("handles invalid baseUrl and falls back to XML via string URL builder", async () => {
+  it("falls back to XML for a caption track without a format", async () => {
     const html =
       "<!doctype html><html><head><title>Sample</title>" +
       '<script>ytcfg.set({"INNERTUBE_API_KEY":"TEST_KEY","INNERTUBE_CONTEXT":{"client":{"clientName":"WEB","clientVersion":"1.0"}}});</script>' +
@@ -160,18 +161,20 @@ describe("YouTube captionTracks extra branches", () => {
           jsonResponse({
             captions: {
               playerCaptionsTracklistRenderer: {
-                captionTracks: [{ baseUrl: "not a url", languageCode: "en", kind: "asr" }],
+                captionTracks: [
+                  { baseUrl: "https://example.com/track", languageCode: "en", kind: "asr" },
+                ],
               },
             },
           }),
         );
       }
 
-      if (url.startsWith("not a url") && url.includes("fmt=json3")) {
+      if (url.startsWith("https://example.com/track") && url.includes("fmt=json3")) {
         return Promise.resolve(new Response("nope", { status: 404 }));
       }
 
-      if (url === "not a url") {
+      if (url === "https://example.com/track") {
         return Promise.resolve(
           new Response(
             "<transcript><text>Hello &amp; world</text><text>again</text></transcript>",

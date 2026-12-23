@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type SpawnPlan = "ffmpeg-missing" | "ffmpeg-ok";

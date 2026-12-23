@@ -33,8 +33,7 @@ export async function fetchAppleTranscriptFromItunesLookup(
 
     if (episode.feedUrl && episode.episodeTitle) {
       flow.pushOnce("podcastTranscript");
-      const feedResponse = await flow.options.fetch(episode.feedUrl, {
-        redirect: "follow",
+      const feedResponse = await flow.fetchResource(episode.feedUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       });
       if (feedResponse.ok) {
@@ -103,7 +102,7 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
   const appleFeedUrl = extractEmbeddedJsonUrl(flow.context.html, "feedUrl");
   if (appleFeedUrl) {
     try {
-      const feedResponse = await flow.options.fetch(appleFeedUrl, {
+      const feedResponse = await flow.fetchResource(appleFeedUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       });
       if (!feedResponse.ok) {

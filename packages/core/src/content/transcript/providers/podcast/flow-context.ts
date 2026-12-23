@@ -5,6 +5,7 @@ import type { TranscribeRequest, TranscriptionResult } from "./media.js";
 export type PodcastFlowContext = {
   context: ProviderContext;
   options: ProviderFetchOptions;
+  fetchResource: typeof fetch;
   transcription: TranscriptionConfig;
   feedHtml: string | null;
   attemptedProviders: ProviderResult["attemptedProviders"];

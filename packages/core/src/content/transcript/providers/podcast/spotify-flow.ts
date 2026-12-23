@@ -101,7 +101,7 @@ export async function fetchSpotifyTranscript(
 
     const feedUrl = await resolvePodcastFeedUrlFromItunesSearch(flow.options.fetch, showTitle);
     if (feedUrl) {
-      const feedResponse = await flow.options.fetch(feedUrl, {
+      const feedResponse = await flow.fetchResource(feedUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
       });
       if (!feedResponse.ok) {

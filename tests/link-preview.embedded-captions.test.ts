@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it } from "vitest";
 import { createLinkPreviewClient } from "../packages/core/src/content/link-preview/client.js";
 import type { FetchLinkContentOptions } from "../packages/core/src/content/link-preview/content/types.js";
