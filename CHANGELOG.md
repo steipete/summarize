@@ -1,9 +1,14 @@
 # Changelog
 
-## 0.31.1 - Unreleased
+## 0.31.2 - Unreleased
 
-- Security: bundle the HTML parser with patched domutils. Keep large articles and specifications readable, and fall back to visible text above 256 levels of nesting.
+## 0.31.1 - 2026-12-23
+
+**Highlights:** Summaries of Wikipedia’s Austria article now cover the country instead of its national anthem. Pages with deeply nested HTML return their text in seconds instead of minutes. The published package includes a patched version of domutils that addresses six security advisories.
+
 - Web pages: keep articles when an embedded clip has short captions. Combine substantial transcripts with the article and honor explicit media choices in the CLI, daemon and browser extension.
+  Since 0.9.0, an embedded clip’s captions could replace the entire article. This also affected Wikipedia’s United States and Moon articles. Captions now take priority only when the media is the focus of the page or you explicitly request a transcript.
+- Security: bundle the HTML parser with patched domutils. Keep large articles and specifications readable, and fall back to visible text above 256 levels of nesting.
 
 ## 0.31.0 - 2026-12-23
 
