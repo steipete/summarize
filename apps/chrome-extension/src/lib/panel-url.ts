@@ -1,3 +1,5 @@
+import { parseBilibiliPageVideo } from "./bilibili-page-transcript";
+
 export function normalizePanelUrl(value: string) {
   try {
     const url = new URL(value);
@@ -17,7 +19,9 @@ export function panelUrlsMatch(a: string, b: string) {
     const next = longer[shorter.length];
     return next === "/" || next === "?" || next === "&";
   };
-  return boundaryMatch(left, right) || boundaryMatch(right, left);
+  if (!boundaryMatch(left, right) && !boundaryMatch(right, left)) return false;
+  // Adding ?p=2 changes the video part even when the first part had no query string.
+  return parseBilibiliPageVideo(left)?.part === parseBilibiliPageVideo(right)?.part;
 }
 
 export function isPanelContentUrl(value: string | null | undefined): value is string {

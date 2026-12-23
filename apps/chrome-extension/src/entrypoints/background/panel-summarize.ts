@@ -16,6 +16,7 @@ import {
   message as uiMessage,
   readLocalizedMessage,
   resolveText,
+  type LocalizedDescriptor,
   type LocalizedText,
 } from "../../lib/i18n";
 import { planMediaExtraction } from "../../lib/media-extraction-plan";
@@ -157,15 +158,21 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
     return;
   const tabId = tab.id;
   const tabUrl = tab.url ?? "";
-  const selectedMode = opts?.inputMode ?? (settings.requestMode === "page" ? "page" : undefined);
+  const explicitMode = opts?.inputMode ?? (settings.requestMode === "page" ? "page" : undefined);
   const extractionPlan = planMediaExtraction({
     url: tabUrl,
-    requestedInputMode: selectedMode,
+    requestedInputMode: explicitMode,
   });
+  // Keep long Bilibili transcripts out of article and embedded clip detection.
+  const selectedMode = extractionPlan.directBilibiliTranscript ? "video" : explicitMode;
   const requestedInputMode = extractionPlan.inputMode;
   const prefersUrlModeForTab = extractionPlan.prefersUrlMode;
-  const requestedWantsSlides =
+  // Daemon slides require URL mode, which discards the tab's captions on Bilibili BV pages.
+  const slidesEnabled =
     settings.slidesEnabled &&
+    !(extractionPlan.directBilibiliTranscript && settings.slideRuntime === "daemon");
+  const requestedWantsSlides =
+    slidesEnabled &&
     requestedInputMode !== "page" &&
     (requestedInputMode === "video" || prefersUrlModeForTab);
   const requestedRun = {
@@ -231,6 +238,13 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
     return;
   }
   if (prepared.kind === "superseded" || isSuperseded()) return;
+
+  const reportExtractionError = (localized: LocalizedDescriptor) => {
+    send({ type: "run:error", message: resolveText(localized, "en"), localized });
+    sendStatus(uiMessage("error.message", { error: localized }));
+    clearCurrentRun();
+  };
+  if (prepared.kind === "blocked") return reportExtractionError(prepared.message);
 
   let preparedContent = prepared.content;
   let resolvedPayload = preparedContent.payload;
@@ -368,34 +382,27 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
       isDirectMediaUrl(resolvedPayload.url) ||
       (Boolean(resolvedPayload.media?.hasVideo || resolvedPayload.media?.hasAudio) &&
         !(autoMedia && text.trim().length >= MIN_HTML_CONTENT_CHARACTERS));
+    const localTranscriptMessage = readLocalizedMessage(preparedContent.localTranscriptMessage);
     const localTranscriptError =
-      readLocalizedMessage(preparedContent.localTranscriptMessage) ??
-      preparedContent.localTranscriptError?.trim().replace(/[.!?]+$/, "");
+      localTranscriptMessage ?? preparedContent.localTranscriptError?.trim().replace(/[.!?]+$/, "");
     const browserError =
-      localTranscriptError && requiresMediaTranscript
-        ? uiMessage("error.standalone", { kind: "failed", error: localTranscriptError })
-        : resolvedPayload.text.trim().length === 0
-          ? browserExtractionPlan.localTranscriptKind
-            ? uiMessage("error.standalone", { kind: "noTranscript", error: "" })
-            : uiMessage("error.standalone", { kind: "noText", error: "" })
-          : null;
-    if (browserError) {
-      send({
-        type: "run:error",
-        message: resolveText(browserError, "en"),
-        localized: browserError,
-      });
-      sendStatus(uiMessage("error.message", { error: browserError }));
-      clearCurrentRun();
-      return;
-    }
+      localTranscriptMessage?.key === "error.bilibiliCaptionsUnavailable" && requiresMediaTranscript
+        ? localTranscriptMessage
+        : localTranscriptError && requiresMediaTranscript
+          ? uiMessage("error.standalone", { kind: "failed", error: localTranscriptError })
+          : resolvedPayload.text.trim().length === 0
+            ? browserExtractionPlan.localTranscriptKind
+              ? uiMessage("error.standalone", { kind: "noTranscript", error: "" })
+              : uiMessage("error.standalone", { kind: "noText", error: "" })
+            : null;
+    if (browserError) return reportExtractionError(browserError);
   }
   const mediaRun =
     confirmedYouTubeEmbed ||
     effectiveInputMode === "video" ||
     (effectiveInputMode !== "page" && preferUrl);
   const wantsSummaryTimestamps = settings.summaryTimestamps && mediaRun;
-  const wantsSlides = settings.slidesEnabled && mediaRun;
+  const wantsSlides = slidesEnabled && mediaRun;
   const wantsDaemonSlides = wantsSlides && settings.slideRuntime === "daemon";
   const summaryTimestamps = wantsSummaryTimestamps || wantsSlides;
 
@@ -423,8 +430,11 @@ export async function summarizeActiveTab<Session extends BackgroundSummarizeSess
           ? {
               timedText: browserTranscriptTimedText,
               text: resolvedPayload.text,
-              source: "browser",
-              provider: "browser",
+              source:
+                preparedContent.diagnostics?.strategy === "bilibili-captions"
+                  ? "bilibili-captions"
+                  : "browser",
+              provider: preparedContent.diagnostics?.transcript?.provider ?? "browser",
             }
           : null,
       }),

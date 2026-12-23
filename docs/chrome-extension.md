@@ -153,6 +153,35 @@ When the page contains embedded audio/video, the Summarize button gains a dropdo
 
 See `docs/media.md` for detection and transcript rules.
 
+On Bilibili BV pages, the extension finds the selected `p=` part in the active page’s video
+data or asks the view API if that data is missing or stale. It checks the part ID against
+the JSON caption list from `/x/player/wbi/v2`. On a timeout, network error, HTTP 403 or
+server error it tries `/x/player/v2` in the same session. This second list can contain
+unrelated captions, so the extension only uses tracks whose file paths identify the
+requested video and part. A block or rate limit (HTTP 412 or 429) stops automatic retries
+and transcription fallback. Some videos require a signed-in Bilibili session. Protobuf-only
+caption lists are unsupported.
+
+The extension tries all human-written captions before AI captions, including AI translations.
+Within each group it prefers the spoken language, then English, then the remaining tracks
+in Bilibili’s order. It checks `asr_language` on the player, then the selected part, then
+looks for a single unambiguous language from original AI captions. If none identifies a language,
+English comes first within each group. If a track stalls or returns unusable captions, the
+extension tries the next track within a shared ten-second limit. If missing or expired
+links leave no usable captions, it refreshes the list once and tries only new links.
+
+With Extended logging enabled, look for `extract:bilibili:captions` in the extension logs.
+A successful entry includes the selected language and any `skipped` tracks. On failure,
+`error` identifies the failing lookup or lists the reason for each track, such as
+`ai-zh=timeout, ai-en=HTTP 403`. Caption links and their signatures stay out of the log.
+
+Caption timestamps and language/source diagnostics remain available for summaries and chat.
+The daemon summarizes the captions from the tab. Daemon slides are unavailable on Bilibili
+BV pages because they require a direct video or YouTube URL. Use Browser slides for capture.
+Choose Page explicitly to summarize the page text instead. If the session has no usable
+caption tracks, the extension does not substitute the video description for a transcript.
+This browser path does not require yt-dlp or export browser cookies to the daemon or CLI.
+
 ## Slides (Side Panel)
 
 - The slides toggle lights up on media-friendly URLs (YouTube/watch|shorts, youtu.be, direct media) or when the page reports video/audio. Defaults to Video on those pages.

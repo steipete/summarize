@@ -4,6 +4,7 @@ import { friendlyFetchError } from "../apps/chrome-extension/src/entrypoints/bac
 import { summarizeActiveTab } from "../apps/chrome-extension/src/entrypoints/background/panel-summarize.js";
 import { buildSummarizeRequestBody } from "../apps/chrome-extension/src/lib/daemon-payload.js";
 import { message } from "../apps/chrome-extension/src/lib/i18n";
+import { panelUrlsMatch } from "../apps/chrome-extension/src/lib/panel-url";
 import { defaultSettings } from "../apps/chrome-extension/src/lib/settings.js";
 
 const youtubeUrl = "https://www.youtube.com/watch?v=KnUFH5GX_fI";
@@ -17,13 +18,13 @@ const browserMediaDiagnostics = {
   whisper: { device: "wasm" as const, loadMs: 10, reused: false },
 };
 
-function createHarness() {
+function createHarness(lastSummarizedUrl: string | null = null) {
   const session = {
     windowId: 1,
     runController: null,
     inflightUrl: null,
     inflightRequest: null,
-    lastSummarizedUrl: null,
+    lastSummarizedUrl,
     activeSummaryRun: null,
     daemonRecovery: { recordFailure: vi.fn() },
     daemonStatus: { markReady: vi.fn() },
@@ -86,6 +87,150 @@ function createHarness() {
 }
 
 describe("chrome panel summarize", () => {
+  it.each([false, true])(
+    "summarizes the next Bilibili part from its long captions (daemon slides=%s)",
+    async (slidesEnabled) => {
+      const firstPart = "https://www.bilibili.com/video/BV1ipnr6cExW/";
+      const harness = createHarness(firstPart);
+      const url = `${firstPart}?p=2`;
+      const transcriptTimedText = `[0:01] ${"Selected part caption. ".repeat(100)}`;
+      const text = `Transcript:\n${transcriptTimedText}`;
+      const result = {
+        ok: true,
+        url,
+        text,
+        transcriptTimedText,
+        truncated: false,
+        durationSeconds: 567,
+        language: "ai-zh",
+        generated: true,
+      };
+      vi.stubGlobal("chrome", { scripting: { executeScript: async () => [{ result }] } });
+      try {
+        await harness.summarize({
+          urlsMatch: panelUrlsMatch,
+          loadSettings: async () => ({
+            ...defaultSettings,
+            token: "token",
+            summaryRuntime: "daemon",
+            slideRuntime: "daemon",
+            slidesEnabled,
+          }),
+          getActiveTab: async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" }),
+        });
+        expect(harness.fetchImpl).toHaveBeenCalledOnce();
+        const body = JSON.parse(String(harness.fetchImpl.mock.calls[0]?.[1]?.body));
+        expect(body).toMatchObject({ url, text, timestamps: true, mode: "page" });
+        expect(body.videoMode).toBeUndefined();
+        expect(body.slides).toBeUndefined();
+        expect(harness.sent).toMatchObject([{ type: "run:start", run: { slides: false } }]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("shows Bilibili login and Page choices when captions and blob audio are unavailable", async () => {
+    const harness = createHarness();
+    const url = "https://www.bilibili.com/video/BV1ipnr6cExW/";
+    const transcribeMediaLocally = vi.fn(async () => ({
+      ok: false as const,
+      error: "The active media source is not fetchable outside the page.",
+    }));
+    vi.stubGlobal("chrome", {
+      scripting: {
+        executeScript: vi.fn(async () => [
+          {
+            result: {
+              ok: false,
+              reason: "failed",
+              error: "No Bilibili caption tracks are available in this browser session.",
+            },
+          },
+        ]),
+      },
+    });
+    try {
+      await harness.summarize({
+        reason: "manual",
+        loadSettings: vi.fn(async () => ({
+          ...defaultSettings,
+          token: "",
+          model: "browser/gemini-nano",
+          slidesEnabled: false,
+        })),
+        getActiveTab: vi.fn(async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" })),
+        transcribeMediaLocally,
+      });
+      expect(transcribeMediaLocally).toHaveBeenCalledOnce();
+      expect(harness.fetchImpl).not.toHaveBeenCalled();
+      expect(harness.sent).toEqual([
+        {
+          type: "run:error",
+          message:
+            "Bilibili captions are unavailable in this browser session. Check that you are signed in to Bilibili, or choose Page to summarize the page text.",
+          localized: { key: "error.bilibiliCaptionsUnavailable", values: {} },
+        },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not ask the daemon to retry a blocked Bilibili request", async () => {
+    const harness = createHarness();
+    const url = "https://www.bilibili.com/video/BV1ipnr6cExW/";
+    vi.stubGlobal("chrome", {
+      scripting: {
+        executeScript: async () => [
+          { result: { ok: false, reason: "blocked", error: "Bilibili player: HTTP 412" } },
+        ],
+      },
+    });
+    try {
+      await harness.summarize({
+        getActiveTab: vi.fn(async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" })),
+      });
+      expect(harness.fetchImpl).not.toHaveBeenCalled();
+      expect(harness.sent).toMatchObject([
+        { type: "run:error", localized: { key: "error.bilibiliCaptionsUnavailable" } },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps caption diagnostics distinct from a daemon URL transcription request failure", async () => {
+    const harness = createHarness();
+    const url = "https://www.bilibili.com/video/BV1ipnr6cExW/?p=2";
+    const logPanel = vi.fn();
+    const error = "Bilibili captions: ai-zh=timeout";
+    vi.stubGlobal("chrome", {
+      scripting: {
+        executeScript: async () => [{ result: { ok: false, reason: "failed", error } }],
+      },
+    });
+    try {
+      harness.fetchImpl.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await harness.summarize({
+        getActiveTab: vi.fn(async () => ({ id: 7, windowId: 1, url, title: "Bilibili video" })),
+        logPanel,
+      });
+      expect(logPanel).toHaveBeenCalledWith("extract:bilibili:captions", { ok: false, error });
+      const [, init] = harness.fetchImpl.mock.calls[0];
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        url,
+        mode: "url",
+        videoMode: "transcript",
+      });
+      expect(harness.sent).toMatchObject([
+        { type: "run:error", localized: { key: "error.fetch" } },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("honors a manual context-menu request with Auto off and rejects a changed target", async () => {
     const harness = createHarness();
     const loadSettings = vi.fn(async () => ({

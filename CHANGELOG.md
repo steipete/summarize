@@ -2,6 +2,7 @@
 
 ## 0.31.2 - Unreleased
 
+- Browser: read timestamped Bilibili captions for the selected part, preferring human captions, then the spoken language, then English. Try the next track if a caption request fails or stalls (#542, #533, thanks @vincent-peng).
 - Web pages: update sanitize-html to 2.19.0 to avoid slow URL cleanup and keep escaping intact when discarding nested frames.
 - Firefox: use the browser DNS permission to check link addresses in Direct mode.
 - Transcripts: allow linked captions, feeds and media on the original private origin. Check other destinations and redirects for public addresses.
