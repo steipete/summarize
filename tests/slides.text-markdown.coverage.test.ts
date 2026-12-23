@@ -166,7 +166,7 @@ describe("slide markdown", () => {
       }),
     ).toEqual(
       new Map([
-        [1, "first second"],
+        [1, "first"],
         [2, "second"],
       ]),
     );
@@ -211,8 +211,7 @@ describe("slide markdown", () => {
       transcriptTimedText: "[00:00] first fallback\n[00:20] second fallback",
       lengthArg: { kind: "preset", preset: "short" },
     });
-    expect(fallback).toContain("[slide:1]\nfirst fallback second fallback");
-    expect(fallback).toContain("[slide:2]\nsecond fallback");
+    expect(fallback).toContain("[slide:1]\nfirst fallback\n\n[slide:2]\nsecond fallback");
 
     const noIntro = coerceSummaryWithSlides({
       markdown: "Paragraph one.\n\nParagraph two.",

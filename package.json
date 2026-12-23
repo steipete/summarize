@@ -48,6 +48,7 @@
     "dev:cli": "node --import ./scripts/register-typescript.mjs src/cli.ts",
     "docs:build": "node scripts/build-docs-site.mjs",
     "docs:list": "node --import ./scripts/register-typescript.mjs scripts/docs-list.ts",
+    "docs:screenshots": "pnpm -C packages/core build && pnpm -C apps/chrome-extension build && node apps/chrome-extension/scripts/screenshots.mjs",
     "docs:serve": "bash scripts/docs-serve.sh",
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
