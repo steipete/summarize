@@ -75,7 +75,9 @@ describe("browser resource addresses", () => {
       .mockResolvedValueOnce({ addresses: [] });
     vi.stubGlobal("browser", { dns: { resolve } });
     const fetchImpl = vi.fn(async () => Response.redirect("https://cdn.example/page"));
-    await expect(fetchBrowserUrlContent({ ...page, fetchImpl })).rejects.toThrow("public HTTP");
+    await expect(fetchBrowserUrlContent({ ...page, fetchImpl })).rejects.toThrow(
+      "redirected to a non-public",
+    );
     expect(resolve.mock.calls).toEqual([["story.example"], ["cdn.example"]]);
     expect(fetchImpl).toHaveBeenCalledOnce();
   });

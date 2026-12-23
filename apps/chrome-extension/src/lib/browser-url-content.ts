@@ -61,12 +61,18 @@ type FirefoxDns = {
   resolve(hostname: string): Promise<{ addresses: string[] }>;
 };
 
-async function checkBrowserAddress(rawUrl: string, signal?: AbortSignal): Promise<void> {
+async function checkBrowserAddress(
+  rawUrl: string,
+  redirected: boolean,
+  signal?: AbortSignal,
+): Promise<void> {
   signal?.throwIfAborted();
-  const message = "Browser extraction only supports public HTTP(S) URLs.";
+  const message = redirected
+    ? "Browser extraction redirected to a non-public HTTP(S) URL."
+    : "Browser extraction only supports public HTTP(S) URLs.";
   if (!isPublicBrowserUrl(rawUrl)) throw new Error(message);
   const hostname = new URL(rawUrl).hostname;
-  if (import.meta.env.BROWSER !== "firefox" || getNetworkAddressFamily(hostname)) return;
+  if (import.meta.env?.BROWSER !== "firefox" || getNetworkAddressFamily(hostname)) return;
 
   const { browser } = globalThis as typeof globalThis & { browser?: { dns?: FirefoxDns } };
   if (!browser?.dns) throw new Error(message);
@@ -98,11 +104,11 @@ export async function fetchBrowserResource(
   const request = typeof input === "string" || input instanceof URL ? null : input;
   let url = request?.url ?? String(input);
   let requestInit: PublicAddressRequestInit = { ...init, targetAddressSpace: "public" };
-  if (import.meta.env.BROWSER === "firefox") requestInit.redirect = "manual";
+  if (import.meta.env?.BROWSER === "firefox") requestInit.redirect = "manual";
 
   for (let redirects = 0; ; redirects++) {
     const signal = requestInit.signal ?? request?.signal;
-    await checkBrowserAddress(url, signal);
+    await checkBrowserAddress(url, redirects > 0, signal);
     signal?.throwIfAborted();
     const response = await fetchImpl(redirects === 0 ? input : url, requestInit);
     const responseUrl = response.url || url;
