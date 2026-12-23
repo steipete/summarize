@@ -2,6 +2,8 @@
 
 ## 0.31.2 - Unreleased
 
+- Daemon: replace settings atomically and verify file permissions on POSIX systems.
+
 ## 0.31.1 - 2026-12-23
 
 **Highlights:** Summaries of Wikipedia’s Austria article now cover the country instead of its national anthem. Pages with deeply nested HTML return their text in seconds instead of minutes. The published package includes a patched version of domutils that addresses six security advisories.
