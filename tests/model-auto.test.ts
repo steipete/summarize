@@ -4,6 +4,40 @@ import { prependCliCandidates, resolveCliAutoFallbackConfig } from "../src/model
 import { buildAutoModelAttempts } from "../src/model-auto.js";
 
 describe("auto model selection", () => {
+  it("uses endpoint-aware IDs for context and price checks", () => {
+    const options = {
+      kind: "text" as const,
+      promptTokens: 1_000_001,
+      desiredOutputTokens: 100,
+      requiresVideoUnderstanding: false,
+      config: { model: { mode: "auto" as const, rules: [{ candidates: ["anthropic/opus"] }] } },
+      catalog: {},
+      openrouterProvidersFromEnv: null,
+    };
+    expect(buildAutoModelAttempts({ ...options, env: {} })).toHaveLength(0);
+    expect(
+      buildAutoModelAttempts({
+        ...options,
+        env: { ANTHROPIC_BASE_URL: "https://gateway.example" },
+      })[0]?.llmModelId,
+    ).toBe("anthropic/opus");
+    expect(buildAutoModelAttempts({ ...options, promptTokens: 1000, env: {} })[0]?.debug).toContain(
+      "maxIn=1000000",
+    );
+  });
+  it("can route the default Sonnet to OpenRouter before the SDK lists it", () => {
+    const attempts = buildAutoModelAttempts({
+      kind: "text",
+      promptTokens: 100,
+      desiredOutputTokens: 50,
+      requiresVideoUnderstanding: false,
+      env: { OPENROUTER_API_KEY: "test" },
+      config: null,
+      catalog: null,
+      openrouterProvidersFromEnv: null,
+    });
+    expect(attempts.map((a) => a.userModelId)).toContain("openrouter/anthropic/claude-sonnet-5.6");
+  });
   it.each([
     [50_000, "google"],
     [50_001, "google"],

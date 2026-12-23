@@ -1,5 +1,4 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { getModel } from "@earendil-works/pi-ai/compat";
 import { isOpenRouterBaseUrl } from "@steipete/summarize-core";
 import { createRunConfigInput } from "../application/config-state.js";
 import { resolveRunContextState } from "../application/context.js";
@@ -11,8 +10,7 @@ import { resolveModelSelection } from "../application/model-selection.js";
 import { resolveProviderRuntimeBindings } from "../application/provider-runtime.js";
 import type { CliProvider } from "../config.js";
 import type { ModelAttempt } from "../engine/types.js";
-import { parseGatewayStyleModelId } from "../llm/model-id.js";
-import { getOpenAiGpt6Model } from "../llm/openai-catalog.js";
+import { parseModelForRequest } from "../llm/model-id.js";
 import {
   cliProviderForRequiredEnv,
   envHasRequiredKey,
@@ -20,8 +18,8 @@ import {
   requiredEnvForGatewayProvider,
   type GatewayProvider,
 } from "../llm/provider-capabilities.js";
-import { resolveMinimaxModel } from "../llm/providers/models.js";
-import { createSyntheticModel } from "../llm/providers/shared.js";
+import { resolveAnthropicModel, resolveMinimaxModel } from "../llm/providers/models.js";
+import { createSyntheticModel, tryGetModel } from "../llm/providers/shared.js";
 import type { AutoModelAttempt } from "../model-auto.js";
 import { resolveRunOverrides } from "../run/run-settings.js";
 
@@ -86,9 +84,7 @@ function resolveModelWithFallback({
   forceOpenAiChatCompletions: boolean | undefined;
 }): Model<Api> {
   try {
-    const model =
-      (provider === "openai" ? getOpenAiGpt6Model(modelId) : null) ??
-      getModel(provider as never, modelId as never);
+    const model = tryGetModel(provider as never, modelId);
     if (!model) throw new Error(`Model not found: ${provider}/${modelId}`);
     return overrideModelGatewaySettings({
       provider,
@@ -233,9 +229,22 @@ export async function resolveAgentModel({
             if (!attempt.llmModelId) {
               throw new Error(`Missing model id for ${attempt.userModelId}`);
             }
-            const parsed = parseGatewayStyleModelId(attempt.llmModelId);
+            const parsed = parseModelForRequest(
+              attempt.llmModelId,
+              providerRuntime.baseUrls.anthropic,
+            );
             return { provider: parsed.provider, modelId: parsed.model };
           })();
+    if (provider === "anthropic") {
+      return {
+        provider,
+        model: resolveAnthropicModel({
+          modelId,
+          anthropicBaseUrlOverride: providerRuntime.baseUrls.anthropic,
+          context: { messages: [] },
+        }).model,
+      };
+    }
     const baseUrl = provider === "openrouter" ? null : (attempt.openaiBaseUrlOverride ?? null);
     if (provider === "minimax") {
       return {

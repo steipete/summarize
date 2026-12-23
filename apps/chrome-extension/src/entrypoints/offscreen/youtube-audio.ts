@@ -53,7 +53,21 @@ export async function downloadYoutubeAudio({
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  // The decoder can include a signed playback URL in an HTTP error.
+  return (error instanceof Error ? error.message : String(error)).replace(
+    /https?:\/\/\S+/gi,
+    "[…]",
+  );
+}
+
+export function youtubeFallbackError(direct: unknown, buffered: unknown): Error {
+  const first = errorMessage(direct);
+  const last = errorMessage(buffered);
+  return new Error(
+    first === last
+      ? first
+      : `Direct audio streaming failed: ${first} Buffered fallback failed: ${last}`,
+  );
 }
 
 export async function resolveYoutubeDirectAudio(

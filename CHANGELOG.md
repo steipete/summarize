@@ -2,6 +2,10 @@
 
 ## 0.30.1 - Unreleased
 
+- Models: default to Claude Sonnet 5.6, add Opus 5.6, keep explicit 5.5 choices and account for Claude cache pricing in cost estimates.
+- Chrome: show the original YouTube audio error when the fallback download also fails, without exposing signed media URLs.
+- Chrome: keep simultaneous background and sidepanel log writes from overwriting each other.
+
 - Slides: keep captions that start at the next slide’s timestamp off the previous slide card.
 - CLI: fix a bug where `--extract --prompt --help note.txt` could print private file contents instead of help. Reject missing or blank arguments before reading config while keeping dash-leading values such as `--prompt "- list the main points"` valid.
 - CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.

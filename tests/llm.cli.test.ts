@@ -58,6 +58,7 @@ describe("runCliModel", () => {
       totalTokens: 10,
     });
     expect(seen[0]?.includes("--tools")).toBe(true);
+    expect(seen[0]).toContain("sonnet");
     expect(seen[0]?.includes("--dangerously-skip-permissions")).toBe(true);
   });
 

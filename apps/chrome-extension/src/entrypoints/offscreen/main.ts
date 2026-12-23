@@ -2,7 +2,11 @@ import { extractBrowserMediaFramesInDocument } from "../background/browser-media
 import type { BrowserYoutubeMediaContext } from "../background/youtube-media";
 import type { CapturedYoutubeSabrRequest } from "../background/youtube-sabr-capture";
 import { transcribeBrowserMediaBytes, transcribeBrowserMediaUrl } from "./media-transcription";
-import { downloadYoutubeAudio, resolveYoutubeDirectAudio } from "./youtube-audio";
+import {
+  downloadYoutubeAudio,
+  resolveYoutubeDirectAudio,
+  youtubeFallbackError,
+} from "./youtube-audio";
 
 type BrowserMediaRequest = {
   target?: string;
@@ -45,26 +49,22 @@ chrome.runtime.onMessage.addListener((message: BrowserMediaRequest, _sender, sen
         });
       } catch (directError) {
         report("Direct audio streaming failed; downloading fallback audio...");
-        const downloaded = await downloadYoutubeAudio({
-          context,
-          capturedSabr: message.capturedSabr ?? null,
-          ignoreContextDirect: true,
-        });
-        mediaSource = downloaded.mediaSource;
-        transcript = await transcribeBrowserMediaBytes({
-          inputBytes: downloaded.bytes,
-          maxChars,
-          mimeType: downloaded.mimeType,
-          onStatus: report,
-        }).catch((bufferedError) => {
-          const directMessage =
-            directError instanceof Error ? directError.message : String(directError);
-          const bufferedMessage =
-            bufferedError instanceof Error ? bufferedError.message : String(bufferedError);
-          throw new Error(
-            `Direct audio streaming failed: ${directMessage} Buffered fallback failed: ${bufferedMessage}`,
-          );
-        });
+        try {
+          const downloaded = await downloadYoutubeAudio({
+            context,
+            capturedSabr: message.capturedSabr ?? null,
+            ignoreContextDirect: true,
+          });
+          mediaSource = downloaded.mediaSource;
+          transcript = await transcribeBrowserMediaBytes({
+            inputBytes: downloaded.bytes,
+            maxChars,
+            mimeType: downloaded.mimeType,
+            onStatus: report,
+          });
+        } catch (bufferedError) {
+          throw youtubeFallbackError(directError, bufferedError);
+        }
       }
       return {
         ok: true as const,

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { isYoutubeBotChallenge, youtubeSkipNotice } from "../../../tests/helpers/youtube-live";
 import {
   activateTabByUrl,
   closeExtension,
@@ -8,6 +9,7 @@ import {
   openExtensionPage,
   seedSettings,
   sendPanelMessage,
+  waitForActiveTabUrl,
 } from "./helpers/extension-harness";
 import { getPanelModel, getPanelPhase, getPanelSummaryMarkdown } from "./helpers/panel-hooks";
 
@@ -36,30 +38,54 @@ test("transcribes a captionless YouTube video through the extension runtime", as
     const videoUrl = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
     const videoPage = await harness.context.newPage();
     await videoPage.goto(videoUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await videoPage.waitForFunction(() => Boolean(document.querySelector("#movie_player")), null, {
-      timeout: 30_000,
-    });
-    const playerState = await videoPage.evaluate(() => {
-      const player = document.querySelector("#movie_player") as
-        | (Element & { getPlayerResponse?: () => unknown })
-        | null;
-      const response = player?.getPlayerResponse?.() as
-        | {
+    const playerState = await (
+      await videoPage.waitForFunction(
+        () => {
+          type PlayerResponse = {
+            playabilityStatus?: { status?: string; reason?: string };
             captions?: {
               playerCaptionsTracklistRenderer?: { captionTracks?: unknown[] };
             };
             videoDetails?: { videoId?: string };
-          }
-        | undefined;
-      return {
-        videoId: response?.videoDetails?.videoId ?? null,
-        captionTrackCount:
-          response?.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length ?? 0,
-      };
-    });
+          };
+          const player = document.querySelector("#movie_player") as
+            | (Element & { getPlayerResponse?: () => PlayerResponse })
+            | null;
+          const current = player?.getPlayerResponse?.();
+          const initial = (window as Window & { ytInitialPlayerResponse?: PlayerResponse })
+            .ytInitialPlayerResponse;
+          // A blocked page may never mount the player. Only a live player can pass.
+          const response = current?.playabilityStatus?.status
+            ? current
+            : initial?.playabilityStatus?.status === "LOGIN_REQUIRED"
+              ? initial
+              : undefined;
+          if (!response?.playabilityStatus?.status) return null;
+          return {
+            playability: {
+              status: response.playabilityStatus.status,
+              reason: response.playabilityStatus.reason,
+            },
+            videoId: response?.videoDetails?.videoId ?? null,
+            captionTrackCount:
+              response?.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length ?? 0,
+          };
+        },
+        null,
+        { timeout: 30_000 },
+      )
+    ).jsonValue();
+    if (!playerState) throw new Error("YouTube player did not report playability.");
+    if (isYoutubeBotChallenge(playerState.playability)) {
+      test.skip(true, youtubeSkipNotice("Chrome daemonless YouTube transcription"));
+    }
+    expect(playerState.playability.status).toBe("OK");
+    expect(playerState.videoId).toBe(VIDEO_ID);
+    expect(playerState.captionTrackCount).toBe(0);
 
     const panel = await openExtensionPage(harness, "sidepanel.html", "#title");
     await activateTabByUrl(harness, videoUrl);
+    await waitForActiveTabUrl(harness, videoUrl);
 
     await sendPanelMessage(panel, {
       type: "panel:summarize",
@@ -78,6 +104,13 @@ test("transcribes a captionless YouTube video through the extension runtime", as
       const serialized = JSON.stringify(state);
       if (panelTransitions.at(-1) !== serialized) panelTransitions.push(serialized);
       if (state.model === "Browser") break;
+      if (state.phase === "error") {
+        // The subtitle can arrive just after the phase change.
+        await expect(panel.locator("#subtitle")).toHaveText(/^Error:/, { timeout: 3000 });
+        throw new Error(
+          `Browser transcription failed: ${await panel.locator("#subtitle").textContent()}`,
+        );
+      }
       await panel.waitForTimeout(500);
     }
     if ((await getPanelModel(panel)) !== "Browser") {
@@ -86,7 +119,6 @@ test("transcribes a captionless YouTube video through the extension runtime", as
           "Sidepanel did not finish the browser summary.",
           `player=${JSON.stringify(playerState)}`,
           `transitions=${JSON.stringify(panelTransitions)}`,
-          `console=${JSON.stringify(consoleMessages.slice(-50))}`,
         ].join("\n"),
       );
     }
@@ -116,7 +148,6 @@ test("transcribes a captionless YouTube video through the extension runtime", as
       });
     await expect.poll(readLocalTranscriptLog, { timeout: 10_000 }).not.toBeNull();
     const localTranscriptLog = await readLocalTranscriptLog();
-    expect(playerState.captionTrackCount).toBe(0);
     expect(localTranscriptLog?.textLength).toEqual(expect.any(Number));
     expect(localTranscriptLog?.textLength as number).toBeGreaterThan(20);
     expect(["player", "android-vr", "sabr"]).toContain(localTranscriptLog?.mediaSource);

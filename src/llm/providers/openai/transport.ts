@@ -39,7 +39,7 @@ export async function readOpenAiCompletion<Payload>(
   const payload = JSON.parse(await response.text()) as Payload & { usage?: unknown };
   const text = extractText(payload);
   if (!text) throw new Error(`LLM returned an empty summary (model openai/${modelId}).`);
-  return { text, usage: normalizeOpenAiUsage(payload.usage) };
+  return { text, usage: normalizeOpenAiUsage(payload.usage, modelId) };
 }
 
 export function isApiOpenAiBaseUrl(baseUrl: string | undefined): boolean {

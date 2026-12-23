@@ -1,6 +1,6 @@
 import { getModels } from "@earendil-works/pi-ai/compat";
 import { isOpenRouterBaseUrl } from "@steipete/summarize-core";
-import { ANTHROPIC_CURRENT_MODELS } from "@steipete/summarize-core/runtime";
+import { ANTHROPIC_CURRENT_MODELS, openRouterClaudeId } from "@steipete/summarize-core/runtime";
 import { resolveRunApiStatus } from "../application/api-status.js";
 import { resolveCliAvailability } from "../application/environment.js";
 import type { CliProvider, SummarizeConfig } from "../config.js";
@@ -121,7 +121,9 @@ function pushPiAiModels(
       ? OPENAI_GPT6_MODELS
       : provider === "anthropic"
         ? ANTHROPIC_CURRENT_MODELS
-        : [];
+        : provider === "openrouter"
+          ? ANTHROPIC_CURRENT_MODELS.map(({ id, name }) => ({ id: openRouterClaudeId(id), name }))
+          : [];
   for (const model of pinned) {
     options.push({ id: `${prefix}${model.id}`, label: `${labelPrefix}${model.name}` });
   }

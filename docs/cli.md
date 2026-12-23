@@ -14,7 +14,7 @@ Use each installed CLI’s model-list/help command before pinning a model; API m
 
 ## Model ids
 
-- `cli/claude/<model>` (e.g. `cli/claude/sonnet`)
+- `cli/claude/<model>` (e.g. `cli/claude/sonnet`). Summarize passes `sonnet` (default) and `opus` through to [Claude Code](https://code.claude.com/docs/en/model-config). Both aliases currently select 5.6 unless you configured an override. Use a full model ID to pin another version.
 - `cli/codex/<model>` (or bare `cli/codex` for the installed default)
 - `cli/gemini/<model>` (e.g. `cli/gemini/flash`)
 - `cli/agent/<model>` (e.g. `cli/agent/auto`)

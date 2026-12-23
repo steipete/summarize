@@ -101,6 +101,35 @@ beforeEach(() => {
 });
 
 describe("daemon/agent", () => {
+  it.each([
+    ["claude", "claude-sonnet-5-6", "adaptive"],
+    ["opus", "claude-opus-5-6", "adaptive"],
+    ["anthropic/claude-sonnet-5-5", "claude-sonnet-5-5", "between_tools"],
+  ])(
+    "uses the built-in catalog and Anthropic wire format for %s",
+    async (modelOverride, id, type) => {
+      await completeAgentResponse({
+        env: { HOME: makeTempHome(), ANTHROPIC_API_KEY: "test" },
+        pageUrl: "https://example.com/article",
+        pageTitle: "Example",
+        pageContent: "Test",
+        messages: [{ role: "user", content: "Summarize" }],
+        modelOverride,
+        tools: [],
+        automationEnabled: false,
+      });
+      const [model, , options] = mockCompleteSimple.mock.calls[0];
+      expect(model).toMatchObject({
+        id,
+        api: "anthropic-messages",
+        contextWindow: 1_000_000,
+        maxTokens: 128_000,
+      });
+      expect(
+        options.onPayload({ model: id, temperature: 0.2, thinking: { type: "disabled" } }),
+      ).toEqual({ model: id, thinking: { type } });
+    },
+  );
   it.each(["complete", "stream"] as const)(
     "keeps %s chat-only requests on the agent path without tools",
     async (mode) => {

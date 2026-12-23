@@ -11,6 +11,117 @@ import {
 } from "../src/pricing/litellm.js";
 
 describe("LiteLLM pricing catalog", () => {
+  it("keeps OpenRouter routing hints separate from catalog variants", () => {
+    const id = "openrouter/anthropic/claude-sonnet-5.6";
+    const catalog = {
+      [id]: { input_cost_per_token: 2e-6, output_cost_per_token: 10e-6 },
+      [`${id}:floor`]: { input_cost_per_token: 1e-6, output_cost_per_token: 5e-6 },
+    };
+    expect(resolveLiteLlmPricingForModelId(catalog, `${id}:floor`)?.inputUsdPerToken).toBe(1e-6);
+    expect(resolveLiteLlmPricingForModelId(catalog, `${id}:exacto`)?.inputUsdPerToken).toBe(2e-6);
+    expect(resolveLiteLlmPricingForModelId(catalog, `${id}:batch`)).toBeNull();
+  });
+  it("uses gateway hourly cache rates for each Haiku tier", () => {
+    const id = "us.anthropic.claude-haiku-5-5";
+    const catalog = {
+      [id]: {
+        input_cost_per_token: 0.11e-6,
+        output_cost_per_token: 0.55e-6,
+        cache_creation_input_token_cost_above_1hr: 0.24e-6,
+        input_cost_per_token_above_100k_tokens: 0.55e-6,
+        output_cost_per_token_above_100k_tokens: 2.75e-6,
+        cache_creation_input_token_cost_above_1hr_above_100k_tokens: 1.2e-6,
+      },
+    };
+    expect(resolveLiteLlmPricingForModelId(catalog, id, 100_000)?.cacheCreation1hUsdPerToken).toBe(
+      0.24e-6,
+    );
+    expect(resolveLiteLlmPricingForModelId(catalog, id, 100_001)?.cacheCreation1hUsdPerToken).toBe(
+      1.2e-6,
+    );
+  });
+  it.each(["global.anthropic.claude-opus-5-5", "global.anthropic.claude-opus-5-6"])(
+    "prefers a gateway's price for %s",
+    (id) => {
+      const catalog = { [id]: { input_cost_per_token: 4.8e-6, output_cost_per_token: 24e-6 } };
+      expect(resolveLiteLlmPricingForModelId(catalog, `anthropic/${id}`)).toMatchObject({
+        inputUsdPerToken: 4.8e-6,
+        outputUsdPerToken: 24e-6,
+      });
+    },
+  );
+  it("does not assume a billing region from a bare Bedrock wire ID", () => {
+    const id = "anthropic.claude-sonnet-5-5";
+    const catalog = {
+      [id]: { input_cost_per_token: 2e-6, output_cost_per_token: 10e-6 },
+      [`us-gov.${id}`]: { input_cost_per_token: 2.4e-6, output_cost_per_token: 12e-6 },
+    };
+    expect(resolveLiteLlmPricingForModelId(catalog, id)).toBeNull();
+    expect(resolveLiteLlmPricingForModelId(catalog, `anthropic/${id}`)).toBeNull();
+  });
+  it.each(["us-gov.anthropic.claude-opus-5-6", "us-gov.anthropic.claude-sonnet-5-5"])(
+    "requires a matching catalog rate for %s",
+    (id) => {
+      expect(resolveLiteLlmPricingForModelId({}, id)).toBeNull();
+      expect(resolveLiteLlmMaxInputTokensForModelId({}, id)).toBe(1_000_000);
+      expect(
+        resolveLiteLlmPricingForModelId(
+          { [id]: { input_cost_per_token: 6e-6, output_cost_per_token: 30e-6 } },
+          id,
+        )?.inputUsdPerToken,
+      ).toBe(6e-6);
+    },
+  );
+  it.each(["openrouter", "openai"])("keeps distinct Claude gateway prices on %s", (prefix) => {
+    const catalog = {
+      "openrouter/anthropic/claude-sonnet-5.6": {
+        input_cost_per_token: 3e-6,
+        output_cost_per_token: 15e-6,
+        cache_read_input_token_cost: 0.4e-6,
+      },
+    };
+    expect(
+      resolveLiteLlmPricingForModelId(catalog, `${prefix}/anthropic/claude-sonnet-5.6`),
+    ).toMatchObject({
+      inputUsdPerToken: 3e-6,
+      outputUsdPerToken: 15e-6,
+      cachedInputUsdPerToken: 0.4e-6,
+    });
+    expect(
+      resolveLiteLlmPricingForModelId(catalog, "anthropic/claude-sonnet-5-6")?.inputUsdPerToken,
+    ).toBe(2e-6);
+  });
+  it("never applies a cached regional base rate to long Haiku prompts", () => {
+    const id = "ca.anthropic.claude-haiku-5-5";
+    const base = { input_cost_per_token: 0.11e-6, output_cost_per_token: 0.55e-6 };
+    const tiered = {
+      ...base,
+      input_cost_per_token_above_100k_tokens: 0.6e-6,
+      output_cost_per_token_above_100k_tokens: 3e-6,
+    };
+    expect(
+      resolveLiteLlmPricingForModelId({ [id]: base }, id, 100_001)?.inputUsdPerToken,
+    ).toBeCloseTo(0.55e-6, 12);
+    expect(resolveLiteLlmPricingForModelId({ [id]: tiered }, id, 100_001)?.inputUsdPerToken).toBe(
+      0.6e-6,
+    );
+    expect(resolveLiteLlmPricingForModelId({ [id]: tiered }, id, 100_000)?.inputUsdPerToken).toBe(
+      0.11e-6,
+    );
+  });
+  it("prefers regional Bedrock prices and falls back to the regional premium", () => {
+    const id = "us.anthropic.claude-opus-5-5";
+    expect(resolveLiteLlmPricingForModelId({}, id)?.inputUsdPerToken).toBeCloseTo(4.4e-6, 12);
+    expect(
+      resolveLiteLlmPricingForModelId(
+        { [id]: { input_cost_per_token: 5e-6, output_cost_per_token: 25e-6 } },
+        `anthropic/${id}`,
+      ),
+    ).toMatchObject({ inputUsdPerToken: 5e-6, outputUsdPerToken: 25e-6 });
+    expect(
+      resolveLiteLlmPricingForModelId({}, "global.anthropic.claude-opus-5-6")?.inputUsdPerToken,
+    ).toBe(4e-6);
+  });
   it.each([
     ["gpt-6-astra", 10, 50],
     ["gpt-6-sol", 2, 10],

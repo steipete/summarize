@@ -56,7 +56,7 @@ describe("current public models", () => {
     });
     expect(resolveLiteLlmMaxInputTokensForModelId({}, `anthropic/${entry.id}`)).toBe(1_000_000);
     expect(resolveLiteLlmMaxOutputTokensForModelId({}, `anthropic/${entry.id}`)).toBe(128_000);
-    expect(resolveLiteLlmPricingForModelId({}, `anthropic/${entry.id}`)).toEqual({
+    expect(resolveLiteLlmPricingForModelId({}, `anthropic/${entry.id}`)).toMatchObject({
       inputUsdPerToken: entry.input / 1e6,
       outputUsdPerToken: entry.output / 1e6,
     });
@@ -176,7 +176,7 @@ describe("current public models", () => {
       expect(
         resolveLiteLlmPricingForModelId({}, `anthropic/${id}`, 100_000)?.inputUsdPerToken,
       ).toBe(0.1 / 1e6);
-      expect(resolveLiteLlmPricingForModelId({}, `anthropic/${id}`, 100_001)).toEqual({
+      expect(resolveLiteLlmPricingForModelId({}, `anthropic/${id}`, 100_001)).toMatchObject({
         inputUsdPerToken: 0.5 / 1e6,
         outputUsdPerToken: 2.5 / 1e6,
       });

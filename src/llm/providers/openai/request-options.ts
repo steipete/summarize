@@ -1,3 +1,5 @@
+import { findCurrentAnthropicModel } from "@steipete/summarize-core/runtime";
+import { validateAnthropicEffort } from "../../anthropic-catalog.js";
 import { toOpenAiServiceTierParam, type ModelRequestOptions } from "../../model-options.js";
 import { findOpenAiGpt6Entry } from "../../openai-catalog.js";
 import type { OpenAiStructuredOutput } from "./types.js";
@@ -20,6 +22,10 @@ export function validateOpenAiRequestOptions(
   options: ModelRequestOptions | undefined,
 ): void {
   if (provider !== "openai") return;
+  if (modelId.startsWith("anthropic/") && findCurrentAnthropicModel(modelId)) {
+    validateAnthropicEffort(modelId, options?.reasoningEffort);
+    return;
+  }
   const entry = findOpenAiGpt6Entry(stripOpenAiProviderPrefix(modelId));
   if (entry?.id === "gpt-6.3-astra") {
     if (options?.reasoningEffort?.trim().toLowerCase() === "pro") {

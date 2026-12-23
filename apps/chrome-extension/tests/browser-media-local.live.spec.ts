@@ -8,6 +8,7 @@ import {
   openExtensionPage,
   seedSettings,
   sendPanelMessage,
+  waitForActiveTabUrl,
 } from "./helpers/extension-harness";
 import { getPanelModel, getPanelPhase, getPanelSummaryMarkdown } from "./helpers/panel-hooks";
 
@@ -84,6 +85,7 @@ test("transcribes public browser media through MediaBunny and local Whisper", as
         await contentPage.goto(url, { waitUntil: "domcontentloaded" });
       }
       await activateTabByUrl(harness, url);
+      await waitForActiveTabUrl(harness, url);
       await sendPanelMessage(panel, { type: "panel:summarize", refresh: true, inputMode: "video" });
       const deadline = Date.now() + 4 * 60 * 1000;
       let diagnostic: Record<string, unknown> | null | undefined;
@@ -107,7 +109,7 @@ test("transcribes public browser media through MediaBunny and local Whisper", as
         if (diagnostic && (await getPanelModel(panel)) === "Browser") break;
         await panel.waitForTimeout(500);
       }
-      expect(diagnostic).toMatchObject({
+      expect(diagnostic, `Missing transcript diagnostic for ${source} audio`).toMatchObject({
         event: "extract:browser-media:transcript",
         decoder: "mediabunny-webcodecs",
         mediaInput: "url-range",

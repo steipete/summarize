@@ -1,3 +1,4 @@
+import { isBareAnthropicModel } from "@steipete/summarize-core/runtime";
 import { parseAgyModel } from "./agy-model.js";
 import type { CliProvider } from "./config.js";
 import { normalizeGatewayStyleModelId, parseGatewayStyleModelId } from "./llm/model-id.js";
@@ -137,7 +138,7 @@ export function parseRequestedModelId(raw: string): RequestedModel {
     };
   }
 
-  if (!trimmed.includes("/")) {
+  if (!trimmed.includes("/") && !isBareAnthropicModel(trimmed)) {
     const fastOpenAi = resolveOpenAiFastModelId(trimmed);
     if (fastOpenAi) {
       return {

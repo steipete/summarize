@@ -12,7 +12,7 @@ import {
 } from "./generate-text-shared.js";
 import { streamTextWithContext, type StreamTextResult } from "./generate-text-stream.js";
 import type { LlmRequestOptions } from "./generate-text-types.js";
-import { parseGatewayStyleModelId, type LlmProvider } from "./model-id.js";
+import { parseModelForRequest, type LlmProvider } from "./model-id.js";
 import type { Prompt } from "./prompt.js";
 import {
   getGatewayProviderProfile,
@@ -86,7 +86,7 @@ export async function generateTextWithModelId(args: GenerateTextArgs): Promise<{
     retries = 0,
     onRetry,
   } = args;
-  const parsed = parseGatewayStyleModelId(modelId);
+  const parsed = parseModelForRequest(modelId, anthropicBaseUrlOverride);
   validateOpenAiRequestOptions(parsed.provider, parsed.model, requestOptions);
   const providerProfile = getGatewayProviderProfile(parsed.provider);
   const effectiveTemperature = resolveEffectiveTemperature({

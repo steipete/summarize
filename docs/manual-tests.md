@@ -57,6 +57,15 @@ Tip: use `--verbose` to see model attempts + the chosen model.
 
 ## Browser-local transcription
 
+Run **Media Live** manually in Actions. YouTube challenges hosted runners, so a daily run cannot reliably verify the YouTube paths. Each live test skips only the explicit `LOGIN_REQUIRED` bot challenge and reports the skipped check in the run summary. A generic 403, other login prompt, missing player, or stalled stream fails. The independent speech test still runs when YouTube is blocked.
+
+To check YouTube locally, build the extension, then run both commands.
+
+```sh
+SUMMARIZE_LIVE_TESTS=1 pnpm exec vitest run tests/youtube.android-vr.live.test.ts tests/youtube.no-transcript.live.test.ts
+SUMMARIZE_LIVE_TESTS=1 pnpm -C apps/chrome-extension exec playwright test --project=chromium tests/youtube-local.live.spec.ts
+```
+
 After building the extension, run `SUMMARIZE_LIVE_BROWSER_MEDIA=1 pnpm -C apps/chrome-extension exec playwright test tests/browser-media-local.live.spec.ts --project=chromium`. This downloads a public speech fixture and runs real MediaBunny decoding plus local Whisper inference for embedded and direct audio; no cloud transcription key is needed. Only the navigation documents are fixtures, not the media bytes or model output. Private media URLs remain rejected, and terminal extraction errors fail the test immediately rather than waiting for the success timeout.
 
 ## Z.AI

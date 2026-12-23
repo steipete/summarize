@@ -7,7 +7,7 @@ import {
   withTimeoutFallback,
 } from "./generate-text-shared.js";
 import type { LlmRequestOptions } from "./generate-text-types.js";
-import { parseGatewayStyleModelId, type LlmProvider } from "./model-id.js";
+import { parseModelForRequest, type LlmProvider } from "./model-id.js";
 import {
   getGatewayProviderProfile,
   isOpenAiCompatibleProvider,
@@ -202,7 +202,7 @@ export async function streamTextWithContext({
   forceChatCompletions,
   requestOptions,
 }: StreamTextWithContextArgs): Promise<StreamTextResult> {
-  const parsed = parseGatewayStyleModelId(modelId);
+  const parsed = parseModelForRequest(modelId, anthropicBaseUrlOverride);
   validateOpenAiRequestOptions(parsed.provider, parsed.model, requestOptions);
   const providerProfile = getGatewayProviderProfile(parsed.provider);
   if (!supportsStreaming(parsed.provider)) {
