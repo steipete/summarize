@@ -1,3 +1,4 @@
+import { Parser } from "htmlparser2";
 import { parseHTML } from "linkedom";
 
 const HEAD_CONTENT_TAGS = new Set([
@@ -13,12 +14,49 @@ const HEAD_CONTENT_TAGS = new Set([
   "title",
 ]);
 
+const MAX_HTML_LENGTH = 8 * 1024 * 1024;
+const MAX_HTML_DEPTH = 256;
+const MAX_HTML_NODES = 100_000;
+
+// Count tokens with LinkeDOM's parser settings before allocating a DOM for Readability.
+function checkHtmlStructure(source: string): void {
+  let nodes = 0;
+  let depth = 0;
+  function countNode() {
+    if (++nodes > MAX_HTML_NODES) {
+      throw new RangeError("HTML document exceeds the node limit");
+    }
+  }
+  new Parser(
+    {
+      onopentag() {
+        countNode();
+        if (++depth > MAX_HTML_DEPTH) {
+          throw new RangeError("HTML document exceeds the nesting limit");
+        }
+      },
+      onclosetag() {
+        depth--;
+      },
+      onprocessinginstruction: countNode,
+      ontext: countNode,
+      oncomment: countNode,
+      onattribute: countNode,
+    },
+    { lowerCaseAttributeNames: false, decodeEntities: true },
+  ).end(source);
+}
+
 export function parseHtmlDocument(html: string, url?: string): Document {
+  if (html.length > MAX_HTML_LENGTH) {
+    throw new RangeError("HTML document exceeds the input length limit");
+  }
   // LinkeDOM treats fragments as the document element; Readability requires normal body ancestry.
   const prolog = inspectProlog(html);
   const source = /^<html(?:\s|>)/i.test(html.slice(prolog.contentOffset))
     ? html
     : `<!doctype html><html>${removeDoctype(html, prolog.doctypeRange)}</html>`;
+  checkHtmlStructure(source);
   const pageUrl = url ? new URL(url) : null;
   const document = parseHTML(source, pageUrl ? { location: pageUrl } : undefined)
     .document as unknown as Document;
