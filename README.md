@@ -44,6 +44,26 @@ summarize status
 summarize "https://en.wikipedia.org/wiki/Llama" --cli codex --length short
 ```
 
+That turns 5,300 words into 133:
+
+```text
+The llama (Lama glama) is a domesticated South American camelid descended mainly from
+wild guanacos. Long central to Andean life, it has supplied transport, meat, fiber,
+fertilizer, and cultural symbolism since pre-Columbian times; as a pack animal, it can
+carry roughly 25-30% of its body weight for 8-13 km. Its camelid ancestors originated in
+North America, migrated south about three million years ago, and later disappeared from
+North America.
+
+Llamas are intelligent, social herd animals with soft, low-lanolin wool, three-
+compartment stomachs adapted to coarse food, and long intestines that conserve water.
+They communicate through humming, alarm calls, posture, and spitting, though "spitting
+at a human is a rare thing" when they are properly raised. Beyond farming, llamas serve
+as livestock guardians and therapy animals, while their unusual antibodies have drawn
+medical research interest.
+```
+
+<sub>Actual output. Source: [Wikipedia](https://en.wikipedia.org/wiki/Llama), CC BY-SA 4.0.</sub>
+
 The default `auto` model chooses among configured providers. See the [quickstart](docs/quickstart.md) for files, media and JSON output.
 
 ### Languages
@@ -69,8 +89,6 @@ The [localization guide](docs/localization.md) covers locale selection, translat
 | Video slides                 | Scene-based frames, optional OCR, and timestamped output               |
 
 Use `--extract` when you only need clean content, `--json` for a stable automation envelope, and `--slides` for video frames. The [command reference](docs/commands/index.md) documents every flag.
-
-![Summarize CLI screenshot](docs/assets/summarize-cli.png)
 
 ## Browser extension
 
