@@ -37,6 +37,7 @@ Quickstart:
 
 Firefox notes:
 
+- The Firefox build requests the DNS permission to check linked pages before fetching them. Direct mode requires public addresses for every name it resolves. If Firefox hides the destination of a redirect, use the final URL or the daemon. Firefox can resolve the name again when connecting. The daemon pins connections to the checked addresses.
 - Sidebar UX differs from Chrome’s side panel (persistent sidebar instead of slide-in panel).
 - Firefox loading is smoke-tested with Mozilla `web-ext`; Playwright page-level Firefox tests remain diagnostic-only. See `apps/chrome-extension/tests/README-firefox.md`.
 - Compatibility details: `apps/chrome-extension/docs/firefox.md`.

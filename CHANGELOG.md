@@ -2,6 +2,7 @@
 
 ## 0.31.2 - Unreleased
 
+- Firefox: use the browser DNS permission to check link addresses in Direct mode.
 - Transcripts: check public addresses for linked captions, feeds and media on each request and redirect.
 - Media: download embedded files directly. Pass playlist URLs directly to use yt-dlp.
 - Downloads: stop reading pages and feeds above 32 MiB and apply the existing file size limit while streaming.

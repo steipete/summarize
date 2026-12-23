@@ -100,7 +100,7 @@ export default defineConfig({
         ...(browser === "firefox" ? [] : ["offscreen" as const]),
         ...(browser === "firefox" ? [] : ["sidePanel" as const]),
         "webNavigation",
-        ...(browser === "firefox" ? [] : ["webRequest" as const]),
+        ...(browser === "firefox" ? ["dns" as const] : ["webRequest" as const]),
         "scripting",
         ...(browser !== "firefox" && process.env.SUMMARIZE_EXTENSION_DEBUGGER === "1"
           ? (["debugger"] as const)

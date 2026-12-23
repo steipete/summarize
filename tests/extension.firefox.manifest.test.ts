@@ -17,6 +17,7 @@ describe("firefox extension manifest", () => {
     expect(permissions).not.toContain("userScripts");
     expect(permissions).not.toContain("debugger");
     expect(permissions).not.toContain("windows");
+    expect(permissions).toContain("dns");
     expect(manifest.optional_permissions).toEqual(["userScripts"]);
 
     const commands = manifest.commands as Record<string, unknown> | undefined;
@@ -43,6 +44,7 @@ describe("firefox extension manifest", () => {
     expect(permissions).not.toContain("userScripts");
     expect(permissions).not.toContain("debugger");
     expect(permissions).not.toContain("windows");
+    expect(permissions).not.toContain("dns");
     expect(manifest.optional_permissions).toEqual(["nativeMessaging", "userScripts"]);
     expect(manifest.minimum_chrome_version).toBe("120");
   });
