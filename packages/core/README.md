@@ -9,7 +9,11 @@ The content entry point also exports DNS-pinned network helpers. `fetchWithDnsPi
 
 The network guard revalidates every followed redirect and cancels discarded redirect bodies. Same-origin redirects retain request options and credentials; origin changes strip explicit authorization and cookie headers, including changes of scheme or port. Manual redirects remain available for the caller to consume.
 
-Caption tracks, linked podcast feeds and media downloaded by the transcript providers use the network guard. For these requests, use native fetch or a custom transport that honors pinned addresses. Register such a transport with `markFetchAsDnsPinned` and use `readDnsPinnedAddresses` to obtain the validated addresses for each request. The original page request still uses the supplied fetch function.
+The CLI, daemon and `createLinkPreviewClient` allow captions, feeds and media from the exact private origin you supply (private IP, localhost or a `.local` host). Other origins must be public. The final page URL resolves relative links, but only the original scheme, host and port determine which private origin is allowed.
+
+Use native fetch or a custom transport that honors pinned addresses. Register such a transport with `markFetchAsDnsPinned` and use `readDnsPinnedAddresses` to obtain the validated addresses for each request. Following hostname redirects or fetching linked resources by hostname requires a transport with DNS pinning.
+
+For offline rendering, supply a trusted callback such as `fetch: (url, init) => renderer.fetch(url, init)`. Bound methods named `fetch` follow native DNS rules. Any callback that makes network requests must honor `redirect: "manual"`, including for IP literals. The library checks returned redirects and rejects responses marked as already redirected.
 
 The `@steipete/summarize-core/processes` entry point provides `signalTrackedProcess(child, signal)` for stopping one tracked command and its process tree, alongside `terminateTrackedProcesses(signal)` for all tracked commands. Use the per-command helper for deadlines so sibling work continues.
 

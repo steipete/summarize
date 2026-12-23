@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { createInputUrlFetch } from "@steipete/summarize-core/content";
 import { hasEngineErrorCode } from "../engine/errors.js";
 import { executeUrlFlow, type UrlFlowResult } from "../run/flows/url/flow.js";
 import type { UrlFlowContext } from "../run/flows/url/types.js";
@@ -52,10 +53,11 @@ export async function resolveInitialUrlInput({
 }): Promise<{ input: RoutedInput; rawUrlInput: RawUrlInput | null }> {
   if (input.kind !== "input-url") return { input, rawUrlInput: null };
 
+  const fetchImpl = ctx.io.urlFetch ?? createInputUrlFetch(ctx.io.fetch, input.url);
   const route = await resolveUrlAssetRoute({
     url: input.url,
     isYoutubeUrl,
-    fetchImpl: ctx.io.urlFetch ?? ctx.io.fetch,
+    fetchImpl,
     timeoutMs: ctx.flags.timeoutMs,
     detectUnknownAssetUrls: false,
   });
@@ -71,7 +73,7 @@ export async function resolveInitialUrlInput({
     emitLoading(input, emit);
     const acquired = await acquireRemoteAssetInput({
       url: input.url,
-      fetchImpl: ctx.io.urlFetch ?? ctx.io.fetch,
+      fetchImpl,
       timeoutMs: ctx.flags.timeoutMs,
     });
     if (acquired) {
@@ -116,10 +118,11 @@ export async function executeUrlWithAssetFallback({
     if (!rawUrlInput || !hasEngineErrorCode(error, "ASSET_LIKE_HTML_FETCH")) throw error;
 
     emitLoading(rawUrlInput, emit);
+    const fetchImpl = ctx.io.urlFetch ?? createInputUrlFetch(ctx.io.fetch, rawUrlInput.url);
     const fallbackRoute = await resolveUrlAssetRoute({
       url: rawUrlInput.url,
       isYoutubeUrl,
-      fetchImpl: ctx.io.urlFetch ?? ctx.io.fetch,
+      fetchImpl,
       timeoutMs: ctx.flags.timeoutMs,
       detectUnknownAssetUrls: true,
       assumeAsset: true,
@@ -135,7 +138,7 @@ export async function executeUrlWithAssetFallback({
     if (fallbackRoute === "asset" || (fallbackRoute === "video" && request.slides)) {
       const acquired = await acquireRemoteAssetInput({
         url: rawUrlInput.url,
-        fetchImpl: ctx.io.urlFetch ?? ctx.io.fetch,
+        fetchImpl,
         timeoutMs: ctx.flags.timeoutMs,
       });
       if (acquired) {

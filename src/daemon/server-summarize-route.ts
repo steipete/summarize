@@ -19,7 +19,7 @@ import {
   toExtractOnlySlidesPayload,
 } from "./server-summarize-execution.js";
 import { parseSummarizeRequest } from "./server-summarize-request.js";
-import { assertDaemonUrlFetchAllowed, createDaemonUrlFetchGuard } from "./url-fetch-guard.js";
+import { createDaemonInputFetch } from "./url-fetch-guard.js";
 
 export async function handleSummarizeRoute({
   req,
@@ -64,13 +64,12 @@ export async function handleSummarizeRoute({
   let summarizeUrlFetchImpl: typeof fetch | null = null;
   if (urlFetchNeeded) {
     try {
-      await assertDaemonUrlFetchAllowed(request.pageUrl);
+      summarizeUrlFetchImpl = await createDaemonInputFetch(fetchImpl, request.pageUrl);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       json(res, 400, { ok: false, error: message }, cors);
       return true;
     }
-    summarizeUrlFetchImpl = createDaemonUrlFetchGuard(fetchImpl);
   }
 
   const {

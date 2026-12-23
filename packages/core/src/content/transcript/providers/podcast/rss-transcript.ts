@@ -1,5 +1,5 @@
 import type { TranscriptSegment } from "../../../link-preview/types.js";
-import type { NetworkLookup } from "../../../network-guard.js";
+import { NetworkAddressError, type NetworkLookup } from "../../../network-guard.js";
 import { parseJsonTranscript, parseVttTranscript } from "../../parse.js";
 import { createTranscriptResourceFetch } from "../resource-fetch.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
@@ -36,6 +36,7 @@ export async function tryFetchTranscriptFromFeedXml({
   const normalizedTarget = episodeTitle ? normalizeLooseTitle(episodeTitle) : null;
   if (episodeTitle !== null && !normalizedTarget) return null;
 
+  const failures = new Set<string>();
   for (const item of items) {
     if (normalizedTarget) {
       const title = extractItemTitle(item);
@@ -79,14 +80,14 @@ export async function tryFetchTranscriptFromFeedXml({
       };
     } catch (error) {
       if (normalizedTarget) {
-        notes.push(
-          `RSS <podcast:transcript> fetch failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return null;
+        failures.add(error instanceof Error ? error.message : String(error));
+        break;
       }
+      if (error instanceof NetworkAddressError && failures.size < 3) failures.add(error.message);
     }
   }
 
+  for (const failure of failures) notes.push(`RSS <podcast:transcript> fetch failed: ${failure}`);
   return null;
 }
 

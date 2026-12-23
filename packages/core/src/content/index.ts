@@ -31,6 +31,7 @@ export { fetchWithDnsPinnedAddresses } from "./dns-pinned-fetch.js";
 export { readResponseBytesWithLimit } from "./response-limit.js";
 export {
   assertNetworkTargetAllowed,
+  createInputUrlFetch,
   createNetworkGuardedFetch,
   type NetworkGuardOptions,
   type NetworkLookup,

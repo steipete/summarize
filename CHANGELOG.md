@@ -4,7 +4,7 @@
 
 - Web pages: update sanitize-html to 2.19.0 to avoid slow URL cleanup and keep escaping intact when discarding nested frames.
 - Firefox: use the browser DNS permission to check link addresses in Direct mode.
-- Transcripts: check public addresses for linked captions, feeds and media on each request and redirect.
+- Transcripts: allow linked captions, feeds and media on the original private origin. Check other destinations and redirects for public addresses.
 - Media: download embedded files directly. Pass playlist URLs directly to use yt-dlp.
 - Downloads: stop reading pages and feeds above 32 MiB and apply the existing file size limit while streaming.
 - Daemon: replace settings atomically and verify file permissions on POSIX systems.

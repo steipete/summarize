@@ -61,6 +61,7 @@ export const fetchTranscript = async (
     return !transcriptionCapabilities.canTranscribe
       ? buildMissingTranscriptionProviderResult({
           attemptedProviders,
+          notes,
           metadata: { provider: "podcast", reason: "missing_transcription_keys" },
         })
       : null;
