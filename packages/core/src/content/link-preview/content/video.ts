@@ -74,6 +74,7 @@ export function detectPrimaryVideoDetailsFromHtml(
 ): PrimaryVideoDetection | null {
   if (isLoomVideoUrl(url)) return null;
   const document = parseHtmlDocument(html);
+  if (!document) return null;
 
   const ogVideo = pickMetaContent(
     document,

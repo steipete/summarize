@@ -8,7 +8,6 @@ import {
   MIN_METADATA_DESCRIPTION_CHARACTERS,
   READABILITY_RELATIVE_THRESHOLD,
 } from "./constants.js";
-import { extractJsonLdContent } from "./jsonld.js";
 import { composePageContent, resolvePageMedia, type PageExtractionContext } from "./page-media.js";
 import { extractMetadataFromFirecrawl, extractMetadataFromHtml } from "./parsers.js";
 import { isPodcastHost, isPodcastLikeJsonLdType } from "./podcast-utils.js";
@@ -52,7 +51,10 @@ export async function buildResultFromFirecrawl(
     return null;
   }
 
-  const jsonLd = payload.html ? extractJsonLdContent(payload.html) : null;
+  const htmlMetadata = payload.html
+    ? extractMetadataFromHtml(payload.html, url)
+    : { title: null, description: null, siteName: null, jsonLd: null, mediaPage: false };
+  const { jsonLd, mediaPage } = htmlMetadata;
   const isPodcastJsonLd = isPodcastLikeJsonLdType(jsonLd?.type);
 
   const media = await resolvePageMedia(
@@ -61,10 +63,7 @@ export async function buildResultFromFirecrawl(
     extractionStartedAt,
     Boolean(payload.html),
   );
-  const { video, transcriptResolution } = media;
-  const htmlMetadata = payload.html
-    ? extractMetadataFromHtml(payload.html, url)
-    : { title: null, description: null, siteName: null };
+  const { video } = media;
   const metadata = extractMetadataFromFirecrawl(payload.metadata ?? null);
 
   const title = pickFirstText([jsonLd?.title, metadata.title, htmlMetadata.title]);
@@ -77,13 +76,21 @@ export async function buildResultFromFirecrawl(
 
   const descriptionCandidate = description ? normalizeForPrompt(description) : "";
   const preferDescription =
+    !(
+      media.transcriptResolution.source === "embedded" &&
+      normalizedMarkdown.length >= MIN_HTML_CONTENT_CHARACTERS
+    ) &&
     descriptionCandidate.length >= MIN_METADATA_DESCRIPTION_CHARACTERS &&
     (isPodcastJsonLd ||
       isPodcastHost(url) ||
       normalizedMarkdown.length < MIN_HTML_CONTENT_CHARACTERS ||
       descriptionCandidate.length >= normalizedMarkdown.length * READABILITY_RELATIVE_THRESHOLD);
   const baseCandidate = preferDescription ? descriptionCandidate : normalizedMarkdown;
-  const { baseContent, contentSections, embeddedVideo } = composePageContent(baseCandidate, media);
+  const { baseContent, contentSections, embeddedVideo, transcriptResolution } = composePageContent(
+    baseCandidate,
+    media,
+    { mediaPage, articleText: normalizedMarkdown },
+  );
   if (baseContent.length === 0) {
     firecrawlDiagnostics.notes = appendNote(
       firecrawlDiagnostics.notes,
@@ -100,6 +107,7 @@ export async function buildResultFromFirecrawl(
   );
 
   const isVideoOnly =
+    media.mode !== "off" &&
     !transcriptResolution.text &&
     normalizedMarkdown.length < MIN_HTML_CONTENT_CHARACTERS &&
     video !== null;

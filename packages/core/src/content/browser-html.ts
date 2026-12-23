@@ -3,6 +3,36 @@ import {
   decodeHtmlEntities,
   normalizeForPrompt,
 } from "./link-preview/content/cleaner.js";
+import {
+  applySectionContentBudget,
+  captionMode,
+  selectEmbeddedVideoContent,
+} from "./link-preview/content/utils.js";
+export { MIN_HTML_CONTENT_CHARACTERS } from "./link-preview/content/constants.js";
+export { EMBEDDED_VIDEO_ARTICLE_THRESHOLD } from "./link-preview/content/utils.js";
+export { readStructuredMetadata } from "./link-preview/content/jsonld.js";
+export { formatTimestampMs } from "./transcript/timestamps.js";
+
+export function selectBrowserCaptionMode(article: string, transcript: string, mediaPage: boolean) {
+  return captionMode("auto", mediaPage, article, transcript);
+}
+
+export function combineBrowserMedia(
+  article: string,
+  transcript: string,
+  maxChars: number,
+  mode: ReturnType<typeof selectBrowserCaptionMode>,
+) {
+  if (mode === "prefer") return null;
+  const { contentSections } = selectEmbeddedVideoContent({
+    articleContent: article,
+    transcriptText: transcript,
+    mode,
+  });
+  return contentSections
+    ? applySectionContentBudget(contentSections, maxChars)
+    : applyContentBudget(article, maxChars);
+}
 
 export type BrowserHtmlContent = {
   url: string;

@@ -1,4 +1,11 @@
 import { Readability } from "@mozilla/readability";
+import {
+  EMBEDDED_VIDEO_ARTICLE_THRESHOLD,
+  formatTimestampMs,
+  readStructuredMetadata,
+  selectBrowserCaptionMode,
+} from "@steipete/summarize-core/content/browser-html";
+import { shouldPreferUrlMode } from "@steipete/summarize-core/content/url";
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { ALWAYS_ON_CONTENT_SCRIPT_EXCLUDE_MATCHES } from "../lib/content-script-matches";
 import { resolveMediaDurationSecondsFromData } from "../lib/media-duration";
@@ -63,6 +70,37 @@ function isYouTubeWatchPage() {
   return /(^|\.)youtube\.com$/i.test(location.hostname) && location.pathname === "/watch";
 }
 
+// Use cues the browser has already loaded without changing playback or track selection.
+function readLoadedCaptions(
+  available: TextTrack[],
+  maxChars: number,
+  article: string,
+  mediaPage: boolean,
+) {
+  const tracks = available.filter((track) => track.cues?.length);
+  const cues = (tracks.find((track) => track.language.toLowerCase().startsWith("en")) ?? tracks[0])
+    ?.cues;
+  if (!cues || typeof VTTCue === "undefined") return null;
+  let text = "";
+  let timedText = "";
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i];
+    if (!(cue instanceof VTTCue)) continue;
+    const line = cue.getCueAsHTML().textContent?.trim();
+    if (!line) continue;
+    text += (text ? "\n" : "") + line;
+    timedText += (timedText ? "\n" : "") + `[${formatTimestampMs(cue.startTime * 1000)}] ${line}`;
+    if (text.length > Math.max(EMBEDDED_VIDEO_ARTICLE_THRESHOLD, maxChars)) break;
+  }
+  return text
+    ? {
+        ...clampText(text, maxChars),
+        timed: clampText(timedText, maxChars),
+        mode: selectBrowserCaptionMode(article, text, mediaPage),
+      }
+    : null;
+}
+
 function resolveMediaDurationSeconds(): number | null {
   const metaDuration = document.querySelector('meta[itemprop="duration"]')?.getAttribute("content");
   const uiDuration = document.querySelector(".ytp-time-duration")?.textContent?.trim();
@@ -71,10 +109,12 @@ function resolveMediaDurationSeconds(): number | null {
   return resolveMediaDurationSecondsFromData({ metaDuration, uiDuration, videoDuration });
 }
 
+const YOUTUBE_IFRAME_PATTERNS = [
+  /youtube\.com\/embed\//i,
+  /youtu\.be\//i,
+  /youtube-nocookie\.com\/embed\//i,
+];
 const VIDEO_IFRAME_PATTERNS = [
-  /youtube\.com/i,
-  /youtu\.be/i,
-  /youtube-nocookie\.com/i,
   /player\.vimeo\.com/i,
   /vimeo\.com\/video/i,
   /player\.twitch\.tv/i,
@@ -101,12 +141,12 @@ function hasEmbeddedFrame(patterns: RegExp[]): boolean {
   return frames.some((frame) => patterns.some((pattern) => pattern.test(frame.src)));
 }
 
-function detectMediaInfo(): { hasVideo: boolean; hasAudio: boolean; hasCaptions: boolean } {
+function detectMediaInfo(hasPlayerTracks: boolean) {
   const hasVideoTag = Boolean(document.querySelector("video"));
   const hasAudioTag = Boolean(document.querySelector("audio"));
-  const hasCaptions = Boolean(
-    document.querySelector('track[kind="captions"], track[kind="subtitles"]'),
-  );
+  const hasCaptions =
+    hasPlayerTracks ||
+    Boolean(document.querySelector('track[kind="captions"], track[kind="subtitles"]'));
   const hasOgVideo = hasMetaTag([
     'meta[property="og:video"]',
     'meta[property="og:video:url"]',
@@ -124,11 +164,14 @@ function detectMediaInfo(): { hasVideo: boolean; hasAudio: boolean; hasCaptions:
     'meta[name="og:audio:url"]',
     'meta[name="og:audio:secure_url"]',
   ]);
-  const hasVideoEmbed = hasEmbeddedFrame(VIDEO_IFRAME_PATTERNS);
+  const youtubeEmbed = hasEmbeddedFrame(YOUTUBE_IFRAME_PATTERNS);
+  const hasVideoEmbed = youtubeEmbed || hasEmbeddedFrame(VIDEO_IFRAME_PATTERNS);
   const hasAudioEmbed = hasEmbeddedFrame(AUDIO_IFRAME_PATTERNS);
   const hasVideo = hasVideoTag || hasOgVideo || hasVideoEmbed;
   const hasAudio = hasAudioTag || hasOgAudio || hasAudioEmbed;
-  return { hasVideo, hasAudio, hasCaptions };
+  const primary =
+    (hasVideo || hasAudio || hasCaptions) && readStructuredMetadata(document).mediaPage;
+  return { hasVideo, hasAudio, hasCaptions, primary, youtubeEmbed };
 }
 
 async function extract(maxChars: number, inputMode?: "page" | "video"): Promise<ExtractResponse> {
@@ -136,7 +179,23 @@ async function extract(maxChars: number, inputMode?: "page" | "video"): Promise<
     const url = location.href;
     const title = document.title || null;
     const mediaDurationSeconds = resolveMediaDurationSeconds();
-    const media = detectMediaInfo();
+    const players = Array.from(document.querySelectorAll<HTMLMediaElement>("audio,video"));
+    const primaryVideo = findBestVideo();
+    const playerTracks = players
+      .map((player) => ({
+        player,
+        tracks: Array.from(player.textTracks ?? []).filter(
+          (track) => track.kind === "captions" || track.kind === "subtitles",
+        ),
+      }))
+      .filter(({ tracks }) => tracks.length > 0)
+      .sort(
+        ({ player: a }, { player: b }) =>
+          Number(b === primaryVideo) - Number(a === primaryVideo) ||
+          Number(a.paused) - Number(b.paused) ||
+          (b.duration || 0) - (a.duration || 0),
+      );
+    const media = detectMediaInfo(playerTracks.length > 0);
     if (inputMode === "video" && isYouTubeWatchPage()) {
       const transcript = await extractYouTubePageTranscript(maxChars, false);
       if (transcript.ok) {
@@ -155,6 +214,18 @@ async function extract(maxChars: number, inputMode?: "page" | "video"): Promise<
     const reader = new Readability(cloned, { keepClasses: false });
     const parsed = reader.parse();
     const raw = parsed?.textContent?.trim() || document.body?.innerText?.trim() || "";
+    let captions = null;
+    if (inputMode !== "page" && !isYouTubeWatchPage()) {
+      for (const { tracks } of playerTracks) {
+        captions = readLoadedCaptions(
+          tracks,
+          maxChars,
+          raw,
+          media.primary || shouldPreferUrlMode(url),
+        );
+        if (captions) break;
+      }
+    }
     if (!raw) {
       if (mediaDurationSeconds || media.hasVideo || media.hasAudio || media.hasCaptions) {
         return {
@@ -163,6 +234,7 @@ async function extract(maxChars: number, inputMode?: "page" | "video"): Promise<
           title,
           text: "",
           truncated: false,
+          captions,
           mediaDurationSeconds,
           media,
         };
@@ -176,6 +248,7 @@ async function extract(maxChars: number, inputMode?: "page" | "video"): Promise<
       title: parsed?.title?.trim() || title,
       text: clamped.text,
       truncated: clamped.truncated,
+      captions,
       mediaDurationSeconds,
       media,
     };

@@ -1,6 +1,6 @@
 import { build } from "vite";
 
-// npm consumers do not inherit the workspace overrides for LinkeDOM's parser.
+// npm consumers do not inherit the workspace patches for Readability and domutils.
 await build({
   configFile: false,
   publicDir: false,

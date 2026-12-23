@@ -28,8 +28,20 @@ export type ExtractResponse =
       title: string | null;
       text: string;
       truncated: boolean;
+      captions?: {
+        text: string;
+        truncated: boolean;
+        timed: { text: string; truncated: boolean };
+        mode: "off" | "prefer" | "both";
+      } | null;
       mediaDurationSeconds?: number | null;
-      media?: { hasVideo: boolean; hasAudio: boolean; hasCaptions: boolean } | null;
+      media?: {
+        hasVideo: boolean;
+        hasAudio: boolean;
+        hasCaptions: boolean;
+        primary?: boolean;
+        youtubeEmbed?: boolean;
+      } | null;
     }
   | { ok: false; error: string };
 

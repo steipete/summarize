@@ -87,6 +87,7 @@ export async function fetchXiaoyuzhouTranscript(
 
 export function extractXiaoyuzhouOgAudioUrl(html: string): string | null {
   const document = parseHtmlDocument(html);
+  if (!document) return null;
   try {
     const meta = document.querySelector('meta[property="og:audio"]');
     const candidate = (meta?.getAttribute("content") ?? "").trim();

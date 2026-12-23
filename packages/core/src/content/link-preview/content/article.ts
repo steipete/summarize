@@ -1,7 +1,7 @@
 import sanitizeHtml from "sanitize-html";
 import { parseHtmlDocument } from "../../html-document.js";
-import { decodeHtmlEntities, normalizeForPrompt } from "./cleaner.js";
-import { nonTextTags, stripHiddenHtml } from "./visibility.js";
+import { decodeHtmlEntities, escapeHtml, normalizeForPrompt } from "./cleaner.js";
+import { extractVisibleTextWithoutDom, nonTextTags, stripHiddenHtml } from "./visibility.js";
 
 const MIN_SEGMENT_LENGTH = 30;
 
@@ -29,7 +29,9 @@ const articleTags = [
 ];
 
 export function sanitizeHtmlForMarkdownConversion(html: string): string {
-  return sanitizeHtml(stripHiddenHtml(html), {
+  const visible = stripHiddenHtml(html);
+  if (visible === null) return escapeHtml(extractVisibleTextWithoutDom(html));
+  return sanitizeHtml(visible, {
     allowedTags: [...articleTags, "a"],
     allowedAttributes: { a: ["href"] },
     nonTextTags,
@@ -53,7 +55,9 @@ export function collectSegmentsFromHtml(
   options?: { preserveShortSegments?: boolean },
 ): string[] {
   const minimumSegmentLength = options?.preserveShortSegments ? 1 : MIN_SEGMENT_LENGTH;
-  const sanitized = sanitizeHtml(stripHiddenHtml(html), {
+  const visible = stripHiddenHtml(html);
+  if (visible === null) return [];
+  const sanitized = sanitizeHtml(visible, {
     allowedTags: articleTags,
     allowedAttributes: {},
     nonTextTags,
@@ -61,6 +65,7 @@ export function collectSegmentsFromHtml(
   });
 
   const document = parseHtmlDocument(sanitized);
+  if (!document) return [];
   const segments: string[] = [];
 
   for (const element of document.querySelectorAll("h1,h2,h3,h4,h5,h6,li,p,blockquote,pre")) {
@@ -90,7 +95,9 @@ export function collectSegmentsFromHtml(
 }
 
 export function extractPlainText(html: string): string {
-  const stripped = sanitizeHtml(stripHiddenHtml(html), {
+  const visible = stripHiddenHtml(html);
+  if (visible === null) return extractVisibleTextWithoutDom(html);
+  const stripped = sanitizeHtml(visible, {
     allowedTags: [],
     allowedAttributes: {},
     nonTextTags,

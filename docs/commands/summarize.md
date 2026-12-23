@@ -56,7 +56,7 @@ Without input, `summarize` prints concise help and exits with status `1`. Use `s
 : `auto`, `transcript`, `understand`. `understand` prefers vision/video understanding when supported.
 
 `--embedded-video <mode>`
-: `auto`, `off`, `prefer`, `both`. Controls embedded YouTube handling on regular web pages: `off` keeps the article text only, `prefer` favors the video transcript, `both` combines labeled article + transcript sections. Default `auto` — uses only high-confidence primary embeds. See [Website mode](../website.md).
+: `auto`, `off`, `prefer`, `both`. Controls embedded YouTube videos and HTML audio and video caption tracks. Use `off` for the article only, `prefer` for the transcript or `both` for labeled article and transcript sections. See [Website mode](../website.md) for the default `auto` behavior.
 
 `--timestamps`
 : Include timestamps in transcripts when available.

@@ -1,32 +1,103 @@
 import { describe, expect, it } from "vitest";
 import {
-  parseHtmlDocument,
+  parseHtmlDocument as tryParseHtmlDocument,
   serializeHtmlDocument,
 } from "../packages/core/src/content/html-document.js";
+import { createLinkPreviewClient } from "../packages/core/src/content/link-preview/client.js";
 import { extractReadabilityFromHtml } from "../packages/core/src/content/link-preview/content/readability.js";
+
+function parseHtmlDocument(source: string): Document {
+  const document = tryParseHtmlDocument(source);
+  if (!document) throw new Error("Expected a DOM for this fixture");
+  return document;
+}
 
 describe("HTML document adapter", () => {
   it("applies the element depth limit to the parsed structure, including the fragment root", () => {
     const article = "<section>".repeat(255) + "Text" + "</section>".repeat(255);
     expect(parseHtmlDocument(article).body.textContent).toBe("Text");
-    expect(() => parseHtmlDocument(`<main>${article}</main>`)).toThrow(/nesting limit/);
+    expect(tryParseHtmlDocument(`<main>${article}</main>`)).toBeNull();
   });
 
-  it("counts the doctype, elements, attributes, text and comments before building a DOM", () => {
-    // 99,996 tokens plus three for the last paragraph, one for html and one for the doctype.
-    const rows = '<p class="entry">Text<!--note--></p>'.repeat(24_999);
-    const html = `<!doctype html><html>${rows}<p class="entry">Last</p></html>`;
-    expect(() => parseHtmlDocument(html)).toThrow(/node limit/);
+  it("accepts over 150,000 tokens and 8 MiB at normal depth", () => {
+    const rows = `<p class="entry">${"Text ".repeat(45)}<!--note--></p>`.repeat(37_500);
+    const document = parseHtmlDocument(`<article>${rows}<p>Last</p></article>`);
+    expect(document.querySelectorAll("p")).toHaveLength(37_501);
+    expect(document.body.textContent).toMatch(/Last$/);
   });
 
-  it("rejects oversized source strings before parsing", () => {
-    expect(() => parseHtmlDocument(" ".repeat(8 * 1024 * 1024 + 1))).toThrow(/input length limit/);
+  it("keeps short sibling paragraphs in order as Readability moves them", async () => {
+    const intro = `<article><p>${"A substantial opening paragraph. ".repeat(40)}</p></article>`;
+    const siblings = Array.from({ length: 10_000 }, (_, i) => `<p>Line ${i}.</p>`).join("");
+    const result = await extractReadabilityFromHtml(intro + siblings);
+    expect(result?.text.match(/Line \d+\./g)).toHaveLength(10_000);
+    expect(result?.text).toMatch(/Line 9999\.$/);
+  });
+
+  it.each([
+    ["nested divs", "<div>".repeat(5_000), "</div>".repeat(5_000)],
+    ["unclosed formatting", "<p><font>".repeat(3_000), ""],
+    ["extreme depth", "<div>".repeat(100_000), "</div>".repeat(100_000)],
+  ])("extracts visible text from %s without building a DOM", async (_, start, end) => {
+    const html = `<body>${start}<p>Still &amp; here</p><div hidden><div>Hidden</div>also hidden</div>
+      <script>noise</script><span aria-hidden="TRUE">Secret</span><input hidden><svg/>
+      <div style="display&#58; none">Invisible</div><p>Last paragraph</p>${end}`;
+    const client = createLinkPreviewClient({
+      fetch: async () => new Response(html, { headers: { "content-type": "text/html" } }),
+    });
+    expect(tryParseHtmlDocument(html)).toBeNull();
+    const result = await client.fetchLinkContent("https://example.com", { cacheMode: "bypass" });
+    expect(result.content).toBe("Still & here\nLast paragraph");
+    expect(result.transcriptSource).toBeNull();
   });
 
   it("ignores tag-like text inside raw text elements when counting nesting", () => {
     const html = `<script>${"<section>".repeat(300)}</script><p>Visible</p>`;
     expect(parseHtmlDocument(html).body.textContent).toBe("Visible");
   });
+
+  it("resumes visible text at implied paragraph and list item ends", async () => {
+    const html = `${"<div>".repeat(500)}<p hidden>Draft<p>Published text<ul><li hidden>Skip<ul><li>Nested</li></ul><li>Visible</ul>
+    <table><tbody hidden><tr><td>Noise</table><p>After table`;
+    const client = createLinkPreviewClient({
+      fetch: async () => new Response(html, { headers: { "content-type": "text/html" } }),
+    });
+    const result = await client.fetchLinkContent("https://example.com");
+    expect(result.content).toBe("Published text\nVisible\nAfter table");
+  });
+
+  it("does not scan malformed comments before the depth fallback", async () => {
+    const html = "<section>".repeat(500) + "Visible paragraph" + "<!--".repeat(30_000);
+    const client = createLinkPreviewClient({
+      fetch: async () => new Response(html, { headers: { "content-type": "text/html" } }),
+    });
+    expect((await client.fetchLinkContent("https://example.com")).content).toBe(
+      "Visible paragraph",
+    );
+  });
+
+  it("ignores unmatched closes and unwinds omitted descendants in hidden paragraphs", async () => {
+    const html =
+      "<div>".repeat(500) +
+      "<p hidden>Draft</br>Private<select><option>Hidden</select><div>Published article</div>";
+    const client = createLinkPreviewClient({
+      fetch: async () => new Response(html, { headers: { "content-type": "text/html" } }),
+    });
+    expect((await client.fetchLinkContent("https://example.com")).content).toBe(
+      "Published article",
+    );
+  });
+
+  it.each(["blockquote", "details", "figcaption"])(
+    "closes a hidden paragraph at the end of its %s",
+    async (tag) => {
+      const html = `${"<div>".repeat(500)}<${tag}><p hidden><em>Draft</em><br>Still hidden</${tag}><span>Published text</span>`;
+      const client = createLinkPreviewClient({
+        fetch: async () => new Response(html, { headers: { "content-type": "text/html" } }),
+      });
+      expect((await client.fetchLinkContent("https://example.com")).content).toBe("Published text");
+    },
+  );
 
   it("preserves textarea character references when serialized content is parsed again", () => {
     const original = parseHtmlDocument("<textarea>&amp;copy;</textarea>");

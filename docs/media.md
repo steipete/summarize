@@ -15,7 +15,7 @@ read_when:
 
 ## Transcript resolution order
 
-1. Embedded captions (VTT/JSON) when available.
+1. Embedded captions (VTT/JSON) when available. [Website mode](website.md) describes when the article, captions or both appear in the result.
 2. yt-dlp download + transcription (Groq first; then ONNX/local whisper.cpp; then AssemblyAI/Gemini/OpenAI/FAL/Deepgram fallback).
 3. YouTube only: Android VR direct audio + the same transcription chain when yt-dlp is missing or fails.
 
@@ -86,6 +86,8 @@ If you see `Unable to extract initial state`, upgrade `yt-dlp`. Stock 2026.10.21
 ## Chrome extension behavior
 
 - When media is detected on a page, the Summarize button gains a dropdown caret (Page/Video or Page/Audio).
+- The panel keeps readable page text for articles containing clips. It uses caption cues already loaded by the browser and adds substantial, distinct transcripts to articles. It infers media mode for media pages and short descriptions. Selecting Page keeps the page text.
+- In daemon mode the panel can check an unloaded caption track through URL extraction. It keeps the browser article if the check fails or returns only a clip.
 - Selecting Video/Audio forces URL mode + transcript-first extraction for that run only.
 - Selection is not stored.
 - Chrome Browser mode transcribes fetchable direct and embedded media in bounded MediaBunny/WebCodecs chunks with browser-cached multilingual Whisper Tiny. YouTube prefers active-player/watch-page direct audio, then Android VR, buffered direct audio, and captured SABR.

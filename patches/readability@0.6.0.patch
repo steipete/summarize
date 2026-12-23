@@ -1,0 +1,43 @@
+diff --git a/Readability.js b/Readability.js
+--- a/Readability.js
++++ b/Readability.js
+@@ -1427,5 +1427,5 @@
+       // Keep potential top candidate's parent node to try to get text direction of it later.
+       parentOfTopCandidate = topCandidate.parentNode;
+-      var siblings = parentOfTopCandidate.children;
++      var siblings = Array.from(parentOfTopCandidate.children);
+-
++
+       for (var s = 0, sl = siblings.length; s < sl; s++) {
+@@ -1495,12 +1495,3 @@
+           articleContent.appendChild(sibling);
+-          // Fetch children again to make it compatible
+-          // with DOM parsers without live collection support.
+-          siblings = parentOfTopCandidate.children;
+-          // siblings is a reference to the children array, and
+-          // sibling is removed from the array when we call appendChild().
+-          // As a result, we must revisit this index since the nodes
+-          // have been shifted.
+-          s -= 1;
+-          sl -= 1;
+         }
+       }
+@@ -2549,4 +2540,7 @@
+           Array.from(this.DIV_TO_P_ELEMS)
+         );
+-        var textDensity = this._getTextDensity(node, textishTags);
++        var hasText = contentLength > 0 && this._someNode(
++          this._getAllNodesWithTag(node, textishTags),
++          child => this._getInnerText(child, true).length > 0
++        );
+         var isFigureChild = this._hasAncestorTag(node, "figure");
+@@ -2595,7 +2589,7 @@
+             );
+           }
+-          if (img === 0 && textDensity === 0) {
++          if (img === 0 && !hasText) {
+             errs.push(
+-              `No useful content. (img=${img}, textDensity=${textDensity})`
++              `No useful content. (img=${img}, textDensity=0)`
+             );
+           }

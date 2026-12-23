@@ -1,8 +1,9 @@
 import { resolveTranscriptForLink } from "../../transcript/index.js";
+import { shouldPreferUrlMode } from "../../url.js";
 import type { LinkPreviewDeps } from "../deps.js";
 import type { FirecrawlDiagnostics } from "../types.js";
-import type { FetchLinkContentOptions } from "./types.js";
-import { selectBaseContent, selectEmbeddedVideoContent } from "./utils.js";
+import type { FetchLinkContentOptions, TranscriptResolution } from "./types.js";
+import { captionMode, selectBaseContent, selectEmbeddedVideoContent } from "./utils.js";
 import { detectPrimaryVideoDetailsFromHtml, resolveEmbeddedYoutubeDecision } from "./video.js";
 import { refreshYoutubeSourceMetrics } from "./youtube-source-metrics.js";
 
@@ -48,6 +49,7 @@ export async function resolvePageMedia(
     transcriptVideoDownload: context.transcriptVideoDownload,
     cacheMode: context.cacheMode,
     embeddedMediaUrl: embeddedYoutube.shouldUse ? embeddedYoutube.detection?.video.url : null,
+    ...(mode === "off" ? { skipEmbeddedMedia: true } : {}),
   });
   if (refreshMetrics && html !== null) {
     await refreshYoutubeSourceMetrics({
@@ -60,13 +62,65 @@ export async function resolvePageMedia(
       startedAtMs,
     });
   }
-  return { video, mode, embeddedYoutube, transcriptResolution };
+  return {
+    video,
+    mode,
+    embeddedYoutube,
+    transcriptResolution,
+    preferMedia: context.mediaTranscriptMode === "prefer",
+    isMediaUrl: shouldPreferUrlMode(url),
+  };
+}
+
+function withoutCaptions({ diagnostics }: TranscriptResolution): TranscriptResolution {
+  return {
+    text: null,
+    source: null,
+    diagnostics: diagnostics && { ...diagnostics, provider: null, textProvided: false },
+  };
 }
 
 export function composePageContent(
   articleContent: string,
-  { mode, embeddedYoutube, transcriptResolution }: Awaited<ReturnType<typeof resolvePageMedia>>,
+  {
+    mode,
+    embeddedYoutube,
+    transcriptResolution,
+    preferMedia,
+    isMediaUrl,
+    video,
+  }: Awaited<ReturnType<typeof resolvePageMedia>>,
+  { mediaPage, articleText }: { mediaPage: boolean; articleText: string },
 ) {
+  if (transcriptResolution.source === "embedded" && transcriptResolution.text) {
+    const choice = captionMode(
+      mode === "auto" && preferMedia ? "prefer" : mode,
+      isMediaUrl || mediaPage,
+      articleText,
+      transcriptResolution.text,
+    );
+    const selection = selectEmbeddedVideoContent({
+      articleContent,
+      transcriptText: transcriptResolution.text,
+      transcriptSegments: transcriptResolution.segments,
+      mode: choice,
+    });
+    return {
+      ...selection,
+      transcriptResolution:
+        choice === "off" ? withoutCaptions(transcriptResolution) : transcriptResolution,
+      embeddedVideo: {
+        mode,
+        detected: true,
+        used: choice !== "off",
+        url: video?.url ?? null,
+        source: "track" as const,
+        confidence: null,
+        composition: selection.composition,
+        notes: null,
+      },
+    };
+  }
   const selection =
     embeddedYoutube.shouldUse && embeddedYoutube.detection
       ? selectEmbeddedVideoContent({
@@ -78,6 +132,7 @@ export function composePageContent(
         })
       : null;
   return {
+    transcriptResolution,
     baseContent:
       selection?.baseContent ??
       selectBaseContent(articleContent, transcriptResolution.text, transcriptResolution.segments),

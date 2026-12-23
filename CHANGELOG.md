@@ -2,7 +2,8 @@
 
 ## 0.31.1 - Unreleased
 
-- Security: ship the HTML parser with patched domutils and limit HTML size, nesting and node count before building a document.
+- Security: bundle the HTML parser with patched domutils. Keep large articles and specifications readable, and fall back to visible text above 256 levels of nesting.
+- Web pages: keep articles when an embedded clip has short captions. Combine substantial transcripts with the article and honor explicit media choices in the CLI, daemon and browser extension.
 
 ## 0.31.0 - 2026-12-23
 

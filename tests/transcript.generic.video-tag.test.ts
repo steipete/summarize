@@ -179,30 +179,33 @@ describe("generic transcript provider (video tag fallback)", () => {
     });
   });
 
-  it("preserves Loom identity when HTML contains an incidental YouTube embed", async () => {
-    fetchTranscriptWithYtDlp.mockClear();
-    const loomUrl = "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f";
+  it.each([false, true])(
+    "preserves Loom identity with incidental YouTube embeds (skip=%s)",
+    async (skipEmbeddedMedia) => {
+      fetchTranscriptWithYtDlp.mockClear();
+      const loomUrl = "https://www.loom.com/share/ef3224a48a084371bd6d766ee81f083f";
 
-    await resolveTranscriptForLink(
-      loomUrl,
-      '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>',
-      {
-        fetch,
-        scrapeWithFirecrawl: null,
-        apifyApiToken: null,
-        ytDlpPath: "/usr/bin/yt-dlp",
-        groqApiKey: null,
-        falApiKey: null,
-        openaiApiKey: "test",
-        transcriptCache: null,
-        resolveTwitterCookies: null,
-        onProgress: null,
-      },
-      { mediaTranscriptMode: "auto" },
-    );
+      await resolveTranscriptForLink(
+        loomUrl,
+        '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>',
+        {
+          fetch,
+          scrapeWithFirecrawl: null,
+          apifyApiToken: null,
+          ytDlpPath: "/usr/bin/yt-dlp",
+          groqApiKey: null,
+          falApiKey: null,
+          openaiApiKey: "test",
+          transcriptCache: null,
+          resolveTwitterCookies: null,
+          onProgress: null,
+        },
+        { mediaTranscriptMode: "auto", skipEmbeddedMedia },
+      );
 
-    expect(fetchTranscriptWithYtDlp).toHaveBeenCalledWith(
-      expect.objectContaining({ url: loomUrl, service: "generic", mediaKind: "video" }),
-    );
-  });
+      expect(fetchTranscriptWithYtDlp).toHaveBeenCalledWith(
+        expect.objectContaining({ url: loomUrl, service: "generic", mediaKind: "video" }),
+      );
+    },
+  );
 });
