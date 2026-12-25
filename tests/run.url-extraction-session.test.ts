@@ -177,6 +177,22 @@ describe("createUrlExtractionSession", () => {
     rememberSpeakerMappings.mockResolvedValue(undefined);
   });
 
+  it("reselects legacy caption-only extracts but reuses the new selection", async () => {
+    const ctx = createCtx();
+    const session = makeSession(ctx);
+    const url = "https://example.com/article";
+    const cached = { url, content: "Transcript:\nClip", transcriptSource: "embedded" };
+    ctx.cache.store.getJson.mockReturnValueOnce(cached);
+    await session.fetchWithCache(url);
+    expect(fetchLinkContentWithBirdTip).toHaveBeenCalledOnce();
+    ctx.cache.store.getJson.mockReturnValueOnce({
+      ...cached,
+      diagnostics: { embeddedVideo: { source: "track", composition: "transcript" } },
+    });
+    expect((await session.fetchWithCache(url)).content).toBe(cached.content);
+    expect(fetchLinkContentWithBirdTip).toHaveBeenCalledOnce();
+  });
+
   it("forwards ElevenLabs transcription credentials", () => {
     const ctx = createCtx();
     ctx.model.apiStatus.elevenlabsApiKey = "elevenlabs-key";

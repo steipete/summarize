@@ -1,3 +1,4 @@
+import { findCurrentAnthropicModel, resolveAnthropicAlias } from "@steipete/summarize-core/runtime";
 import { CliError } from "../locale.js";
 import { isGatewayProvider, type GatewayProvider } from "./provider-registry.js";
 
@@ -44,12 +45,9 @@ export function normalizeGatewayStyleModelId(raw: string): string {
   if (lower === "xai/grok-4.1-fast-non-reasoning") return "xai/grok-4-fast-non-reasoning";
 
   // Anthropic short aliases → versioned alias (e.g. claude-sonnet-4 → claude-sonnet-4-0)
-  const anthropicAlias = ANTHROPIC_MODEL_ALIASES[lower];
+  const anthropicName = lower.replace(/^anthropic\//, "");
+  const anthropicAlias = resolveAnthropicAlias(lower) ?? ANTHROPIC_MODEL_ALIASES[anthropicName];
   if (anthropicAlias) return `anthropic/${anthropicAlias}`;
-  const anthropicPrefixed = lower.startsWith("anthropic/")
-    ? ANTHROPIC_MODEL_ALIASES[lower.slice("anthropic/".length)]
-    : null;
-  if (anthropicPrefixed) return `anthropic/${anthropicPrefixed}`;
 
   const slash = trimmed.indexOf("/");
   if (slash === -1) {
@@ -57,7 +55,8 @@ export function normalizeGatewayStyleModelId(raw: string): string {
     // Use lowercase for provider detection, but preserve original model casing.
     if (lower.startsWith("grok-")) return `xai/${trimmed}`;
     if (lower.startsWith("gemini-")) return `google/${trimmed}`;
-    if (lower.startsWith("claude-")) return `anthropic/${trimmed}`;
+    if (lower.startsWith("claude-") || findCurrentAnthropicModel(trimmed))
+      return `anthropic/${trimmed}`;
     return `openai/${trimmed}`;
   }
 
@@ -81,4 +80,12 @@ export function parseGatewayStyleModelId(raw: string): ParsedModelId {
   const provider = canonical.slice(0, slash) as LlmProvider;
   const model = canonical.slice(slash + 1);
   return { provider, model, canonical };
+}
+
+// A provider-prefixed name can denote a deployment on a custom endpoint.
+export function parseModelForRequest(raw: string, anthropicBaseUrl?: string | null): ParsedModelId {
+  const parsed = parseGatewayStyleModelId(raw);
+  if (parsed.provider !== "anthropic") return parsed;
+  const model = resolveAnthropicAlias(parsed.model, anthropicBaseUrl);
+  return model ? { provider: "anthropic", model, canonical: `anthropic/${model}` } : parsed;
 }

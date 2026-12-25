@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DAEMON_CONFIG_DIR, DAEMON_CONFIG_FILENAME, DAEMON_PORT_DEFAULT } from "./constants.js";
@@ -176,13 +176,6 @@ export async function writeDaemonConfig({
 }): Promise<string> {
   const configPath = resolveDaemonConfigPath(env);
   const dir = path.dirname(configPath);
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  await fs.chmod(dir, 0o700).catch(() => {
-    // Best effort: Windows and some filesystems do not support POSIX modes.
-  });
-  await fs.chmod(configPath, 0o600).catch(() => {
-    // Tighten existing files before rewriting secrets; ignore first install.
-  });
   const primaryToken = normalizeDaemonToken(config.token);
   const tokens = normalizeDaemonTokens(
     Array.isArray(config.tokens) ? [primaryToken, ...config.tokens] : [primaryToken],
@@ -195,12 +188,28 @@ export async function writeDaemonConfig({
     env: config.env ?? {},
     installedAt: config.installedAt ?? new Date().toISOString(),
   };
-  await fs.writeFile(configPath, `${JSON.stringify(payload, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  await fs.chmod(configPath, 0o600).catch(() => {
-    // Best effort: Windows and some filesystems do not support POSIX modes.
-  });
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") {
+    await fs.chmod(dir, 0o700);
+    if (((await fs.stat(dir)).mode & 0o777) !== 0o700) {
+      throw new Error("Daemon config directory requires mode 0700");
+    }
+  }
+  const temporaryPath = `${configPath}.${randomUUID()}.tmp`;
+  const file = await fs.open(temporaryPath, "wx", 0o600);
+  try {
+    try {
+      if (process.platform !== "win32" && ((await file.stat()).mode & 0o777) !== 0o600) {
+        throw new Error("Daemon config file requires mode 0600");
+      }
+      await file.writeFile(`${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    } finally {
+      await file.close();
+    }
+    await fs.rename(temporaryPath, configPath);
+  } catch (error) {
+    await fs.unlink(temporaryPath).catch(() => {});
+    throw error;
+  }
   return configPath;
 }

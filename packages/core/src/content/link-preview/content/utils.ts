@@ -6,6 +6,7 @@ import {
   normalizeCandidate,
   normalizeForPrompt,
 } from "./cleaner.js";
+import { MIN_HTML_CONTENT_CHARACTERS } from "./constants.js";
 import {
   DEFAULT_CACHE_MODE,
   DEFAULT_TIMEOUT_MS,
@@ -20,7 +21,7 @@ import {
 
 const WWW_PREFIX_PATTERN = /^www\./i;
 const TRANSCRIPT_LINE_SPLIT_PATTERN = /\r?\n/;
-const EMBEDDED_VIDEO_ARTICLE_THRESHOLD = 2000;
+export const EMBEDDED_VIDEO_ARTICLE_THRESHOLD = 2000;
 
 function resolveMediaDurationSecondsFromTranscriptMetadata(
   metadata: Record<string, unknown> | null | undefined,
@@ -126,6 +127,35 @@ function normalizeTranscriptContent(
   return normalized.length > 0 ? normalized : null;
 }
 
+export function captionMode(
+  mode: EmbeddedVideoMode,
+  mediaPage: boolean,
+  article: string,
+  transcript: string,
+): Exclude<EmbeddedVideoMode, "auto"> {
+  if (mode !== "auto") return mode;
+  if (article.length < MIN_HTML_CONTENT_CHARACTERS) return "prefer";
+  if (mediaPage && article.length < EMBEDDED_VIDEO_ARTICLE_THRESHOLD) return "prefer";
+  if (transcript.length < 1_000) return mediaPage ? "prefer" : "off";
+  const prose = article.replace(/\s+/g, " ");
+  const captions = transcript.replace(/\s+/g, " ");
+  if (prose.includes(captions)) return "off";
+  // Descriptive transcripts interleave speech with descriptions of visuals.
+  // Sample cues across the recording so a shared introduction isn't enough.
+  if (mediaPage && prose.length - captions.length < EMBEDDED_VIDEO_ARTICLE_THRESHOLD) {
+    const cues = transcript.split("\n").filter((line) => line.length >= 20);
+    if (cues.length >= 10) {
+      let matches = 0;
+      for (let i = 0; i < 10; i++) {
+        const cue = cues[Math.floor((i * (cues.length - 1)) / 9)];
+        if (cue && prose.includes(cue)) matches++;
+      }
+      if (matches >= 8) return "prefer";
+    }
+  }
+  return "both";
+}
+
 export function selectEmbeddedVideoContent({
   articleContent,
   transcriptText,
@@ -137,7 +167,7 @@ export function selectEmbeddedVideoContent({
   transcriptText: string | null;
   transcriptSegments?: TranscriptResolution["segments"];
   mode: EmbeddedVideoMode;
-  videoUrl: string;
+  videoUrl?: string;
 }): {
   baseContent: string;
   contentSections: FinalizationArguments["contentSections"];
@@ -145,7 +175,7 @@ export function selectEmbeddedVideoContent({
 } {
   const normalizedArticle = normalizeForPrompt(articleContent);
   const normalizedTranscript = normalizeTranscriptContent(transcriptText, transcriptSegments);
-  if (!normalizedTranscript) {
+  if (mode === "off" || !normalizedTranscript) {
     return { baseContent: normalizedArticle, contentSections: null, composition: "article" };
   }
 
@@ -163,7 +193,10 @@ export function selectEmbeddedVideoContent({
 
   const contentSections = [
     { heading: "Article", content: normalizedArticle },
-    { heading: `Embedded video transcript (${videoUrl})`, content: normalizedTranscript },
+    {
+      heading: videoUrl ? `Embedded video transcript (${videoUrl})` : "Embedded media transcript",
+      content: normalizedTranscript,
+    },
   ];
   return {
     baseContent: joinSections(contentSections),
@@ -306,7 +339,7 @@ function joinSections(sections: Array<{ heading: string; content: string }>): st
   return sections.map((section) => `${section.heading}:\n${section.content}`).join("\n\n");
 }
 
-function applySectionContentBudget(
+export function applySectionContentBudget(
   sections: Array<{ heading: string; content: string }>,
   maxCharacters: number,
 ) {

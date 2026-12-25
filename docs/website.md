@@ -12,12 +12,14 @@ Use this for non-YouTube URLs.
 
 ## What it does
 
-- Fetches the page HTML.
+- The CLI and daemon read up to 32 MiB per page or feed and 50 MiB per remote file. They count bytes after decompression and stop the download if it exceeds the limit. For larger pages, save the article as text and use stdin.
 - Extracts the article and normalizes it into clean text.
 - If extraction looks blocked or too thin, it can retry via Firecrawl (Markdown).
   - Firecrawl applies to non-YouTube URLs only; YouTube URLs use the `--youtube` transcript path instead.
 - If a page is effectively “video-only”, it may treat it as a video input (see `--video-mode`).
 - A high-confidence primary YouTube embed is captioned automatically. Substantial pages combine labeled article and transcript sections; lightweight embed pages remain transcript-first.
+- For HTML audio and video tracks, captions take priority on media pages and pages with fewer than 200 characters of article text. Podcast hosts, Open Graph and JSON-LD media types, and a player with a dedicated transcript section help identify media pages. Article metadata takes precedence over a clip described in the same structured data.
+- On other pages the article comes first. A separate embedded transcript section follows when the captions contain at least 1,000 characters and the article does not already contain that transcript. Media pages also keep show notes of at least 2,000 characters alongside a distinct transcript of at least 1,000 characters. Short clips, such as a national anthem in an encyclopedia article, stay out of the result.
 - `--embedded-video off|prefer|both` forces article-only, transcript-only, or combined handling. `auto` ignores ordinary YouTube links and ambiguous multiple embeds.
 - `--video-mode transcript` prefers embedded media transcripts on pages with audio/video (captions → yt-dlp/Whisper fallback).
 - For Markdown, the default `readability` mode extracts the article HTML before conversion. In summary mode the converter can use a configured model, with local MarkItDown as a fallback. [Extract mode](extract-only.md#markdown-conversion) requires `--markdown-mode llm` for model conversion.

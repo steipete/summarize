@@ -34,6 +34,7 @@ type YtDlpTranscriptResult = {
 
 type YtDlpRequest = {
   ytDlpPath: string | null;
+  embeddedFetch?: typeof fetch;
   transcription?: Partial<TranscriptionConfig> | null;
   env?: Record<string, string | undefined>;
   groqApiKey?: string | null;
@@ -55,6 +56,7 @@ type YtDlpRequest = {
 
 export const fetchTranscriptWithYtDlp = async ({
   ytDlpPath,
+  embeddedFetch,
   transcription,
   env,
   groqApiKey,
@@ -86,8 +88,8 @@ export const fetchTranscriptWithYtDlp = async ({
     deepgramApiKey,
   });
 
-  const localFileInput = resolveLocalDirectMediaSource(url, mediaKind);
-  if (!ytDlpPath && !localFileInput) {
+  const localFileInput = embeddedFetch ? null : resolveLocalDirectMediaSource(url, mediaKind);
+  if (!ytDlpPath && !localFileInput && !embeddedFetch) {
     return {
       text: null,
       provider: null,
@@ -121,6 +123,9 @@ export const fetchTranscriptWithYtDlp = async ({
   try {
     acquiredMedia = await acquireYtDlpMedia({
       ytDlpPath,
+      embedded: embeddedFetch
+        ? { fetch: embeddedFetch, maxBytes: effectiveTranscription.remoteMediaMaxBytes }
+        : undefined,
       url,
       service,
       mediaKind,
@@ -193,7 +198,10 @@ export const fetchTranscriptWithYtDlp = async ({
     return {
       text: null,
       provider: null,
-      error: wrapError("yt-dlp failed to download audio", error),
+      error: wrapError(
+        embeddedFetch ? "Embedded media download failed" : "yt-dlp failed to download audio",
+        error,
+      ),
       notes,
     };
   } finally {

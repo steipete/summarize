@@ -42,6 +42,7 @@ export function isBlockedRedditThreadHtml(inputUrl: string, html: string): boole
   if (!redditUrl) return false;
 
   const document = parseHtmlDocument(html, redditUrl.href);
+  if (!document) return false;
   const threadId = redditThreadId(redditUrl);
   if (
     document.querySelector(
@@ -101,6 +102,7 @@ export function normalizeOldRedditThreadHtml(
   if (!redditUrl) return null;
 
   const document = parseHtmlDocument(html, redditUrl.href);
+  if (!document) return null;
   const threadId = redditThreadId(redditUrl);
   if (!threadId) return null;
   const post = document.querySelector(

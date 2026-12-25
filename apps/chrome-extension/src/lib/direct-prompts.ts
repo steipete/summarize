@@ -4,9 +4,14 @@ import {
   SUMMARY_LENGTH_TO_TOKENS,
   type SummaryLength,
 } from "@steipete/summarize-core/prompts";
-import type { AgentMessage as Message, AgentTool as Tool } from "@steipete/summarize-core/runtime";
+import {
+  anthropicSummaryTokenBudget,
+  type AgentMessage as Message,
+  type AgentTool as Tool,
+} from "@steipete/summarize-core/runtime";
 import { hasDebuggerCapability } from "./automation-capabilities";
-import type { Settings } from "./settings";
+import { resolveDirectModel } from "./direct-provider/config";
+import { getProviderSettings, type Settings } from "./settings";
 
 export const DIRECT_SUMMARY_SYSTEM_PROMPT =
   "You are Summarize. Return only the requested Markdown summary. Follow all source-grounding and formatting instructions exactly.";
@@ -24,7 +29,11 @@ export function resolveDirectMaxTokens(settings: Settings): number {
       return Math.max(16, Math.floor(Number(match[1]) * multiplier));
     }
   }
-  return SUMMARY_LENGTH_TO_TOKENS[resolveDirectSummaryLength(settings.length)];
+  const tokens = SUMMARY_LENGTH_TO_TOKENS[resolveDirectSummaryLength(settings.length)];
+  const { provider, model } = resolveDirectModel(settings.model, getProviderSettings(settings));
+  return provider === "anthropic" || provider === "openrouter"
+    ? anthropicSummaryTokenBudget(model, tokens, provider === "openrouter")
+    : tokens;
 }
 
 export function buildDirectSummaryPrompt(options: {

@@ -56,7 +56,7 @@ Without input, `summarize` prints concise help and exits with status `1`. Use `s
 : `auto`, `transcript`, `understand`. `understand` prefers vision/video understanding when supported.
 
 `--embedded-video <mode>`
-: `auto`, `off`, `prefer`, `both`. Controls embedded YouTube handling on regular web pages: `off` keeps the article text only, `prefer` favors the video transcript, `both` combines labeled article + transcript sections. Default `auto` — uses only high-confidence primary embeds. See [Website mode](../website.md).
+: `auto`, `off`, `prefer`, `both`. Controls embedded YouTube videos and HTML audio and video caption tracks. Use `off` for the article only, `prefer` for the transcript or `both` for labeled article and transcript sections. See [Website mode](../website.md) for the default `auto` behavior.
 
 `--timestamps`
 : Include timestamps in transcripts when available.
@@ -127,7 +127,7 @@ Without input, `summarize` prints concise help and exits with status `1`. Use `s
 : Use a logged-in CLI provider: `claude`, `gemini`, `codex`, `agent`, `openclaw`, `opencode`, `copilot`, `agy`, `pi`, `devin`, `grok`. Equivalent to `--model cli/<provider>`. Without a value: enable CLI providers in auto-selection.
 
 `--thinking <effort>`
-: Reasoning effort. `none`, `low`, `medium`, `high`, `xhigh`, `max` (GPT-6 models). Aliases: `off`, `min`, `med`, `mid`, `x-high`, `extra-high`. Affects reasoning-capable models on the dispatched provider (OpenAI, Anthropic Claude 4+, pi CLI).
+: Reasoning effort. `none`, `low`, `medium`, `high`, `xhigh`, `max` (GPT-6 and current Claude models). Claude Opus and Sonnet 5.6 require adaptive thinking. Use `low` for minimal reasoning. Aliases: `off`, `min`, `med`, `mid`, `x-high`, `extra-high`. Affects reasoning-capable models on the dispatched provider (OpenAI, Anthropic Claude 4+, pi CLI).
 
 `--service-tier <tier>`
 : OpenAI service tier. `default`, `fast`, `priority`, `flex`. Maps to `service_tier` on the request.

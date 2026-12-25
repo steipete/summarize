@@ -37,6 +37,7 @@ Quickstart:
 
 Firefox notes:
 
+- The Firefox build requests the DNS permission to check linked pages before fetching them. Direct mode requires public addresses for every name it resolves. If Firefox hides the destination of a redirect, use the final URL or the daemon. Firefox can resolve the name again when connecting. The daemon pins connections to the checked addresses.
 - Sidebar UX differs from Chrome’s side panel (persistent sidebar instead of slide-in panel).
 - Firefox loading is smoke-tested with Mozilla `web-ext`; Playwright page-level Firefox tests remain diagnostic-only. See `apps/chrome-extension/tests/README-firefox.md`.
 - Compatibility details: `apps/chrome-extension/docs/firefox.md`.
@@ -80,7 +81,7 @@ The CLI runs `--slides --extract` on NASA’s silent animation. The panel’s te
   - Enable “Extended logging” in Advanced settings for full pipeline traces.
 - Captionless YouTube transcription is slow on first use:
   - Chrome downloads and caches the multilingual Whisper Tiny model on demand.
-  - WebGPU is preferred; a slower WASM/CPU path is used when WebGPU is unavailable.
+  - Chrome checks for a usable WebGPU adapter before loading Whisper. If the browser exposes WebGPU without an adapter, the extension starts on the CPU with WebAssembly.
   - Offline model bundling and subscription/download workflows are not currently provided.
 - “Stream ended unexpectedly” / empty chat response:
   - The daemon likely stopped mid-stream. Restart it, then click “Try again”.

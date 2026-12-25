@@ -70,25 +70,21 @@ export const fetchTranscript = async (
 
   const shouldAttemptMediaTranscript =
     options.mediaTranscriptMode === "prefer" || (twitterStatus && hasEmbeddedMedia) || loomVideo;
-  const mediaUrl = shouldAttemptMediaTranscript
-    ? loomVideo
-      ? context.url
-      : (embedded?.mediaUrl ?? (isDirectMediaUrl(context.url) ? context.url : null))
-    : null;
-
-  if (
-    shouldAttemptMediaTranscript &&
-    (mediaUrl || embedded?.kind || isDirectMediaUrl(context.url) || loomVideo)
-  ) {
+  const linkedMedia = loomVideo ? null : embedded?.mediaUrl;
+  const useOriginalUrl =
+    loomVideo ||
+    isDirectMediaUrl(context.url) ||
+    (options.mediaTranscriptMode === "prefer" && embedded?.kind && !linkedMedia);
+  if (shouldAttemptMediaTranscript && (linkedMedia || useOriginalUrl)) {
+    const mediaUrl = linkedMedia ?? context.url;
     const result = await fetchDirectMediaTranscript({
-      url: mediaUrl ?? context.url,
+      url: mediaUrl,
+      fromPage: Boolean(linkedMedia),
       options,
       transcription,
       notes,
       attemptedProviders,
-      kind: loomVideo
-        ? "video"
-        : (embedded?.kind ?? inferDirectMediaKind(mediaUrl ?? context.url) ?? null),
+      kind: loomVideo ? "video" : (embedded?.kind ?? inferDirectMediaKind(mediaUrl) ?? null),
     });
     if (result) return result;
   }

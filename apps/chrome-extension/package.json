@@ -1,6 +1,6 @@
 {
   "name": "@steipete/summarize-chrome-extension",
-  "version": "0.17.1",
+  "version": "0.31.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -26,7 +26,7 @@
     "@steipete/summarize-core": "workspace:*",
     "googlevideo": "5.2.0",
     "markdown-it": "^15.1.0",
-    "mediabunny": "1.66.7",
+    "mediabunny": "1.66.8",
     "preact": "11.3.0"
   },
   "devDependencies": {

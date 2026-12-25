@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { fetchLinkContent } from "../packages/core/src/content/link-preview/content/index.js";

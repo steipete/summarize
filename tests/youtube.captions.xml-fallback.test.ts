@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it, vi } from "vitest";
 import { fetchTranscriptFromCaptionTracks } from "../packages/core/src/content/transcript/providers/youtube/captions.js";
 

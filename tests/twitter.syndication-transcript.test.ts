@@ -1,4 +1,6 @@
+import "./helpers/page-fetch.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { markFetchAsDnsPinned as pageFetch } from "../packages/core/src/content/fetch-capabilities.js";
 import { fetchLinkContent } from "../packages/core/src/content/link-preview/content/index.js";
 import type { LinkPreviewDeps } from "../packages/core/src/content/link-preview/deps.js";
 import type { TranscriptResolution } from "../packages/core/src/content/link-preview/types.js";
@@ -15,7 +17,7 @@ const tweetUrl = "https://x.com/example/status/123";
 function createDeps(): LinkPreviewDeps {
   return {
     env: {},
-    fetch: vi.fn(async () =>
+    fetch: pageFetch(async () =>
       Response.json({
         text: "A caption for the video.",
         user: { name: "Example", screen_name: "example" },
@@ -61,7 +63,8 @@ describe("Twitter Syndication transcript routing", () => {
       deps,
     );
 
-    expect(resolveTranscript).toHaveBeenCalledWith(tweetUrl, null, deps, {
+    const scopedDeps = { ...deps, fetch: expect.any(Function) };
+    expect(resolveTranscript).toHaveBeenCalledWith(tweetUrl, null, scopedDeps, {
       youtubeTranscriptMode: "auto",
       mediaTranscriptMode: "prefer",
       cacheMode: "bypass",

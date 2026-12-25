@@ -198,12 +198,7 @@ describe("daemon config", () => {
     await fs.chmod(configDir, 0o755);
     await fs.chmod(configPath, 0o644);
 
-    let modeDuringWrite: number | null = null;
-    const originalWriteFile = fs.writeFile;
-    const writeFileSpy = vi.spyOn(fs, "writeFile").mockImplementation(async (...args) => {
-      modeDuringWrite = (await fs.stat(configPath)).mode & 0o777;
-      return await originalWriteFile(...args);
-    });
+    const original = await fs.stat(configPath);
 
     const writtenPath = await writeDaemonConfig({
       env,
@@ -216,13 +211,30 @@ describe("daemon config", () => {
       },
     });
 
-    writeFileSpy.mockRestore();
-
     expect(writtenPath).toBe(configPath);
-    expect(modeDuringWrite).toBe(0o600);
+    expect((await fs.stat(writtenPath)).ino).not.toBe(original.ino);
     expect((await fs.stat(configDir)).mode & 0o777).toBe(0o700);
     expect((await fs.stat(writtenPath)).mode & 0o777).toBe(0o600);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "preserves settings when a mode change fails",
+    async () => {
+      const env = { HOME: mkdtempSync(path.join(tmpdir(), "summarize-daemon-config-")) };
+      const config = { token: "a".repeat(16), tokens: [], port: 2222, env: {} };
+      const configPath = await writeDaemonConfig({ env, config });
+      const chmod = vi.spyOn(fs, "chmod").mockRejectedValue(new Error("mode unavailable"));
+      try {
+        await expect(writeDaemonConfig({ env, config: { ...config, port: 3333 } })).rejects.toThrow(
+          "mode unavailable",
+        );
+        expect((await readDaemonConfig({ env }))?.port).toBe(2222);
+        expect(await fs.readdir(path.dirname(configPath))).toEqual([DAEMON_CONFIG_FILENAME]);
+      } finally {
+        chmod.mockRestore();
+      }
+    },
+  );
 
   describe("isAuthorizedDaemonToken", () => {
     const tokens = ["correct-horse-battery-staple", "another-valid-token"];

@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// These fixtures emulate whisper-cli directly, including its argv and stderr.
+vi.mock("../packages/core/src/transcription/windows-transcriber.js", async () => ({
+  spawnWindowsTranscriber: (await import("../packages/core/src/processes.js")).spawnTracked,
+}));
+
 describe("transcription/whisper local whisper.cpp", () => {
   beforeEach(() => {
     vi.stubEnv("SUMMARIZE_DISABLE_FFMPEG_WASM", "1");

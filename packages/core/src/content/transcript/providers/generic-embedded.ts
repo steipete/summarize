@@ -2,6 +2,7 @@ import { parseHtmlDocument } from "../../html-document.js";
 import type { TranscriptSegment } from "../../link-preview/types.js";
 import { isDirectMediaUrl } from "../../url.js";
 import { parseJsonTranscript, parseVttTranscript } from "../parse.js";
+import { createTranscriptResourceFetch } from "./resource-fetch.js";
 import { readTranscriptTextWithLimit } from "./response-size-limit.js";
 
 export type EmbeddedTrack = {
@@ -18,6 +19,7 @@ export type EmbeddedMedia = {
 
 export function detectEmbeddedMedia(html: string, baseUrl: string): EmbeddedMedia | null {
   const document = parseHtmlDocument(html);
+  if (!document) return null;
 
   const trackCandidates: EmbeddedTrack[] = [];
   for (const element of document.querySelectorAll(
@@ -63,7 +65,8 @@ export async function fetchCaptionTrack(
   includeSegments: boolean,
 ): Promise<{ text: string; segments: TranscriptSegment[] | null } | null> {
   try {
-    const res = await fetchImpl(track.url, {
+    const fetchResource = createTranscriptResourceFetch(fetchImpl);
+    const res = await fetchResource(track.url, {
       headers: { accept: "text/vtt,text/plain,application/json;q=0.9,*/*;q=0.8" },
     });
     if (!res.ok) {

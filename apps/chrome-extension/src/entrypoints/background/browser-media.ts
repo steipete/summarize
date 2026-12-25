@@ -7,7 +7,7 @@ import {
   type WrappedCanvas,
   UrlSource,
 } from "mediabunny";
-import { isPublicBrowserUrl } from "../../lib/browser-url-content";
+import { fetchBrowserResource, isPublicBrowserUrl } from "../../lib/browser-url-content";
 import { BrowserPcmAccumulator } from "./browser-media-audio";
 
 const MAX_BROWSER_MEDIA_BYTES = 128 * 1024 * 1024;
@@ -52,7 +52,7 @@ export async function fetchBrowserMediaWithLimit(
   init?: RequestInit,
   maxNonRangedBytes = MAX_BROWSER_MEDIA_BYTES,
 ): Promise<Response> {
-  const response = await fetchImpl(input, init);
+  const { response } = await fetchBrowserResource(fetchImpl, input, init);
   if (response.status !== 200 || !response.body) {
     return response;
   }
@@ -240,11 +240,7 @@ function createMediaUrlInput(
 ): Input {
   return new Input({
     source: new UrlSource(mediaUrl, {
-      fetchFn: (input, init) =>
-        fetchBrowserMediaWithLimit(fetchImpl, input, {
-          ...(init ?? {}),
-          targetAddressSpace: "public",
-        } as RequestInit & { targetAddressSpace: "public" }),
+      fetchFn: (input, init) => fetchBrowserMediaWithLimit(fetchImpl, input, init),
       getRetryDelay: (previousAttempts, error) =>
         error instanceof BrowserMediaLimitError ? null : previousAttempts < 2 ? 0.1 : null,
       maxCacheSize: BROWSER_MEDIA_URL_CACHE_BYTES,

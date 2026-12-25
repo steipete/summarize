@@ -41,7 +41,7 @@ export async function fetchXiaoyuzhouTranscript(
       throw new Error("Xiaoyuzhou episode page is missing a valid HTTPS og:audio URL");
     }
 
-    const audioFetch = createSameHostAudioFetch(flow.options.fetch, audioUrl);
+    const audioFetch = createSameHostAudioFetch(flow.fetchResource, audioUrl);
     await validateAudioResponse({
       fetchImpl: audioFetch,
       url: audioUrl,
@@ -87,6 +87,7 @@ export async function fetchXiaoyuzhouTranscript(
 
 export function extractXiaoyuzhouOgAudioUrl(html: string): string | null {
   const document = parseHtmlDocument(html);
+  if (!document) return null;
   try {
     const meta = document.querySelector('meta[property="og:audio"]');
     const candidate = (meta?.getAttribute("content") ?? "").trim();

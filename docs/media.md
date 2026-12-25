@@ -15,12 +15,15 @@ read_when:
 
 ## Transcript resolution order
 
-1. Embedded captions (VTT/JSON) when available.
+1. Embedded captions (VTT/JSON) when available. [Website mode](website.md) describes when the article, captions or both appear in the result.
 2. yt-dlp download + transcription (Groq first; then ONNX/local whisper.cpp; then AssemblyAI/Gemini/OpenAI/FAL/Deepgram fallback).
 3. YouTube only: Android VR direct audio + the same transcription chain when yt-dlp is missing or fails.
 
 ## CLI behavior
 
+- For a page or feed on a private IP address, localhost or a `.local` host, linked captions, feeds and media can use that same origin. The scheme, host and port must match the URL you supplied. Other destinations must be public. Summarize checks every redirect against the original input.
+- Summarize downloads embedded media files without yt-dlp, using the podcast downloader and its size limit. Audio conversion and duration checks accept self-contained audio and video files, including MP3, MP4, WebM, WAV, Ogg and FLAC. For playlists, supply a supported media URL directly to use yt-dlp.
+- With `--video-mode transcript`, a player without a file address can still use yt-dlp on the page URL you supplied. External downloaders manage their own network connections.
 - RSS and Atom feed URLs use the podcast/content pipeline rather than raw XML file handling. Published feed transcripts take precedence over media transcription; ordinary XML documents remain file inputs.
 - Podcast episode title matching preserves non-Latin letters and combining marks while ignoring case, punctuation, and Latin accents. Explicit titles without letters or numbers do not select an arbitrary RSS episode; feed requests without an episode title still use the first available transcript.
 - `--video-mode transcript` prefers transcript-first media handling even when a page has text.
@@ -37,6 +40,30 @@ read_when:
 - Remote transcription providers: `ASSEMBLYAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` / `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `FAL_KEY`, `DEEPGRAM_API_KEY` (plus `GROQ_API_KEY` before local/remote fallback). Gemini defaults to `gemini-2.5-flash`; override with `SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL`. Deepgram defaults to `nova-3`; override with `SUMMARIZE_DEEPGRAM_TRANSCRIPTION_MODEL`.
 - Gemini uses the Files API automatically for larger uploads.
 - FAL uploads and each AssemblyAI upload/submission have a ten-minute deadline that also covers reading response bodies. Their existing ten-minute processing allowance starts after upload (FAL) or submission (AssemblyAI), so uploading does not shorten transcription time.
+
+## Local transcription
+
+ONNX and `whisper.cpp` can process an entire recording in one run. A command may
+stay quiet until it finishes, so there is no default time limit on local inference.
+`--timeout` continues to apply to content fetching and LLM requests.
+
+If your transcriber reports progress, you can set
+`SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS=1800000` to stop it and its child
+processes after 30 minutes without output. Choose an interval longer than the
+longest expected pause, including model startup. ONNX output on stdout or stderr
+and `whisper.cpp` progress on stderr restart the timer. Leave the variable unset
+for a command that only prints a final transcript. Use a positive whole number
+of milliseconds up to 2147483647. Invalid values leave the limit disabled.
+
+On macOS and Linux, keep any wrapper and its workers in the same process
+group. A wrapper that starts a separate session must wait for its workers
+and manage their shutdown itself. Summarize can only signal its own group.
+
+On Windows, local transcription uses Windows PowerShell and a Job Object to
+keep track of workers after a launcher exits. Include PowerShell startup time
+when choosing the interval. Managed Windows hosts that restrict PowerShell
+to Constrained Language mode can run local transcription with the idle limit
+unset. If PowerShell cannot start, untimed commands launch directly as before.
 
 ## OpenAI transcription
 
@@ -86,6 +113,8 @@ If you see `Unable to extract initial state`, upgrade `yt-dlp`. Stock 2026.10.21
 ## Chrome extension behavior
 
 - When media is detected on a page, the Summarize button gains a dropdown caret (Page/Video or Page/Audio).
+- The panel keeps readable page text for articles containing clips. It uses caption cues already loaded by the browser and adds substantial, distinct transcripts to articles. It infers media mode for media pages and short descriptions. Selecting Page keeps the page text.
+- In daemon mode the panel can check an unloaded caption track through URL extraction. It keeps the browser article if the check fails or returns only a clip.
 - Selecting Video/Audio forces URL mode + transcript-first extraction for that run only.
 - Selection is not stored.
 - Chrome Browser mode transcribes fetchable direct and embedded media in bounded MediaBunny/WebCodecs chunks with browser-cached multilingual Whisper Tiny. YouTube prefers active-player/watch-page direct audio, then Android VR, buffered direct audio, and captured SABR.

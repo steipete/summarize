@@ -1,4 +1,5 @@
 import type { Context, Message } from "@earendil-works/pi-ai";
+import { findCurrentAnthropicModel } from "@steipete/summarize-core/runtime";
 import type { OpenAiReasoningEffort } from "./model-options.js";
 import { type Prompt, userTextAndImageMessage } from "./prompt.js";
 import {
@@ -6,7 +7,7 @@ import {
   openAiGpt6RequiresReasoning,
 } from "./providers/openai/request-options.js";
 import type { LlmTokenUsage } from "./types.js";
-import { normalizeTokenUsage } from "./usage.js";
+import { normalizeAnthropicUsage, normalizeTokenUsage } from "./usage.js";
 
 // i18n-ignore: Provider output used to classify retries and choose a fallback model.
 const EMPTY_SUMMARY = /empty summary/i;
@@ -238,10 +239,16 @@ export function streamUsageWithTimeout({
   result,
   timeoutMs,
 }: {
-  result: Promise<{ usage?: unknown }>;
+  result: Promise<{ api?: string; usage?: unknown }>;
   timeoutMs: number;
 }): Promise<LlmTokenUsage | null> {
-  const normalized = result.then((msg) => normalizeTokenUsage(msg.usage)).catch(() => null);
+  const normalized = result
+    .then((msg) =>
+      msg.api === "anthropic-messages"
+        ? normalizeAnthropicUsage(msg.usage)
+        : normalizeTokenUsage(msg.usage),
+    )
+    .catch(() => null);
   return withTimeoutFallback({
     promise: normalized,
     timeoutMs,
@@ -269,6 +276,8 @@ export function resolveEffectiveTemperature({
   reasoningEffort?: OpenAiReasoningEffort;
 }): number | undefined {
   if (typeof temperature !== "number") return undefined;
+  if (provider === "openai" && model.startsWith("anthropic/") && findCurrentAnthropicModel(model))
+    return undefined;
   if (isOpenAiGpt5Model(provider, model)) return undefined;
   if (provider === "openai" && isOpenAiGpt6ModelId(model)) {
     if (reasoningEffort !== "none" || openAiGpt6RequiresReasoning(model)) return undefined;

@@ -1,11 +1,37 @@
 # Changelog
 
-## 0.30.1 - Unreleased
+## 0.31.2 - Unreleased
 
-- Slides: keep captions that start at the next slide’s timestamp off the previous slide card.
+- Transcription: stop stalled ONNX downloads and clean up partial files. Set `SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS` to stop idle ONNX and whisper.cpp commands while allowing long, quiet recordings by default. Thanks @SebTardif.
+- Web pages: update sanitize-html to 2.19.0 to avoid slow URL cleanup and keep escaping intact when discarding nested frames.
+- Firefox: use the browser DNS permission to check link addresses in Direct mode.
+- Transcripts: allow linked captions, feeds and media on the original private origin. Check other destinations and redirects for public addresses.
+- Media: download embedded files directly. Pass playlist URLs directly to use yt-dlp.
+- Downloads: stop reading pages and feeds above 32 MiB and apply the existing file size limit while streaming.
+- Daemon: replace settings atomically and verify file permissions on POSIX systems.
+- Docs: update the GitHub Pages artifact upload action to 5.0.1. Thanks @dependabot.
+
+## 0.31.1 - 2026-12-23
+
+**Highlights:** Summaries of Wikipedia’s Austria article now cover the country instead of its national anthem. Pages with deeply nested HTML return their text in seconds instead of minutes. The published package includes a patched version of domutils that addresses six security advisories.
+
+- Web pages: keep articles when an embedded clip has short captions. Combine substantial transcripts with the article and honor explicit media choices in the CLI, daemon and browser extension.
+  Since 0.9.0, an embedded clip’s captions could replace the entire article. This also affected Wikipedia’s United States and Moon articles. Captions now take priority only when the media is the focus of the page or you explicitly request a transcript.
+- Security: bundle the HTML parser with patched domutils. Keep large articles and specifications readable, and fall back to visible text above 256 levels of nesting.
+
+## 0.31.0 - 2026-12-23
+
+**Highlights:** `claude` and `sonnet` now use Claude Sonnet 5.6, and `opus` uses Opus 5.6. A security fix keeps `--help` from printing private files. Chrome can transcribe audio even when WebGPU has no usable adapter.
+
+- Models: default to Claude Sonnet 5.6, add Opus 5.6, keep explicit 5.5 choices and account for Claude cache pricing in cost estimates.
+  To stay on 5.5, use `--model anthropic/claude-sonnet-5-5` or `--model anthropic/claude-opus-5-5`. Estimates include Haiku 5.5’s higher rate above 100,000 input tokens.
 - CLI: fix a bug where `--extract --prompt --help note.txt` could print private file contents instead of help. Reject missing or blank arguments before reading config while keeping dash-leading values such as `--prompt "- list the main points"` valid.
+- Chrome: start Whisper on the CPU when Chrome exposes WebGPU without a usable adapter.
 - CLI: return an error when `--force-summary` cannot get a summary, and keep `--json` output valid when automatic selection falls back to the input text.
 - CLI: identify piped summaries as stdin in JSON instead of reporting a deleted temporary file.
+- Chrome: show the original YouTube audio error when the fallback download also fails, without exposing signed media URLs.
+- Chrome: keep simultaneous background and sidepanel log writes from overwriting each other.
+- Slides: keep captions that start at the next slide’s timestamp off the previous slide card.
 - Docs: wrap long paths and URLs in tables so the localization and Ollama guides fit on narrow screens.
 - Security: update the extension linter to parse5 8.1.1 to address GHSA-wp8c-jm64-5g84.
 - Maintenance: update Markdown rendering in the extension and refresh Vite and Oxc tooling.

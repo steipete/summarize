@@ -8,7 +8,6 @@ import {
   MIN_READABILITY_CONTENT_CHARACTERS,
   READABILITY_RELATIVE_THRESHOLD,
 } from "./constants.js";
-import { extractJsonLdContent } from "./jsonld.js";
 import { composePageContent, resolvePageMedia, type PageExtractionContext } from "./page-media.js";
 import { extractMetadataFromHtml } from "./parsers.js";
 import { isPodcastHost, isPodcastLikeJsonLdType } from "./podcast-utils.js";
@@ -69,8 +68,7 @@ export async function buildResultFromHtmlDocument(
     throw new Error("Invalid YouTube video id in URL");
   }
 
-  const { title, description, siteName } = extractMetadataFromHtml(html, url);
-  const jsonLd = extractJsonLdContent(html);
+  const { title, description, siteName, jsonLd, mediaPage } = extractMetadataFromHtml(html, url);
   const mergedTitle = pickFirstText([jsonLd?.title, title]);
   const mergedDescription = pickFirstText([jsonLd?.description, description]);
   const isPodcastJsonLd = isPodcastLikeJsonLdType(jsonLd?.type);
@@ -96,8 +94,13 @@ export async function buildResultFromHtmlDocument(
   const preferReadabilityText = !preferReadabilityHtml && isReadable(readabilityText);
   const preferReadability = preferReadabilityHtml || preferReadabilityText;
   const effectiveNormalized = preferReadabilityText ? readabilityText : normalizedSegments;
+  const media = await resolvePageMedia(options, mediaHtml, extractionStartedAt);
   const descriptionCandidate = mergedDescription ? normalizeForPrompt(mergedDescription) : "";
   const preferDescription =
+    !(
+      media.transcriptResolution.source === "embedded" &&
+      effectiveNormalized.length >= MIN_HTML_CONTENT_CHARACTERS
+    ) &&
     descriptionCandidate.length >= MIN_METADATA_DESCRIPTION_CHARACTERS &&
     (isPodcastJsonLd ||
       isPodcastHost(url) ||
@@ -108,22 +111,16 @@ export async function buildResultFromHtmlDocument(
   const effectiveNormalizedWithDescription = preferDescription
     ? descriptionCandidate
     : effectiveNormalized;
-  const media = await resolvePageMedia(options, mediaHtml, extractionStartedAt);
-  const { video, transcriptResolution } = media;
+  const { video } = media;
 
   const youtubeDescription =
-    transcriptResolution.text === null ? extractYouTubeShortDescription(mediaHtml) : null;
+    media.transcriptResolution.text === null ? extractYouTubeShortDescription(mediaHtml) : null;
   let articleContent = youtubeDescription
     ? normalizeForPrompt(youtubeDescription)
     : effectiveNormalizedWithDescription;
   if (articleContent === normalizedSegments) {
     articleContent = stripLeadingTitle(articleContent, mergedTitle ?? title);
   }
-
-  const transcriptDiagnostics = ensureTranscriptDiagnostics(
-    transcriptResolution,
-    cacheMode ?? "default",
-  );
 
   const markdownDiagnostics: MarkdownDiagnostics = await (async () => {
     const unused = (notes: string | null): MarkdownDiagnostics => ({
@@ -167,9 +164,15 @@ export async function buildResultFromHtmlDocument(
     }
   })();
 
-  const { baseContent, contentSections, embeddedVideo } = composePageContent(articleContent, media);
+  const { baseContent, contentSections, embeddedVideo, transcriptResolution } = composePageContent(
+    articleContent,
+    media,
+    { mediaPage, articleText: effectiveNormalized },
+  );
   const isVideoOnly =
+    media.mode !== "off" &&
     !transcriptResolution.text &&
+    embeddedVideo.source !== "track" &&
     articleContent.length < MIN_HTML_CONTENT_CHARACTERS &&
     video !== null;
 
@@ -188,7 +191,7 @@ export async function buildResultFromHtmlDocument(
       strategy: "html",
       firecrawl: firecrawlDiagnostics,
       markdown: markdownDiagnostics,
-      transcript: transcriptDiagnostics,
+      transcript: ensureTranscriptDiagnostics(transcriptResolution, cacheMode ?? "default"),
       embeddedVideo,
     },
   });

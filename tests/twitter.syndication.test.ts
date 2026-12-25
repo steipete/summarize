@@ -1,4 +1,6 @@
+import "./helpers/page-fetch.js";
 import { describe, expect, it, vi } from "vitest";
+import { markFetchAsDnsPinned as pageFetch } from "../packages/core/src/content/fetch-capabilities.js";
 import { fetchLinkContent } from "../packages/core/src/content/link-preview/content/index.js";
 import { toTwitterSyndicationUrl } from "../packages/core/src/content/link-preview/content/twitter-utils.js";
 import { buildExtractFinishLabel } from "../src/run/finish-line-labels.js";
@@ -37,7 +39,7 @@ describe("Twitter Syndication API Extraction", () => {
       {},
       {
         env: {},
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: pageFetch(fetchMock),
         scrapeWithFirecrawl: null,
         apifyApiToken: null,
         ytDlpPath: null,
@@ -94,7 +96,7 @@ describe("Twitter Syndication API Extraction", () => {
       {},
       {
         env: {},
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: pageFetch(fetchMock),
         scrapeWithFirecrawl: null,
         apifyApiToken: null,
         ytDlpPath: null,
@@ -123,7 +125,7 @@ describe("Twitter Syndication API Extraction", () => {
         {},
         {
           env: {},
-          fetch: vi.fn(async (input: RequestInfo | URL) => {
+          fetch: pageFetch(async (input: RequestInfo | URL) => {
             const url = typeof input === "string" ? input : input.url;
             if (url === toTwitterSyndicationUrl("123")) return Response.json(payload);
             return new Response(
@@ -132,7 +134,7 @@ describe("Twitter Syndication API Extraction", () => {
                 headers: { "Content-Type": "text/html" },
               },
             );
-          }) as typeof fetch,
+          }),
           scrapeWithFirecrawl: null,
           apifyApiToken: null,
           ytDlpPath: null,
@@ -168,7 +170,7 @@ describe("Twitter Syndication API Extraction", () => {
       {},
       {
         env: {},
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: pageFetch(fetchMock),
         scrapeWithFirecrawl: null,
         apifyApiToken: null,
         ytDlpPath: null,
@@ -209,7 +211,7 @@ describe("Twitter Syndication API Extraction", () => {
       {},
       {
         env: {},
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: pageFetch(fetchMock),
         scrapeWithFirecrawl: null,
         apifyApiToken: null,
         ytDlpPath: null,
@@ -247,7 +249,7 @@ describe("Twitter Syndication API Extraction", () => {
       {},
       {
         env: {},
-        fetch: fetchMock as unknown as typeof fetch,
+        fetch: pageFetch(fetchMock),
         scrapeWithFirecrawl: null,
         apifyApiToken: null,
         ytDlpPath: null,

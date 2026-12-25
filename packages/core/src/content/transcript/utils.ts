@@ -27,6 +27,7 @@ export function decodeHtmlEntities(input: string): string {
 
 export function extractYoutubeBootstrapConfig(html: string): Record<string, unknown> | null {
   const document = parseHtmlDocument(html);
+  if (!document) return parseBootstrapFromScript(html);
   try {
     const scripts = document.querySelectorAll("script");
 

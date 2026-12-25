@@ -1,4 +1,4 @@
-import { parseHtmlDocument } from "../../html-document.js";
+import { parseHtmlDocument, readArticle } from "../../html-document.js";
 import { escapeHtml } from "./cleaner.js";
 import { stripHiddenHtml } from "./visibility.js";
 
@@ -14,10 +14,12 @@ export async function extractReadabilityFromHtml(
   url?: string,
 ): Promise<ReadabilityResult | null> {
   try {
-    const cleanedHtml = stripCssFromHtml(stripHiddenHtml(html));
-    const { Readability } = await import("@mozilla/readability");
+    const visible = stripHiddenHtml(html);
+    if (visible === null) return null;
+    const cleanedHtml = stripCssFromHtml(visible);
     const document = parseHtmlDocument(cleanedHtml, url);
-    const article = new Readability(document).parse();
+    if (!document) return null;
+    const article = readArticle(document);
     if (!article) return null;
 
     const text = (article.textContent ?? "").replace(/\s+/g, " ").trim();

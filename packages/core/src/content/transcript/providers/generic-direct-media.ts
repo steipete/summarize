@@ -3,6 +3,7 @@ import { resolveLocalDirectMediaSource } from "../../local-file.js";
 import { normalizeTranscriptText } from "../normalize.js";
 import type { TranscriptionConfig } from "../transcription-config.js";
 import type { ProviderFetchOptions, ProviderResult } from "../types.js";
+import { createTranscriptResourceFetch } from "./resource-fetch.js";
 import { resolveTranscriptProviderCapabilities } from "./transcription-capability.js";
 
 export async function fetchDirectMediaTranscript({
@@ -12,6 +13,7 @@ export async function fetchDirectMediaTranscript({
   notes,
   attemptedProviders,
   kind,
+  fromPage = false,
   extraArgs,
 }: {
   url: string;
@@ -20,11 +22,12 @@ export async function fetchDirectMediaTranscript({
   notes: string[];
   attemptedProviders: ProviderResult["attemptedProviders"];
   kind: DirectMediaKind | null;
+  fromPage?: boolean;
   extraArgs?: string[];
 }): Promise<ProviderResult | null> {
   const mediaKind = kind ?? options.mediaKindHint ?? null;
-  const localMedia = resolveLocalDirectMediaSource(url, mediaKind);
-  if (!options.ytDlpPath && !localMedia) {
+  const localMedia = !fromPage && resolveLocalDirectMediaSource(url, mediaKind);
+  if (!fromPage && !options.ytDlpPath && !localMedia) {
     notes.push("yt-dlp is not configured (set YT_DLP_PATH or ensure yt-dlp is on PATH)");
     return null;
   }
@@ -39,7 +42,12 @@ export async function fetchDirectMediaTranscript({
     return null;
   }
 
-  attemptedProviders.push("yt-dlp");
+  if (fromPage && !/^https?:\/\//i.test(url)) {
+    notes.push("Embedded media requires an HTTP(S) URL");
+    return null;
+  }
+  const source = fromPage ? "whisper" : "yt-dlp";
+  attemptedProviders.push(source);
 
   const mod = await import("./youtube/yt-dlp.js");
   const ytdlpResult = await mod.fetchTranscriptWithYtDlp({
@@ -49,6 +57,7 @@ export async function fetchDirectMediaTranscript({
     url,
     onProgress: options.onProgress ?? null,
     service: "generic",
+    embeddedFetch: fromPage ? createTranscriptResourceFetch(options.fetch) : undefined,
     extraArgs,
     mediaKind,
     diarization: options.transcriptDiarization ?? null,
@@ -58,7 +67,7 @@ export async function fetchDirectMediaTranscript({
   if (ytdlpResult.text) {
     return {
       text: normalizeTranscriptText(ytdlpResult.text),
-      source: "yt-dlp",
+      source,
       attemptedProviders,
       segments: ytdlpResult.segments ?? null,
       metadata: {
@@ -77,7 +86,7 @@ export async function fetchDirectMediaTranscript({
   }
 
   if (ytdlpResult.error) {
-    notes.push(`yt-dlp transcription failed: ${ytdlpResult.error.message}`);
+    notes.push(`${source} transcription failed: ${ytdlpResult.error.message}`);
   }
   return null;
 }

@@ -7,7 +7,7 @@ import type {
   TranscriptDiagnostics,
   TranscriptResolution,
 } from "../link-preview/types.js";
-import { parseBilibiliVideoUrl } from "../url.js";
+import { parseBilibiliVideoUrl, shouldPreferUrlMode } from "../url.js";
 import {
   isCachedDiarizationCompatible,
   mapCachedSource,
@@ -38,6 +38,7 @@ interface ResolveTranscriptOptions {
   cacheMode?: CacheMode;
   fileMtime?: number | null;
   embeddedMediaUrl?: string | null;
+  skipEmbeddedMedia?: boolean;
 }
 
 function selectProvider(context: ProviderContext): {
@@ -68,6 +69,7 @@ export const resolveTranscriptForLink = async (
     cacheMode: providedCacheMode,
     fileMtime,
     embeddedMediaUrl,
+    skipEmbeddedMedia,
   }: ResolveTranscriptOptions = {},
 ): Promise<TranscriptResolution> => {
   assertDiarizationPreference(transcriptDiarization);
@@ -89,6 +91,15 @@ export const resolveTranscriptForLink = async (
   const resourceKey = isYouTubeUrl(effectiveUrl) ? extractYouTubeVideoId(effectiveUrl) : null;
   const baseContext: ProviderContext = { url: effectiveUrl, html, resourceKey };
   const provider = selectProvider(baseContext);
+  if (
+    skipEmbeddedMedia &&
+    provider.id === "generic" &&
+    !shouldPreferUrlMode(normalizedUrl) &&
+    !isLoomVideoUrl(normalizedUrl) &&
+    !bilibili
+  ) {
+    return { text: null, source: null };
+  }
   const cacheMode: CacheMode = providedCacheMode ?? "default";
 
   const cacheOptions = {

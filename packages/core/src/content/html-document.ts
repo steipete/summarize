@@ -1,3 +1,5 @@
+import { Readability } from "@mozilla/readability";
+import { Parser, Tokenizer } from "htmlparser2";
 import { parseHTML } from "linkedom";
 
 const HEAD_CONTENT_TAGS = new Set([
@@ -13,12 +15,153 @@ const HEAD_CONTENT_TAGS = new Set([
   "title",
 ]);
 
-export function parseHtmlDocument(html: string, url?: string): Document {
+// Readability still scans descendants and recursively cleans nested containers.
+const MAX_HTML_DEPTH = 256;
+
+export function readArticle(document: Document) {
+  return new Readability(document).parse();
+}
+
+function exceedsDomDepth(source: string): boolean {
+  let depth = 0;
+  let exceeded = false;
+  const parser = new Parser(
+    {
+      onopentagname() {
+        if (++depth > MAX_HTML_DEPTH) {
+          exceeded = true;
+          parser.pause();
+        }
+      },
+      onclosetag() {
+        depth--;
+      },
+    },
+    { lowerCaseAttributeNames: false, decodeEntities: true },
+  );
+  parser.end(source);
+  return exceeded;
+}
+
+const BLOCK_TAG = /^(?:br|hr|p|div|li|h[1-6]|section|article|blockquote|pre|tr|td|th)$/;
+const VOID_TAG =
+  /^(?:area|base|basefont|br|col|command|embed|frame|hr|img|input|isindex|keygen|link|meta|param|source|track|wbr)$/;
+
+// These elements can end implicitly when a sibling starts.
+const OPTIONAL_END = new Map<string, RegExp>([
+  [
+    "p",
+    /^(?:address|article|aside|blockquote|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|main|menu|nav|ol|p|pre|section|table|tbody|td|tfoot|th|tr|ul)$/,
+  ],
+  ["li", /^li$/],
+  ["dt", /^(?:dt|dd)$/],
+  ["dd", /^(?:dt|dd)$/],
+  ["thead", /^(?:tbody|tfoot)$/],
+  ["tbody", /^(?:tbody|tfoot)$/],
+  ["tfoot", /^tbody$/],
+  ["colgroup", /^(?:colgroup|thead|tbody|tfoot|tr)$/],
+  ["tr", /^(?:tr|tbody|tfoot)$/],
+  ["td", /^(?:td|th|tr|tbody|tfoot)$/],
+  ["th", /^(?:td|th|tr|tbody|tfoot)$/],
+  ["rt", /^(?:rt|rp)$/],
+  ["rp", /^(?:rt|rp)$/],
+  ["optgroup", /^optgroup$/],
+  ["option", /^(?:option|optgroup)$/],
+  ["head", /^body$/],
+]);
+
+export function extractTextWithoutDom(
+  html: string,
+  shouldSkip: (name: string, attributes: Record<string, string>) => boolean,
+): string {
+  // Parser shifts its entire stack for each open tag. Here each entry is pushed
+  // and popped once, and unmatched end tags never cause a scan of the stack.
+  const stack: { tag: string; hidden: boolean; previous: number | undefined }[] = [];
+  const lastOpen = new Map<string, number>();
+  const text: string[] = [];
+  let tag = "";
+  let attributes: Record<string, string> = {};
+  let key = "";
+  let value = "";
+
+  function boundary(name: string) {
+    if (BLOCK_TAG.test(name) && text.length && text.at(-1) !== "\n") text.push("\n");
+  }
+
+  function closeThrough(index: number) {
+    while (stack.length > index) {
+      const entry = stack.pop()!;
+      if (entry.previous === undefined) lastOpen.delete(entry.tag);
+      else lastOpen.set(entry.tag, entry.previous);
+      if (!entry.hidden) boundary(entry.tag);
+    }
+  }
+
+  function openTag() {
+    while (stack.length && OPTIONAL_END.get(stack[stack.length - 1]!.tag)?.test(tag)) {
+      closeThrough(stack.length - 1);
+    }
+    const hidden = stack.at(-1)?.hidden || tag === "title" || shouldSkip(tag, attributes);
+    if (!hidden) boundary(tag);
+    if (VOID_TAG.test(tag)) return;
+    stack.push({ tag, hidden, previous: lastOpen.get(tag) });
+    lastOpen.set(tag, stack.length - 1);
+  }
+  const tokenizer = new Tokenizer(
+    { decodeEntities: true },
+    {
+      onopentagname(start, end) {
+        tag = html.slice(start, end).toLowerCase();
+        attributes = {};
+      },
+      onattribname(start, end) {
+        key = html.slice(start, end).toLowerCase();
+        value = "";
+      },
+      onattribdata(start, end) {
+        value += html.slice(start, end);
+      },
+      onattribentity(codepoint) {
+        value += String.fromCodePoint(codepoint);
+      },
+      onattribend() {
+        if (!Object.hasOwn(attributes, key) && /^(?:hidden|aria-hidden|type|style)$/.test(key)) {
+          attributes[key] = value;
+        }
+      },
+      onopentagend: openTag,
+      onselfclosingtag() {
+        if (tag !== "svg" && tag !== "math") openTag();
+      },
+      onclosetag(start, end) {
+        const index = lastOpen.get(html.slice(start, end).toLowerCase());
+        if (index !== undefined) closeThrough(index);
+      },
+      ontext(start, end) {
+        if (!stack.at(-1)?.hidden) text.push(html.slice(start, end));
+      },
+      ontextentity(codepoint) {
+        if (!stack.at(-1)?.hidden) text.push(String.fromCodePoint(codepoint));
+      },
+      oncomment() {},
+      oncdata() {},
+      ondeclaration() {},
+      onprocessinginstruction() {},
+      onend() {},
+    },
+  );
+  tokenizer.write(html);
+  tokenizer.end();
+  return text.join("");
+}
+
+export function parseHtmlDocument(html: string, url?: string): Document | null {
   // LinkeDOM treats fragments as the document element; Readability requires normal body ancestry.
   const prolog = inspectProlog(html);
   const source = /^<html(?:\s|>)/i.test(html.slice(prolog.contentOffset))
     ? html
     : `<!doctype html><html>${removeDoctype(html, prolog.doctypeRange)}</html>`;
+  if (exceedsDomDepth(source)) return null;
   const pageUrl = url ? new URL(url) : null;
   const document = parseHTML(source, pageUrl ? { location: pageUrl } : undefined)
     .document as unknown as Document;

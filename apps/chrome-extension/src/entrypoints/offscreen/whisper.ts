@@ -7,6 +7,7 @@ import {
 
 const WHISPER_MODEL = "onnx-community/whisper-tiny";
 const WEBGPU_MODEL_LOAD_TIMEOUT_MS = 30_000;
+const WEBGPU_ADAPTER_TIMEOUT_MS = 3_000;
 const WASM_MODEL_LOAD_TIMEOUT_MS = 90_000;
 const WHISPER_IDLE_DISPOSE_MS = 5 * 60 * 1000;
 type WhisperDevice = "webgpu" | "wasm";
@@ -74,7 +75,6 @@ async function getTranscriber(onStatus: (status: string) => void): Promise<{
 }> {
   const reused = Boolean(transcriberPromise);
   if (!transcriberPromise) {
-    const hasWebGpu = "gpu" in navigator;
     env.allowLocalModels = false;
     env.allowRemoteModels = true;
     env.useBrowserCache = true;
@@ -86,9 +86,9 @@ async function getTranscriber(onStatus: (status: string) => void): Promise<{
       env.backends.onnx.wasm.proxy = false;
     }
     const startedAt = performance.now();
-    let loadedDevice: WhisperDevice = hasWebGpu ? "webgpu" : "wasm";
+    let loadedDevice: WhisperDevice = "wasm";
     transcriberPromise = loadWhisperTranscriber({
-      hasWebGpu,
+      gpu: navigator.gpu,
       onStatus,
       onDevice: (device) => {
         loadedDevice = device;
@@ -120,15 +120,36 @@ async function getTranscriber(onStatus: (status: string) => void): Promise<{
   };
 }
 
+type WhisperGpu = {
+  requestAdapter(options: { powerPreference: "high-performance" }): Promise<unknown>;
+};
+
+async function hasWhisperAdapter(gpu?: WhisperGpu) {
+  if (!gpu) return false;
+  // Transformers.js chains session creation. A failed WebGPU initialization can
+  // reject later WASM sessions too, so check the adapter before loading any model.
+  try {
+    return Boolean(
+      await withTimeout(
+        gpu.requestAdapter({ powerPreference: "high-performance" }),
+        WEBGPU_ADAPTER_TIMEOUT_MS,
+        "WebGPU adapter request timed out.",
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function loadWhisperTranscriber({
-  hasWebGpu,
+  gpu,
   onStatus,
   createPipeline = createWhisperPipeline,
   webGpuTimeoutMs = WEBGPU_MODEL_LOAD_TIMEOUT_MS,
   wasmTimeoutMs = WASM_MODEL_LOAD_TIMEOUT_MS,
   onDevice,
 }: {
-  hasWebGpu: boolean;
+  gpu?: WhisperGpu;
   onStatus: (status: string) => void;
   createPipeline?: WhisperPipelineFactory;
   webGpuTimeoutMs?: number;
@@ -153,7 +174,7 @@ export async function loadWhisperTranscriber({
     return loaded;
   };
 
-  if (hasWebGpu) {
+  if (await hasWhisperAdapter(gpu)) {
     onStatus("Loading local Whisper model...");
     try {
       return await load(

@@ -1,3 +1,4 @@
+import "./helpers/transcript-resources.js";
 import { describe, expect, it } from "vitest";
 import { fetchCaptionTrack } from "../packages/core/src/content/transcript/providers/generic-embedded.js";
 import { MAX_REMOTE_TRANSCRIPT_BYTES } from "../packages/core/src/content/transcript/providers/response-size-limit.js";

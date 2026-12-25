@@ -6,6 +6,7 @@ import type {
   SpawnOptions,
 } from "node:child_process";
 import { execFile, spawn, spawnSync } from "node:child_process";
+import { onlyZombieWorkers } from "./linux-process-group.js";
 
 export type ProcessContext = {
   runId?: string | null;
@@ -52,11 +53,17 @@ export type SpawnTrackedOptions = SpawnOptions & {
   runId?: string | null;
   source?: string | null;
   captureOutput?: boolean;
+  waitForGroup?: boolean;
 };
 
 const processContext = new AsyncLocalStorage<ProcessContext>();
 let processObserver: ProcessObserver | null = null;
-const activeTrackedProcesses = new Map<ChildProcess, { processGroup: boolean }>();
+type ActiveProcess = {
+  processGroup: boolean;
+  groupKilled?: boolean;
+  finishGroup?: () => void;
+};
+const activeTrackedProcesses = new Map<ChildProcess, ActiveProcess>();
 
 export function setProcessObserver(next: ProcessObserver | null): void {
   processObserver = next;
@@ -81,12 +88,37 @@ function registerProcess(info: ProcessRegistration): ProcessHandle | null {
 }
 
 function registerActiveProcess(proc: ChildProcess, processGroup: boolean): void {
-  activeTrackedProcesses.set(proc, { processGroup });
+  const active: ActiveProcess = { processGroup };
+  activeTrackedProcesses.set(proc, active);
   const cleanup = () => {
     activeTrackedProcesses.delete(proc);
+    active.finishGroup?.();
   };
   proc.on("error", cleanup);
-  proc.on("close", cleanup);
+  proc.on("close", (code) => {
+    // A successful launcher can leave a quiet worker writing to a file.
+    // Keep the group addressable for cancellation until that worker exits.
+    const checkGroup = async () => {
+      if (code === 0 && active.finishGroup && !active.groupKilled && proc.pid) {
+        try {
+          process.kill(-proc.pid, 0);
+          if (
+            process.platform === "linux" &&
+            (await onlyZombieWorkers(proc.pid).catch(() => false))
+          ) {
+            cleanup();
+            return;
+          }
+          setTimeout(() => void checkGroup(), process.platform === "linux" ? 500 : 100);
+          return;
+        } catch {
+          // No remaining group members.
+        }
+      }
+      cleanup();
+    };
+    void checkGroup();
+  });
 }
 
 export function signalTrackedProcess(proc: ChildProcess, signal: NodeJS.Signals): void {
@@ -96,6 +128,7 @@ export function signalTrackedProcess(proc: ChildProcess, signal: NodeJS.Signals)
   if (metadata?.processGroup && proc.pid) {
     try {
       process.kill(-proc.pid, signal);
+      if (signal === "SIGKILL") metadata.groupKilled = true;
       return;
     } catch {
       // The group may have exited between the state check and signal.
@@ -191,8 +224,8 @@ export function spawnTracked(
   command: string,
   args: string[],
   options: SpawnTrackedOptions = {},
-): { proc: ChildProcess; handle: ProcessHandle | null } {
-  const { label, kind, runId, source, captureOutput, ...spawnOptions } = options;
+): { proc: ChildProcess; handle: ProcessHandle | null; groupExit?: Promise<void> } {
+  const { label, kind, runId, source, captureOutput, waitForGroup, ...spawnOptions } = options;
   const processGroup = process.platform !== "win32" && spawnOptions.detached !== false;
   const effectiveSpawnOptions =
     processGroup && spawnOptions.detached === undefined
@@ -213,6 +246,13 @@ export function spawnTracked(
     },
     { captureOutput, processGroup },
   );
+  const active = activeTrackedProcesses.get(proc);
+  if (waitForGroup && active?.processGroup && proc.pid) {
+    const groupExit = new Promise<void>((resolve) => {
+      active.finishGroup = resolve;
+    });
+    return { proc, handle, groupExit };
+  }
   return { proc, handle };
 }
 

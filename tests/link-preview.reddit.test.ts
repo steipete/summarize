@@ -1,4 +1,6 @@
+import "./helpers/page-fetch.js";
 import { describe, expect, it, vi } from "vitest";
+import { markFetchAsDnsPinned as pageFetch } from "../packages/core/src/content/fetch-capabilities.js";
 import {
   isBlockedRedditThreadHtml,
   normalizeOldRedditThreadHtml,
@@ -46,7 +48,7 @@ describe("link preview extraction (Reddit)", () => {
       if (url === oldThreadUrl) return htmlResponse(oldRedditHtml);
       throw new Error(`Unexpected fetch call: ${url}`);
     });
-    const client = createLinkPreviewClient({ fetch: fetchMock as unknown as typeof fetch });
+    const client = createLinkPreviewClient({ fetch: pageFetch(fetchMock) });
 
     const result = await client.fetchLinkContent(threadUrl, {
       firecrawl: "off",
@@ -79,7 +81,7 @@ describe("link preview extraction (Reddit)", () => {
       if (url === oldThreadUrl) return htmlResponse(videoRedditHtml);
       throw new Error(`Unexpected fetch call: ${url}`);
     });
-    const client = createLinkPreviewClient({ fetch: fetchMock as unknown as typeof fetch });
+    const client = createLinkPreviewClient({ fetch: pageFetch(fetchMock) });
 
     const result = await client.fetchLinkContent(threadUrl, {
       embeddedVideo: "off",
@@ -131,7 +133,7 @@ describe("link preview extraction (Reddit)", () => {
       "Please wait for verification is user-authored text inside a valid Reddit post.",
     );
     const fetchMock = vi.fn(async () => htmlResponse(phraseInPost));
-    const client = createLinkPreviewClient({ fetch: fetchMock as unknown as typeof fetch });
+    const client = createLinkPreviewClient({ fetch: pageFetch(fetchMock) });
 
     const result = await client.fetchLinkContent(oldThreadUrl, {
       firecrawl: "off",
@@ -149,7 +151,7 @@ describe("link preview extraction (Reddit)", () => {
       <main><p>This ordinary page has enough useful content for normal extraction behavior.</p></main>
     </body></html>`;
     const fetchMock = vi.fn(async () => htmlResponse(untrustedMarkerHtml));
-    const client = createLinkPreviewClient({ fetch: fetchMock as unknown as typeof fetch });
+    const client = createLinkPreviewClient({ fetch: pageFetch(fetchMock) });
 
     const result = await client.fetchLinkContent("https://example.com/article", {
       firecrawl: "off",
@@ -169,7 +171,7 @@ describe("link preview extraction (Reddit)", () => {
       }
       throw new Error(`Unexpected fetch call: ${url}`);
     });
-    const client = createLinkPreviewClient({ fetch: fetchMock as unknown as typeof fetch });
+    const client = createLinkPreviewClient({ fetch: pageFetch(fetchMock) });
 
     await expect(
       client.fetchLinkContent(threadUrl, {
