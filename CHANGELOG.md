@@ -2,6 +2,7 @@
 
 ## 0.31.2 - Unreleased
 
+- Transcription: stop stalled ONNX downloads and clean up partial files. Set `SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS` to stop idle ONNX and whisper.cpp commands while allowing long, quiet recordings by default. Thanks @SebTardif.
 - Web pages: update sanitize-html to 2.19.0 to avoid slow URL cleanup and keep escaping intact when discarding nested frames.
 - Firefox: use the browser DNS permission to check link addresses in Direct mode.
 - Transcripts: allow linked captions, feeds and media on the original private origin. Check other destinations and redirects for public addresses.

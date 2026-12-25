@@ -41,6 +41,30 @@ read_when:
 - Gemini uses the Files API automatically for larger uploads.
 - FAL uploads and each AssemblyAI upload/submission have a ten-minute deadline that also covers reading response bodies. Their existing ten-minute processing allowance starts after upload (FAL) or submission (AssemblyAI), so uploading does not shorten transcription time.
 
+## Local transcription
+
+ONNX and `whisper.cpp` can process an entire recording in one run. A command may
+stay quiet until it finishes, so there is no default time limit on local inference.
+`--timeout` continues to apply to content fetching and LLM requests.
+
+If your transcriber reports progress, you can set
+`SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS=1800000` to stop it and its child
+processes after 30 minutes without output. Choose an interval longer than the
+longest expected pause, including model startup. ONNX output on stdout or stderr
+and `whisper.cpp` progress on stderr restart the timer. Leave the variable unset
+for a command that only prints a final transcript. Use a positive whole number
+of milliseconds up to 2147483647. Invalid values leave the limit disabled.
+
+On macOS and Linux, keep any wrapper and its workers in the same process
+group. A wrapper that starts a separate session must wait for its workers
+and manage their shutdown itself. Summarize can only signal its own group.
+
+On Windows, local transcription uses Windows PowerShell and a Job Object to
+keep track of workers after a launcher exits. Include PowerShell startup time
+when choosing the interval. Managed Windows hosts that restrict PowerShell
+to Constrained Language mode can run local transcription with the idle limit
+unset. If PowerShell cannot start, untimed commands launch directly as before.
+
 ## OpenAI transcription
 
 OpenAI uses [`gpt-transcribe`](https://developers.openai.com/api/docs/guides/speech-to-text)

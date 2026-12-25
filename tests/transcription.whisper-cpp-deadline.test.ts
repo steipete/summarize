@@ -1,106 +1,88 @@
-import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { transcribeWithWhisperCppFile } from "../packages/core/src/transcription/whisper/whisper-cpp.js";
+import { expectWorkerStopped } from "./helpers/worker-exit.js";
 
-const execFileAsync = promisify(execFile);
-const directories: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((path) => fs.rm(path, { recursive: true, force: true })),
-  );
-});
-
-async function hangBinary(root: string): Promise<string> {
-  if (process.platform === "win32") {
-    const sourceDir = join(root, "hang");
-    await fs.mkdir(sourceDir);
-    await fs.writeFile(join(sourceDir, "go.mod"), "module hang\n\ngo 1.22\n", "utf8");
-    await fs.writeFile(
-      join(sourceDir, "main.go"),
-      `package main
-
-import (
-  "os"
-  "strconv"
-  "time"
-)
-
-func main() {
-  if len(os.Args) > 1 && os.Args[1] == "--help" {
-    os.Exit(0)
-  }
-  if path := os.Getenv("SUMMARIZE_TEST_PID_FILE"); path != "" {
-    _ = os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o644)
-  }
-  time.Sleep(time.Hour)
-}
-`,
-      "utf8",
-    );
-    const exe = join(root, "hang.exe");
-    await execFileAsync("go", ["build", "-o", exe, "."], { cwd: sourceDir });
-    return exe;
-  }
-
-  const script = join(root, "hang.sh");
-  await fs.writeFile(
-    script,
-    `#!/bin/sh
-if [ "$1" = "--help" ]; then exit 0; fi
-if [ -n "$SUMMARIZE_TEST_PID_FILE" ]; then printf '%s' "$$" > "$SUMMARIZE_TEST_PID_FILE"; fi
-sleep 3600
-`,
-    "utf8",
-  );
-  await fs.chmod(script, 0o755);
-  return script;
-}
-
-describe("whisper.cpp transcription deadline", () => {
-  it("stops a whisper.cpp process that never exits", async () => {
-    const root = await fs.mkdtemp(join(tmpdir(), "whisper-deadline-"));
-    directories.push(root);
-    const binary = await hangBinary(root);
-    const modelPath = join(root, "ggml-base.bin");
-    const filePath = join(root, "audio.wav");
-    const pidFile = join(root, "pid");
-    await fs.writeFile(modelPath, new Uint8Array([1]));
-    await fs.writeFile(filePath, new Uint8Array([1, 2, 3]));
-    let timer: ReturnType<typeof setTimeout> | undefined;
+describe.skipIf(process.platform === "win32")("whisper.cpp transcription deadline", () => {
+  it("waits for a quiet file writer after its wrapper closes both pipes", async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), "whisper-writer-"));
     try {
-      const result = await Promise.race([
-        transcribeWithWhisperCppFile({
+      const binary = join(root, "whisper-cli");
+      const modelPath = join(root, "ggml-base.bin");
+      const filePath = join(root, "audio.wav");
+      await fs.writeFile(modelPath, "model");
+      await fs.writeFile(filePath, "audio");
+      await fs.writeFile(
+        binary,
+        `#!/bin/sh
+while [ "$1" != "--output-file" ]; do shift; done
+( sleep 0.2; printf 'finished' > "$2.txt" ) </dev/null >/dev/null 2>&1 &
+exit 0
+`,
+        { mode: 0o700 },
+      );
+      const result = await transcribeWithWhisperCppFile({
+        filePath,
+        mediaType: "audio/wav",
+        totalDurationSeconds: null,
+        env: { SUMMARIZE_WHISPER_CPP_BINARY: binary, SUMMARIZE_WHISPER_CPP_MODEL_PATH: modelPath },
+      });
+      expect(result.text).toBe("finished");
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["timeout", "failure", "quiet worker timeout"])(
+    "cleans up descendants and partial text on %s",
+    async (mode) => {
+      const root = await fs.mkdtemp(join(tmpdir(), "whisper-deadline-"));
+      try {
+        const binary = join(root, "whisper-cli");
+        const modelPath = join(root, "ggml-base.bin");
+        const filePath = join(root, "audio.wav");
+        await fs.writeFile(modelPath, "model");
+        await fs.writeFile(filePath, "audio");
+        await fs.writeFile(
+          binary,
+          `#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--output-file" ]; then
+    shift
+    printf 'partial' > "$1.txt"
+    printf '%s' "$1.txt" > "$RECORD/output"
+    break
+  fi
+  shift
+done
+sleep 8 </dev/null >/dev/null 2>&1 &
+printf '%s' "$!" > "$RECORD/pid"
+${mode === "timeout" ? "wait" : mode === "failure" ? "exit 1" : "exit 0"}
+`,
+          { mode: 0o700 },
+        );
+        const result = await transcribeWithWhisperCppFile({
           filePath,
           mediaType: "audio/wav",
           totalDurationSeconds: null,
-          timeoutMs: 300,
           env: {
-            SUMMARIZE_DISABLE_LOCAL_WHISPER_CPP: "0",
             SUMMARIZE_WHISPER_CPP_BINARY: binary,
             SUMMARIZE_WHISPER_CPP_MODEL_PATH: modelPath,
-            SUMMARIZE_TEST_PID_FILE: pidFile,
+            SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS: "500",
+            RECORD: root,
           },
-        }),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new Error("test watchdog")), 15_000);
-        }),
-      ]);
-      expect(result.error?.message).toMatch(/timed out/i);
-    } finally {
-      clearTimeout(timer);
-      const pid = Number(await fs.readFile(pidFile, "utf8").catch(() => ""));
-      if (pid) {
-        try {
-          process.kill(pid);
-        } catch {
-          // The deadline already stopped the child.
-        }
+        });
+        expect(result.error?.message).toMatch(mode === "failure" ? /failed \(1\)/ : /timed out/);
+        const pid = Number(await fs.readFile(join(root, "pid"), "utf8"));
+        await expectWorkerStopped(pid);
+        const output = await fs.readFile(join(root, "output"), "utf8");
+        await expect(fs.stat(output)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await fs.readFile(filePath, "utf8")).toBe("audio");
+      } finally {
+        await fs.rm(root, { recursive: true, force: true });
       }
-    }
-  }, 60_000);
+    },
+  );
 });

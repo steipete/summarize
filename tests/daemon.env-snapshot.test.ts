@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { buildEnvSnapshotFromEnv } from "../src/daemon/env-snapshot.js";
 
 describe("daemon environment snapshot", () => {
-  it("preserves the Gemini transcription model override", () => {
+  it("preserves transcription overrides", () => {
     expect(
       buildEnvSnapshotFromEnv({
+        SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS: " 1800000 ",
         SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL: " gemini-2.5-pro ",
       }),
     ).toEqual({
+      SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS: "1800000",
       SUMMARIZE_GEMINI_TRANSCRIPTION_MODEL: "gemini-2.5-pro",
     });
   });
