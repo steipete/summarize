@@ -1,15 +1,18 @@
 # Changelog
 
-## 0.31.2 - Unreleased
+## 0.31.3 - Unreleased
 
-- Transcription: stop stalled ONNX downloads and clean up partial files. Set `SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS` to stop idle ONNX and whisper.cpp commands while allowing long, quiet recordings by default. Thanks @SebTardif.
-- Web pages: update sanitize-html to 2.19.0 to avoid slow URL cleanup and keep escaping intact when discarding nested frames.
-- Firefox: use the browser DNS permission to check link addresses in Direct mode.
-- Transcripts: allow linked captions, feeds and media on the original private origin. Check other destinations and redirects for public addresses.
-- Media: download embedded files directly. Pass playlist URLs directly to use yt-dlp.
-- Downloads: stop reading pages and feeds above 32 MiB and apply the existing file size limit while streaming.
-- Daemon: replace settings atomically and verify file permissions on POSIX systems.
-- Docs: update the GitHub Pages artifact upload action to 5.0.1. Thanks @dependabot.
+## 0.31.2 - 2026-12-24
+
+**Highlights:** Stalled local model downloads now stop, and media downloads respect file size limits as they stream. Summarize stops reading pages and feeds above 32 MiB and saves settings safely.
+
+- Transcription: stop stalled ONNX model downloads and remove partial files. Long, quiet recordings can run as long as they need. Set `SUMMARIZE_LOCAL_TRANSCRIPTION_IDLE_TIMEOUT_MS` to stop idle ONNX and whisper.cpp commands. This timeout is off by default. Thanks @SebTardif (#677).
+- Downloads: stop reading pages and feeds above 32 MiB (33,554,432 bytes). Scripts that pass an oversized page or feed to the CLI now get exit code `1` and `Document too large` on stderr.
+- Media: enforce the existing file size limit while downloading so large files can’t fill the disk. Summarize downloads embedded files directly. Pass a playlist URL directly to use yt-dlp.
+- Daemon: save settings by replacing the file in one step and check file permissions on POSIX systems.
+- Transcripts: check linked captions, feeds and media before loading them, including after redirects. Pages on your own network keep working with links from the same origin.
+- Firefox: use the browser’s DNS permission to check link addresses in Direct mode.
+- Web pages: update sanitize-html to 2.19.0 for security fixes that prevent slow URL cleanup and preserve escaping when discarding nested frames.
 
 ## 0.31.1 - 2026-12-23
 
