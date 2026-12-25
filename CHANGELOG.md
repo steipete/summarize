@@ -9,6 +9,7 @@
 - Media: download embedded files directly. Pass playlist URLs directly to use yt-dlp.
 - Downloads: stop reading pages and feeds above 32 MiB and apply the existing file size limit while streaming.
 - Daemon: replace settings atomically and verify file permissions on POSIX systems.
+- Docs: update the GitHub Pages artifact upload action to 5.0.1. Thanks @dependabot.
 
 ## 0.31.1 - 2026-12-23
 
