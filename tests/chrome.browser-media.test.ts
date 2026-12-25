@@ -55,14 +55,15 @@ describe("chrome browser media decoding", () => {
     });
     const fetchImpl = vi.fn(async () => response);
 
-    await expect(
-      fetchBrowserMediaWithLimit(
-        fetchImpl as unknown as typeof fetch,
-        "https://example.com/video.mp4",
-        { headers: { Range: "bytes=0-" } },
-        2,
-      ),
-    ).resolves.toBe(response);
+    const guarded = await fetchBrowserMediaWithLimit(
+      fetchImpl as unknown as typeof fetch,
+      "https://example.com/video.mp4",
+      { headers: { Range: "bytes=0-" } },
+      2,
+    );
+    expect(guarded.status).toBe(206);
+    expect(guarded.headers.get("content-range")).toBe("bytes 0-2/999999999");
+    expect(new Uint8Array(await guarded.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
   it("rejects oversized full responses before MediaBunny sees them", async () => {
@@ -108,6 +109,162 @@ describe("chrome browser media decoding", () => {
     );
 
     await expect(guarded.arrayBuffer()).rejects.toThrow("streamed more than 3 bytes");
+  });
+
+  it("stops a media fetch that never returns a response", async () => {
+    let sawAbort = false;
+    const fetchImpl = vi.fn((_input: unknown, init?: RequestInit) => {
+      init?.signal?.addEventListener("abort", () => {
+        sawAbort = true;
+      });
+      return new Promise(() => {});
+    });
+
+    await expect(
+      fetchBrowserMediaWithLimit(
+        fetchImpl as unknown as typeof fetch,
+        "https://example.com/video.mp4",
+        undefined,
+        undefined,
+        30,
+      ),
+    ).rejects.toThrow("stalled for 30 ms without a response");
+    expect(sawAbort).toBe(true);
+  }, 1_000);
+
+  it("stops a full response whose next chunk never arrives", async () => {
+    const cancel = vi.fn(async () => {});
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1]));
+        },
+        pull() {
+          return new Promise(() => {});
+        },
+        cancel(reason) {
+          return cancel(reason);
+        },
+      }),
+      { status: 200 },
+    );
+    const fetchImpl = vi.fn(async () => response);
+
+    const guarded = await fetchBrowserMediaWithLimit(
+      fetchImpl as unknown as typeof fetch,
+      "https://example.com/video.mp4",
+      undefined,
+      undefined,
+      30,
+    );
+    await expect(guarded.arrayBuffer()).rejects.toThrow("stalled for 30 ms without a chunk");
+    expect(cancel).toHaveBeenCalled();
+  }, 1_000);
+
+  it("stops a ranged response whose body never yields a chunk", async () => {
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        pull() {
+          return new Promise(() => {});
+        },
+      }),
+      {
+        status: 206,
+        headers: { "content-range": "bytes 0-2/999999999" },
+      },
+    );
+    const fetchImpl = vi.fn(async () => response);
+
+    const guarded = await fetchBrowserMediaWithLimit(
+      fetchImpl as unknown as typeof fetch,
+      "https://example.com/video.mp4",
+      { headers: { Range: "bytes=0-2" } },
+      1,
+      30,
+    );
+    expect(guarded.status).toBe(206);
+    await expect(guarded.arrayBuffer()).rejects.toThrow("stalled for 30 ms without a chunk");
+  }, 1_000);
+
+  it("honors the caller abort while a media chunk is pending", async () => {
+    const controller = new AbortController();
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        pull() {
+          return new Promise(() => {});
+        },
+      }),
+      { status: 200 },
+    );
+    const fetchImpl = vi.fn(async () => response);
+    const guarded = await fetchBrowserMediaWithLimit(
+      fetchImpl as unknown as typeof fetch,
+      "https://example.com/video.mp4",
+      { signal: controller.signal },
+      undefined,
+      5_000,
+    );
+    const pending = guarded.arrayBuffer();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  }, 1_000);
+
+  it("does not fetch when the caller is already aborted", async () => {
+    const rejections: unknown[] = [];
+    const onUnhandled = (error: unknown) => {
+      rejections.push(error);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      const fetchImpl = vi.fn(async () => new Response("nope"));
+      await expect(
+        fetchBrowserMediaWithLimit(
+          fetchImpl as unknown as typeof fetch,
+          "https://example.com/video.mp4",
+          { signal: controller.signal },
+        ),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
+  it("does not start a read when the caller is already aborted", async () => {
+    const rejections: unknown[] = [];
+    const onUnhandled = (error: unknown) => {
+      rejections.push(error);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const controller = new AbortController();
+      const response = new Response(
+        new ReadableStream<Uint8Array>({
+          pull() {
+            return new Promise(() => {});
+          },
+        }),
+        { status: 200 },
+      );
+      const fetchImpl = vi.fn(async () => response);
+      const guarded = await fetchBrowserMediaWithLimit(
+        fetchImpl as unknown as typeof fetch,
+        "https://example.com/video.mp4",
+        { signal: controller.signal },
+        undefined,
+        5_000,
+      );
+      controller.abort();
+      await expect(guarded.arrayBuffer()).rejects.toMatchObject({ name: "AbortError" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 
   it("creates the offscreen document and requests MediaBunny frames", async () => {
