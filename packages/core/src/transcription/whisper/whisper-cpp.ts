@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnTracked } from "../../processes.js";
+import { localIdleTimeoutMs, spawnLocalProcess } from "../local-process.js";
 import {
   DISABLE_LOCAL_WHISPER_CPP_ENV,
   WHISPER_CPP_BINARY_ENV,
@@ -37,12 +37,14 @@ export async function transcribeWithWhisperCppFile({
   totalDurationSeconds,
   onProgress,
   env,
+  timeoutMs,
 }: {
   filePath: string;
   mediaType: string;
   totalDurationSeconds: number | null;
   onProgress?: ((event: WhisperProgressEvent) => void) | null;
   env?: Record<string, string | undefined>;
+  timeoutMs?: number;
 }): Promise<WhisperTranscriptionResult> {
   const notes: string[] = [];
   const modelPath = await resolveWhisperCppModelPath(env);
@@ -69,6 +71,8 @@ export async function transcribeWithWhisperCppFile({
   const mp3Path = canUseDirectly
     ? null
     : join(tmpdir(), `summarize-whisper-cpp-${randomUUID()}.mp3`);
+  const outputBase = join(tmpdir(), `summarize-whisper-cpp-out-${randomUUID()}`);
+  const outputTxt = `${outputBase}.txt`;
   try {
     if (mp3Path) {
       try {
@@ -90,9 +94,6 @@ export async function transcribeWithWhisperCppFile({
       });
     }
 
-    const outputBase = join(tmpdir(), `summarize-whisper-cpp-out-${randomUUID()}`);
-    const outputTxt = `${outputBase}.txt`;
-
     const args = [
       "--model",
       modelPath,
@@ -111,50 +112,47 @@ export async function transcribeWithWhisperCppFile({
     ];
 
     try {
-      await new Promise<void>((resolve, reject) => {
-        const { proc, handle } = spawnTracked(resolveWhisperCppBinary(env), args, {
-          env: { ...process.env, ...env },
-          stdio: ["ignore", "ignore", "pipe"],
-          label: "whisper.cpp",
-          kind: "whisper.cpp",
-        });
-        let stderr = "";
-        proc.stderr?.setEncoding("utf8");
-        let lastProgressPercent = -1;
-        proc.stderr?.on("data", (chunk: string) => {
-          if (stderr.length <= 8192) {
-            stderr += chunk;
-          }
-
-          const lines = chunk.split(/\r?\n/);
-          for (const line of lines) {
-            const match = line.match(/progress\s*=\s*(\d{1,3})%/i);
-            if (!match) continue;
-            const pct = Math.min(100, Number(match[1]));
-            if (pct === lastProgressPercent) continue;
-            lastProgressPercent = pct;
-            handle?.setProgress(pct, "transcribing");
-            const processed =
-              typeof totalDurationSeconds === "number" && totalDurationSeconds > 0
-                ? (totalDurationSeconds * pct) / 100
-                : null;
-            onProgress?.({
-              partIndex: null,
-              parts: null,
-              processedDurationSeconds: processed,
-              totalDurationSeconds,
-            });
-          }
-        });
-        proc.on("error", reject);
-        proc.on("close", (code) => {
-          if (code === 0) {
-            resolve();
-            return;
-          }
-          reject(new Error(`whisper.cpp failed (${code ?? "unknown"}): ${stderr.trim()}`));
-        });
+      const { proc, handle, completed } = spawnLocalProcess(resolveWhisperCppBinary(env), args, {
+        idleMs: timeoutMs ?? localIdleTimeoutMs(env),
+        // The file writer may outlive the launcher and close its pipes early.
+        waitForGroup: true,
+        env: { ...process.env, ...env },
+        stdio: ["ignore", "ignore", "pipe"],
+        label: "whisper.cpp",
+        kind: "whisper.cpp",
       });
+      let stderr = "";
+      proc.stderr?.setEncoding("utf8");
+      let lastProgressPercent = -1;
+      proc.stderr?.on("data", (chunk: string) => {
+        if (stderr.length <= 8192) {
+          stderr += chunk;
+        }
+
+        const lines = chunk.split(/\r?\n/);
+        for (const line of lines) {
+          const match = line.match(/progress\s*=\s*(\d{1,3})%/i);
+          if (!match) continue;
+          const pct = Math.min(100, Number(match[1]));
+          if (pct === lastProgressPercent) continue;
+          lastProgressPercent = pct;
+          handle?.setProgress(pct, "transcribing");
+          const processed =
+            typeof totalDurationSeconds === "number" && totalDurationSeconds > 0
+              ? (totalDurationSeconds * pct) / 100
+              : null;
+          onProgress?.({
+            partIndex: null,
+            parts: null,
+            processedDurationSeconds: processed,
+            totalDurationSeconds,
+          });
+        }
+      });
+      const code = await completed;
+      if (code !== 0) {
+        throw new Error(`whisper.cpp failed (${code ?? "unknown"}): ${stderr.trim()}`);
+      }
     } catch (error) {
       return {
         text: null,
@@ -165,7 +163,6 @@ export async function transcribeWithWhisperCppFile({
     }
 
     const raw = await fs.readFile(outputTxt, "utf8").catch(() => "");
-    await fs.unlink(outputTxt).catch(() => {});
     const text = raw.trim();
     if (!text) {
       return {
@@ -178,6 +175,7 @@ export async function transcribeWithWhisperCppFile({
     notes.push(`whisper.cpp: model=${resolveWhisperCppModelLabelFromPath(modelPath)}`);
     return { text, provider: "whisper.cpp", error: null, notes };
   } finally {
+    await fs.unlink(outputTxt).catch(() => {});
     if (mp3Path) await fs.unlink(mp3Path).catch(() => {});
   }
 }
@@ -189,17 +187,15 @@ function isWhisperCppEnabled(env?: Record<string, string | undefined>): boolean 
 
 async function isWhisperCliAvailable(env?: Record<string, string | undefined>): Promise<boolean> {
   const bin = resolveWhisperCppBinary(env);
-  return new Promise((resolve) => {
-    const { proc } = spawnTracked(bin, ["--help"], {
-      env: { ...process.env, ...env },
-      stdio: ["ignore", "ignore", "ignore"],
-      label: "whisper.cpp",
-      kind: "whisper.cpp",
-      captureOutput: false,
-    });
-    proc.on("error", () => resolve(false));
-    proc.on("close", (code) => resolve(code === 0));
+  const { completed } = spawnLocalProcess(bin, ["--help"], {
+    idleMs: localIdleTimeoutMs(env),
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+    label: "whisper.cpp",
+    kind: "whisper.cpp",
+    captureOutput: false,
   });
+  return (await completed.catch(() => null)) === 0;
 }
 
 function resolveWhisperCppBinary(env?: Record<string, string | undefined>): string {

@@ -5,7 +5,8 @@ import { basename, extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { spawnTracked } from "../processes.js";
+import { localIdleTimeoutMs, spawnLocalProcess } from "./local-process.js";
+import { TRANSCRIPTION_TIMEOUT_MS } from "./whisper/constants.js";
 import { isFfmpegAvailable, runFfmpegTranscodeToWav } from "./whisper/ffmpeg.js";
 import type { WhisperProgressEvent, WhisperTranscriptionResult } from "./whisper/types.js";
 import { wrapError } from "./whisper/utils.js";
@@ -112,22 +113,46 @@ function resolveCacheDir(env: Env) {
   return join(base, "summarize", "onnx");
 }
 
-async function downloadFile(url: string, destination: string) {
-  const response = await fetch(url);
-  if (!response.ok || !response.body) {
-    throw new Error(
-      `download failed (${response.status}): ${response.statusText || "unknown error"}`,
-    );
-  }
-
-  // `fetch` Response.body is typed as DOM `ReadableStream` but Node's `Readable.fromWeb` expects
-  // `node:stream/web`'s `ReadableStream` (which includes async-iterator helpers). Runtime is fine.
-  const body = response.body as unknown as NodeReadableStream;
+async function downloadFile(url: string, destination: string, idleMs: number) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`download timed out after ${idleMs}ms without data`));
+  }, idleMs);
   const temporaryPath = `${destination}.${randomUUID()}.tmp`;
   try {
-    await pipeline(Readable.fromWeb(body), createWriteStream(temporaryPath, { flags: "wx" }));
+    const response = await fetch(url, { signal });
+    if (!response.ok || !response.body || response.status === 206) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error(
+        `download failed (${response.status}): ${response.statusText || "unknown error"}`,
+      );
+    }
+
+    timer.refresh();
+    const source = Readable.fromWeb(response.body as unknown as NodeReadableStream);
+    const output = createWriteStream(temporaryPath, { flags: "wx" });
+    source.on("data", () => timer.refresh());
+    await pipeline(source, output, { signal });
+    clearTimeout(timer);
+    signal.throwIfAborted();
+
+    // Fetch transparently decompresses encoded bodies, so only compare raw lengths.
+    const length = response.headers.get("content-length");
+    if (
+      !output.bytesWritten ||
+      (!response.headers.has("content-encoding") &&
+        length !== null &&
+        output.bytesWritten !== Number(length))
+    ) {
+      throw new Error("incomplete model download");
+    }
     await fs.rename(temporaryPath, destination);
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    throw error;
   } finally {
+    clearTimeout(timer);
     await fs.rm(temporaryPath, { force: true }).catch(() => {});
   }
 }
@@ -136,10 +161,12 @@ async function ensureModelArtifactsDownloaded({
   model,
   notes,
   env,
+  timeoutMs,
 }: {
   model: OnnxModelId;
   notes: string[];
   env: Env;
+  timeoutMs: number;
 }): Promise<ModelArtifacts> {
   const cacheDir = resolveCacheDir(env);
   const modelDir = join(cacheDir, model);
@@ -157,7 +184,7 @@ async function ensureModelArtifactsDownloaded({
     if (exists) continue;
 
     const url = `${baseUrl}/${file}`;
-    await downloadFile(url, targetPath);
+    await downloadFile(url, targetPath, timeoutMs);
     downloaded = true;
   }
 
@@ -203,6 +230,7 @@ async function ensureWavInput({
       },
     };
   } catch (error) {
+    await fs.unlink(outputPath).catch(() => {});
     notes.push(
       `ONNX transcriber: ffmpeg transcode to WAV failed (${wrapError("ffmpeg", error).message}); using original input`,
     );
@@ -218,6 +246,7 @@ export async function transcribeWithOnnxCli({
   totalDurationSeconds = null,
   onProgress = null,
   env = process.env,
+  timeoutMs,
 }: {
   model: OnnxModelId;
   bytes: Uint8Array;
@@ -226,6 +255,7 @@ export async function transcribeWithOnnxCli({
   totalDurationSeconds?: number | null;
   onProgress?: ((event: WhisperProgressEvent) => void) | null;
   env?: Env;
+  timeoutMs?: number;
 }): Promise<WhisperTranscriptionResult> {
   const nameHint = filename?.trim() || "media";
   const baseName = basename(nameHint).replaceAll("/", "_").replaceAll("\\", "_").trim() || "media";
@@ -240,6 +270,7 @@ export async function transcribeWithOnnxCli({
       totalDurationSeconds,
       onProgress,
       env,
+      timeoutMs,
     });
   } finally {
     await fs.unlink(tempFile).catch(() => {});
@@ -253,6 +284,7 @@ export async function transcribeWithOnnxCliFile({
   totalDurationSeconds = null,
   onProgress = null,
   env = process.env,
+  timeoutMs,
 }: {
   model: OnnxModelId;
   filePath: string;
@@ -260,6 +292,7 @@ export async function transcribeWithOnnxCliFile({
   totalDurationSeconds?: number | null;
   onProgress?: ((event: WhisperProgressEvent) => void) | null;
   env?: Env;
+  timeoutMs?: number;
 }): Promise<WhisperTranscriptionResult> {
   const notes: string[] = [];
   const commandTemplate = resolveOnnxCommand(model, env);
@@ -278,7 +311,12 @@ export async function transcribeWithOnnxCliFile({
 
   let artifacts: ModelArtifacts;
   try {
-    artifacts = await ensureModelArtifactsDownloaded({ model, notes, env });
+    artifacts = await ensureModelArtifactsDownloaded({
+      model,
+      notes,
+      env,
+      timeoutMs: timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS,
+    });
   } catch (error) {
     return {
       text: null,
@@ -289,13 +327,12 @@ export async function transcribeWithOnnxCliFile({
   }
 
   const wavInput = await ensureWavInput({ filePath, mediaType, notes });
-  const { command, args, shell } = buildCommand(
-    parseCommandTemplate(commandTemplate),
-    wavInput.path,
-    artifacts,
-  );
-
-  return new Promise<WhisperTranscriptionResult>((resolve) => {
+  try {
+    const { command, args, shell } = buildCommand(
+      parseCommandTemplate(commandTemplate),
+      wavInput.path,
+      artifacts,
+    );
     onProgress?.({
       partIndex: null,
       parts: null,
@@ -303,7 +340,8 @@ export async function transcribeWithOnnxCliFile({
       totalDurationSeconds,
     });
 
-    const { proc } = spawnTracked(command, args, {
+    const { proc, completed } = spawnLocalProcess(command, args, {
+      idleMs: timeoutMs ?? localIdleTimeoutMs(env),
       ...(shell ? { shell } : {}),
       stdio: ["ignore", "pipe", "pipe"],
       label: provider,
@@ -313,49 +351,31 @@ export async function transcribeWithOnnxCliFile({
     let stderr = "";
     proc.stdout?.setEncoding("utf8");
     proc.stdout?.on("data", (chunk: string) => {
-      if (stdout.length > 256_000) return;
-      stdout += chunk;
+      if (stdout.length <= 256_000) stdout += chunk;
     });
     proc.stderr?.setEncoding("utf8");
     proc.stderr?.on("data", (chunk: string) => {
-      if (stderr.length > 16_000) return;
-      stderr += chunk;
+      if (stderr.length <= 16_000) stderr += chunk;
     });
-    proc.on("error", (error) => {
-      if (wavInput.cleanup) {
-        void wavInput.cleanup();
-      }
-      resolve({ text: null, provider, error: wrapError(`${provider} failed`, error), notes });
-    });
-    proc.on("close", (code) => {
-      void (async () => {
-        if (wavInput.cleanup) await wavInput.cleanup();
-
-        if (code !== 0) {
-          resolve({
-            text: null,
-            provider,
-            error: new Error(
-              `${provider} failed (${code ?? "unknown"}): ${stderr.trim() || "unknown error"}`,
-            ),
-            notes,
-          });
-          return;
-        }
-
-        const trimmed = stdout.trim();
-        if (!trimmed) {
-          resolve({
-            text: null,
-            provider,
-            error: new Error(`${provider} returned empty text`),
-            notes,
-          });
-          return;
-        }
-
-        resolve({ text: trimmed, provider, error: null, notes });
-      })();
-    });
-  });
+    const code = await completed;
+    if (code !== 0) {
+      return {
+        text: null,
+        provider,
+        error: new Error(
+          `${provider} failed (${code ?? "unknown"}): ${stderr.trim() || "unknown error"}`,
+        ),
+        notes,
+      };
+    }
+    const text = stdout.trim();
+    if (!text) {
+      return { text: null, provider, error: new Error(`${provider} returned empty text`), notes };
+    }
+    return { text, provider, error: null, notes };
+  } catch (error) {
+    return { text: null, provider, error: wrapError(`${provider} failed`, error), notes };
+  } finally {
+    await wavInput.cleanup?.();
+  }
 }
