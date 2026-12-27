@@ -14,6 +14,7 @@
     "completions",
     "dist",
     "docs",
+    "!docs/assets/**",
     "CHANGELOG.md",
     "README.md",
     "LICENSE"

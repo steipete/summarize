@@ -2,6 +2,8 @@
 
 ## 0.31.3 - Unreleased
 
+- Packaging: omit four documentation screenshots from the npm archive and load them from GitHub in the README. Thanks @JaviCKP (#680).
+
 ## 0.31.2 - 2026-12-24
 
 **Highlights:** Stalled local model downloads now stop, and media downloads respect file size limits as they stream. Summarize stops reading pages and feeds above 32 MiB and saves settings safely.
