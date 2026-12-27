@@ -1,3 +1,4 @@
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import { resolveYoutubeAudioWithAndroidVr } from "@steipete/summarize-core/content/youtube";
 import { SabrStream } from "googlevideo/sabr-stream";
 import { buildSabrFormat, EnabledTrackTypes } from "googlevideo/utils";
@@ -104,11 +105,14 @@ async function downloadViaDirectAudio(
     bytes = await downloadYoutubeBytesWithRanges({
       url: media.url,
       contentLength: media.contentLength,
+      fetchTimeoutMs,
     });
   } else {
-    const response = await fetch(media.url, { signal: AbortSignal.timeout(fetchTimeoutMs) });
+    const response = await fetchDownload((signal) => fetch(media.url, { signal }), {
+      idleMs: fetchTimeoutMs,
+    });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
+      void response.body?.cancel().catch(() => {});
       throw new Error(`YouTube audio download failed (${response.status}).`);
     }
     bytes = await readResponseWithLimit(response, MAX_BROWSER_AUDIO_BYTES);
@@ -124,10 +128,12 @@ export async function downloadYoutubeBytesWithRanges({
   url,
   contentLength,
   fetchImpl = fetch,
+  fetchTimeoutMs = YOUTUBE_AUDIO_FETCH_TIMEOUT_MS,
 }: {
   url: string;
   contentLength: number;
   fetchImpl?: typeof fetch;
+  fetchTimeoutMs?: number;
 }): Promise<Uint8Array> {
   if (!Number.isSafeInteger(contentLength) || contentLength <= 0) {
     throw new Error("YouTube audio content length is invalid.");
@@ -140,21 +146,26 @@ export async function downloadYoutubeBytesWithRanges({
   let lastError: unknown;
   for (let attempt = 0; attempt < RANGE_ATTEMPTS; attempt += 1) {
     try {
-      const response = await fetchImpl(url, {
-        credentials: "omit",
-        headers: { Range: `bytes=0-${end}` },
-        signal: AbortSignal.timeout(YOUTUBE_AUDIO_FETCH_TIMEOUT_MS),
-      });
+      const response = await fetchDownload(
+        (signal) =>
+          fetchImpl(url, {
+            credentials: "omit",
+            headers: { Range: `bytes=0-${end}` },
+            signal,
+          }),
+        { idleMs: fetchTimeoutMs },
+      );
       if (response.status !== 206 && response.status !== 200) {
-        await response.body?.cancel();
+        void response.body?.cancel().catch(() => {});
         throw new Error(`HTTP ${response.status}`);
       }
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const bytes = await readResponseWithLimit(response, contentLength);
       if (bytes.byteLength !== contentLength) {
         throw new Error(`expected ${contentLength} bytes, received ${bytes.byteLength}`);
       }
       return bytes;
     } catch (error) {
+      if (error instanceof Error && error.name === "TimeoutError") throw error;
       lastError = error;
       if (attempt + 1 < RANGE_ATTEMPTS) {
         await new Promise((resolve) => setTimeout(resolve, 150 * 2 ** attempt));

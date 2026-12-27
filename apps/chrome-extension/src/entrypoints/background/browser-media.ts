@@ -1,3 +1,4 @@
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import {
   ALL_FORMATS,
   AudioSampleSink,
@@ -47,63 +48,6 @@ export type BrowserAudioProcessResult = {
 
 export { isPublicBrowserUrl as isBrowserMediaUrl };
 
-function abortReason(signal: AbortSignal | undefined): unknown {
-  return signal?.reason ?? new DOMException("The operation was aborted", "AbortError");
-}
-
-function mediaStallError(stallMs: number, phase: "response" | "chunk"): BrowserMediaLimitError {
-  const waiting = phase === "response" ? "without a response" : "without a chunk";
-  return new BrowserMediaLimitError(`Media response stalled for ${stallMs} ms ${waiting}`);
-}
-
-async function finishWithin<T>(
-  start: () => Promise<T>,
-  stallMs: number,
-  phase: "response" | "chunk",
-  callerSignal?: AbortSignal,
-): Promise<T> {
-  if (callerSignal?.aborted) throw abortReason(callerSignal);
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let settled = false;
-  let rejectPending: ((error: unknown) => void) | undefined;
-  const onAbort = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    rejectPending?.(abortReason(callerSignal));
-  };
-  callerSignal?.addEventListener("abort", onAbort, { once: true });
-  const work = start();
-  const guarded = work.then(
-    (value) => value,
-    (error: unknown) => {
-      if (settled) return undefined as T;
-      throw error;
-    },
-  );
-
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      rejectPending = reject;
-      timer = setTimeout(() => reject(mediaStallError(stallMs, phase)), stallMs);
-      guarded.then(
-        (value) => {
-          if (timer !== undefined) clearTimeout(timer);
-          resolve(value);
-        },
-        (error: unknown) => {
-          if (timer !== undefined) clearTimeout(timer);
-          reject(error);
-        },
-      );
-      if (callerSignal?.aborted) reject(abortReason(callerSignal));
-    });
-  } finally {
-    settled = true;
-    if (timer !== undefined) clearTimeout(timer);
-    callerSignal?.removeEventListener("abort", onAbort);
-  }
-}
-
 export async function fetchBrowserMediaWithLimit(
   fetchImpl: typeof fetch,
   input: RequestInfo | URL,
@@ -111,75 +55,34 @@ export async function fetchBrowserMediaWithLimit(
   maxNonRangedBytes = MAX_BROWSER_MEDIA_BYTES,
   stallMs = BROWSER_MEDIA_STALL_MS,
 ): Promise<Response> {
-  const callerSignal = init?.signal ?? undefined;
-  const connectController = new AbortController();
-  const signal =
-    callerSignal === undefined
-      ? connectController.signal
-      : AbortSignal.any([callerSignal, connectController.signal]);
-  let response: Response;
-  try {
-    ({ response } = await finishWithin(
-      () => fetchBrowserResource(fetchImpl, input, { ...init, signal }),
-      stallMs,
-      "response",
-      callerSignal,
-    ));
-  } catch (error) {
-    connectController.abort(error);
-    throw error;
-  }
-
-  if (!response.body || (response.status !== 200 && response.status !== 206)) {
-    return response;
-  }
-
-  if (response.status === 200) {
-    const contentLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > maxNonRangedBytes) {
-      await response.body.cancel();
-      throw new BrowserMediaLimitError(
-        `Media response returned ${contentLength} bytes without partial content; limit is ${maxNonRangedBytes} bytes`,
-      );
-    }
-  }
-
-  const reader = response.body.getReader();
-  let receivedBytes = 0;
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const result = await finishWithin(() => reader.read(), stallMs, "chunk", callerSignal);
-        if (result.done) {
-          controller.close();
-          return;
-        }
-        receivedBytes += result.value.byteLength;
-        if (response.status === 200 && receivedBytes > maxNonRangedBytes) {
-          await reader.cancel();
-          controller.error(
-            new BrowserMediaLimitError(
-              `Media response streamed more than ${maxNonRangedBytes} bytes without partial content`,
-            ),
+  const response = await fetchDownload(
+    async (signal) => (await fetchBrowserResource(fetchImpl, input, { ...init, signal })).response,
+    {
+      idleMs: stallMs,
+      signal: init?.signal ?? (input instanceof Request ? input.signal : undefined),
+      timeoutError: (phase) =>
+        new BrowserMediaLimitError(`Media response stalled for ${stallMs} ms without a ${phase}`),
+      checkBytes(res, received) {
+        if (res.status === 200 && received > maxNonRangedBytes) {
+          throw new BrowserMediaLimitError(
+            `Media response streamed more than ${maxNonRangedBytes} bytes without partial content`,
           );
-          return;
         }
-        controller.enqueue(result.value);
-      } catch (error) {
-        await reader.cancel(error).catch(() => {});
-        controller.error(error);
-      }
+      },
     },
-    async cancel(reason) {
-      await reader.cancel(reason);
-    },
-  });
-
-  return new Response(body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
+  );
+  const contentLength = Number(response.headers.get("content-length"));
+  if (
+    response.status === 200 &&
+    Number.isFinite(contentLength) &&
+    contentLength > maxNonRangedBytes
+  ) {
+    void response.body?.cancel().catch(() => {});
+    throw new BrowserMediaLimitError(
+      `Media response returned ${contentLength} bytes without partial content; limit is ${maxNonRangedBytes} bytes`,
+    );
+  }
+  return response;
 }
 
 export async function extractBrowserMediaFrames({

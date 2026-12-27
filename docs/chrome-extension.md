@@ -16,7 +16,7 @@ Quickstart:
 - Direct mode works immediately without a daemon. Auto uses a configured provider, otherwise Gemini Nano when available with extractive fallback.
 - Configured direct providers support summaries, chat, automation, hover summaries, and public-URL extraction without a daemon. Provider keys stay in extension-local storage.
 - Direct provider stream errors fail the current request with the provider's message, including errors received after partial text or tool-call arguments.
-- Browser/direct automation URL fetches honor the summarize tool's `timeout` argument, then the saved timeout setting, with a two-minute default. Browser YouTube audio downloads also have a two-minute request deadline when content length is unavailable.
+- Browser/direct automation URL fetches honor the summarize tool's `timeout` argument, then the saved timeout setting, with a two-minute default. Browser media and direct YouTube audio downloads wait up to two minutes for headers or the next bytes, including on range requests. A download that keeps receiving data can run longer.
 - Browser media provides daemonless transcription, slide extraction, and Gemini Nano per-slide summaries. OCR, process/log tools, CLI fallbacks, and broader native media support require the daemon.
 - Optional: install summarize for daemon-backed media support:
   - `npm i -g @steipete/summarize`

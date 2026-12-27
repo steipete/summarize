@@ -5,6 +5,7 @@ import { basename, extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { fetchDownload } from "../content/download.js";
 import { localIdleTimeoutMs, spawnLocalProcess } from "./local-process.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./whisper/constants.js";
 import { isFfmpegAvailable, runFfmpegTranscodeToWav } from "./whisper/ffmpeg.js";
@@ -114,14 +115,12 @@ function resolveCacheDir(env: Env) {
 }
 
 async function downloadFile(url: string, destination: string, idleMs: number) {
-  const controller = new AbortController();
-  const { signal } = controller;
-  const timer = setTimeout(() => {
-    controller.abort(new Error(`download timed out after ${idleMs}ms without data`));
-  }, idleMs);
   const temporaryPath = `${destination}.${randomUUID()}.tmp`;
   try {
-    const response = await fetch(url, { signal });
+    const response = await fetchDownload((signal) => fetch(url, { signal }), {
+      idleMs,
+      timeoutError: () => new Error(`download timed out after ${idleMs}ms without data`),
+    });
     if (!response.ok || !response.body || response.status === 206) {
       void response.body?.cancel().catch(() => {});
       throw new Error(
@@ -129,13 +128,9 @@ async function downloadFile(url: string, destination: string, idleMs: number) {
       );
     }
 
-    timer.refresh();
     const source = Readable.fromWeb(response.body as unknown as NodeReadableStream);
     const output = createWriteStream(temporaryPath, { flags: "wx" });
-    source.on("data", () => timer.refresh());
-    await pipeline(source, output, { signal });
-    clearTimeout(timer);
-    signal.throwIfAborted();
+    await pipeline(source, output);
 
     // Fetch transparently decompresses encoded bodies, so only compare raw lengths.
     const length = response.headers.get("content-length");
@@ -148,11 +143,7 @@ async function downloadFile(url: string, destination: string, idleMs: number) {
       throw new Error("incomplete model download");
     }
     await fs.rename(temporaryPath, destination);
-  } catch (error) {
-    if (signal.aborted) throw signal.reason;
-    throw error;
   } finally {
-    clearTimeout(timer);
     await fs.rm(temporaryPath, { force: true }).catch(() => {});
   }
 }

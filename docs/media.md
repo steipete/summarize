@@ -41,6 +41,12 @@ read_when:
 - Gemini uses the Files API automatically for larger uploads.
 - FAL uploads and each AssemblyAI upload/submission have a ten-minute deadline that also covers reading response bodies. Their existing ten-minute processing allowance starts after upload (FAL) or submission (AssemblyAI), so uploading does not shorten transcription time.
 
+## Download timeouts
+
+Browser media and direct YouTube audio downloads stop after two minutes without headers or new bytes. This applies to both full and partial responses. The browser still limits full media responses to 128 MiB. Range requests can read parts of larger videos.
+
+Podcast, embedded media and ONNX model downloads allow ten minutes of inactivity. For remote attachments and slide videos, `--timeout` sets the inactivity limit. These downloads can run longer while data keeps arriving.
+
 ## Local transcription
 
 ONNX and `whisper.cpp` can process an entire recording in one run. A command may

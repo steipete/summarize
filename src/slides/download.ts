@@ -4,6 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import type { ProcessHandle } from "../processes.js";
 import { runProcess, runProcessCapture } from "./process.js";
 
@@ -129,11 +130,11 @@ export async function downloadRemoteVideo(options: {
     const videoUrl = URL.parse(url);
     const suffix = (videoUrl && path.extname(videoUrl.pathname)) || ".bin";
     const filePath = path.join(dir, `video${suffix}`);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     let body: Response["body"] = null;
     try {
-      const res = await fetchImpl(url, { signal: controller.signal });
+      const res = await fetchDownload((signal) => fetchImpl(url, { signal }), {
+        idleMs: timeoutMs,
+      });
       body = res.body;
       if (!res.ok) {
         throw new Error(`Download failed: ${res.status} ${res.statusText}`);
@@ -171,16 +172,13 @@ export async function downloadRemoteVideo(options: {
           }
         },
         createWriteStream(filePath),
-        { signal: controller.signal },
       );
       if (hasTotal) {
         onProgress?.(100, `(${formatBytes(downloaded)}/${formatBytes(total)})`);
       }
       return filePath;
     } finally {
-      clearTimeout(timeout);
-      controller.abort();
-      await body?.cancel().catch(() => {});
+      void body?.cancel().catch(() => {});
     }
   });
 }

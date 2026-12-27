@@ -41,6 +41,10 @@ export function createVitestConfig({
           replacement: resolve(rootDir, "packages/core/src/content/index.ts"),
         },
         {
+          find: /^@steipete\/summarize-core\/content\/download$/,
+          replacement: resolve(rootDir, "packages/core/src/content/download.ts"),
+        },
+        {
           find: /^@steipete\/summarize-core\/content\/url$/,
           replacement: resolve(rootDir, "packages/core/src/content/url.ts"),
         },

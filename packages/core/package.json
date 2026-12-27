@@ -1,6 +1,6 @@
 {
   "name": "@steipete/summarize-core",
-  "version": "0.31.1",
+  "version": "0.31.2",
   "description": "Summarize core library (content extraction + prompts).",
   "repository": {
     "type": "git",
@@ -31,6 +31,10 @@
     "./content/local-file": {
       "types": "./dist/types/content/local-file.d.ts",
       "import": "./dist/esm/content/local-file.js"
+    },
+    "./content/download": {
+      "types": "./dist/types/content/download.d.ts",
+      "import": "./dist/esm/content/download.js"
     },
     "./content/network-safety": {
       "types": "./dist/types/content/network-safety.d.ts",

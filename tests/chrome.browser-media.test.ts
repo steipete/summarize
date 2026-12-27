@@ -66,6 +66,22 @@ describe("chrome browser media decoding", () => {
     expect(new Uint8Array(await guarded.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  it.each([200, 206])("keeps the redirected playlist base for HTTP %i", async (status) => {
+    const url = "https://cdn.example.com/media/index.m3u8";
+    const response = new Response("#EXTM3U", { status });
+    Object.defineProperties(response, {
+      url: { value: url },
+      redirected: { value: true },
+    });
+    const guarded = await fetchBrowserMediaWithLimit(
+      async () => response,
+      "https://example.com/start",
+    );
+    expect(guarded.redirected).toBe(true);
+    expect(guarded.url).toBe(url);
+    expect(await guarded.text()).toBe("#EXTM3U");
+  });
+
   it("rejects oversized full responses before MediaBunny sees them", async () => {
     const cancel = vi.fn(async () => {});
     const response = {
