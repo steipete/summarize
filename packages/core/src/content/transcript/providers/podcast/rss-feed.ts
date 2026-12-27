@@ -42,7 +42,10 @@ function stripCdata(value: string): string {
 export function extractItemDurationSeconds(itemXml: string): number | null {
   const match = itemXml.match(/<itunes:duration>([\s\S]*?)<\/itunes:duration>/i);
   if (!match?.[1]) return null;
-  const raw = stripCdata(match[1]);
+  return parsePodcastDuration(stripCdata(match[1]));
+}
+
+export function parsePodcastDuration(raw: string): number | null {
   if (!raw) return null;
 
   if (/^\d+$/.test(raw)) {

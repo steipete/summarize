@@ -91,7 +91,7 @@ describe("podcast transcript provider - more branches 3", () => {
 
     const result = await fetchTranscript(
       {
-        url: "https://podcasts.apple.com/us/podcast/id123?i=456",
+        url: "https://podcasts.apple.com/us/podcast/id123",
         html: appleHtml,
         resourceKey: null,
       },

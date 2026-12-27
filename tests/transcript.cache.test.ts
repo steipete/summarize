@@ -1,12 +1,55 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TranscriptCache } from "../packages/core/src/content/cache/types.js";
 import {
+  needsAppleEpisodeRefresh,
   readTranscriptCache,
   writeTranscriptCache,
 } from "../packages/core/src/content/transcript/cache.js";
 import { resolveTranscriptForLink } from "../packages/core/src/content/transcript/index.js";
 
 describe("transcript cache helpers", () => {
+  it("refreshes legacy audio and generic feed results only for explicit Apple track IDs", () => {
+    const show = "https://podcasts.apple.com/us/podcast/show/id123";
+    for (const kind of [
+      "apple_itunes_episode",
+      "apple_feed_url",
+      "rss_podcast_transcript",
+      "rss_enclosure",
+    ]) {
+      expect(needsAppleEpisodeRefresh(show, { kind })).toBe(false);
+      expect(needsAppleEpisodeRefresh(show + "?i=456", { kind, episodeId: "456" })).toBe(true);
+      expect(needsAppleEpisodeRefresh(show + "?i=456", { kind, episodeMatch: "trackId" })).toBe(
+        false,
+      );
+    }
+  });
+  it.each(["default", "bypass"] as const)(
+    "discards stale Apple RSS content even for fallback (%s)",
+    async (cacheMode) => {
+      const url = "https://podcasts.apple.com/us/podcast/show/id123?i=456";
+      const metadata = { kind: "apple_itunes_rss_transcript" };
+      const cached: Awaited<ReturnType<TranscriptCache["get"]>> = {
+        content: "Wrong",
+        source: "podcastTranscript",
+        expired: false,
+        metadata,
+      };
+      const transcriptCache = { get: vi.fn(async () => cached), set: vi.fn() };
+      const args = { url, cacheMode, transcriptCache };
+      expect(await readTranscriptCache(args)).toMatchObject({ cached: null, resolution: null });
+      for (const episodeMatch of ["guid", "title"]) {
+        transcriptCache.get.mockResolvedValueOnce({
+          ...cached,
+          content: "Correct",
+          metadata: { ...metadata, episodeMatch },
+        });
+        const fresh = await readTranscriptCache(args);
+        expect(fresh.cached?.content).toBe("Correct");
+        expect(fresh.resolution?.text).toBe(cacheMode === "default" ? "Correct" : undefined);
+      }
+    },
+  );
+
   it("reads a cached transcript hit", async () => {
     const transcriptCache: TranscriptCache = {
       get: vi.fn(async () => ({

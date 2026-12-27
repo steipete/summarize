@@ -1,6 +1,7 @@
 import { readDocumentText } from "../../../response-limit.js";
 import { extractApplePodcastIds } from "../../../url.js";
 import type { ProviderResult } from "../../types.js";
+import { selectAppleRssEpisode } from "./apple-rss.js";
 import { extractAppleEpisodeTitleFromHtml, extractEmbeddedJsonUrl } from "./apple.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { fetchFeedTranscript } from "./feed-flow.js";
@@ -8,11 +9,7 @@ import type { PodcastFlowContext } from "./flow-context.js";
 import { resolveApplePodcastEpisodeFromItunesLookup } from "./itunes.js";
 import type { TranscribeRequest } from "./media.js";
 import { buildWhisperResult } from "./results.js";
-import {
-  decodeXmlEntities,
-  extractEnclosureForEpisode,
-  extractEnclosureFromFeed,
-} from "./rss-feed.js";
+import { decodeXmlEntities, extractEnclosureFromFeed } from "./rss-feed.js";
 
 export async function fetchAppleTranscriptFromItunesLookup(
   flow: PodcastFlowContext,
@@ -31,26 +28,38 @@ export async function fetchAppleTranscriptFromItunesLookup(
       throw new Error("iTunes lookup did not return an episodeUrl");
     }
 
-    if (episode.feedUrl && episode.episodeTitle) {
+    if (episode.feedUrl && (episode.episodeGuid || episode.episodeTitle)) {
       flow.pushOnce("podcastTranscript");
-      const feedResponse = await flow.fetchResource(episode.feedUrl, {
-        signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
-      });
-      if (feedResponse.ok) {
-        const transcript = await fetchFeedTranscript(
-          flow,
-          await readDocumentText(feedResponse),
-          episode.episodeTitle,
-          {
-            kind: "apple_itunes_rss_transcript",
-            showId: appleIds.showId,
-            episodeId: appleIds.episodeId,
-            feedUrl: episode.feedUrl,
-            episodeTitle: episode.episodeTitle,
-          },
-          "Resolved Apple Podcasts episode via RSS <podcast:transcript>",
+      try {
+        const feedResponse = await flow.fetchResource(episode.feedUrl, {
+          signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
+        });
+        if (feedResponse.ok) {
+          const xml = await readDocumentText(feedResponse);
+          const transcript = await fetchFeedTranscript(
+            flow,
+            xml,
+            episode.episodeTitle,
+            {
+              kind: "apple_itunes_rss_transcript",
+              showId: appleIds.showId,
+              episodeId: appleIds.episodeId,
+              feedUrl: episode.feedUrl,
+              episodeTitle: episode.episodeTitle,
+            },
+            {
+              appleMatch: selectAppleRssEpisode(xml, episode.episodeTitle ?? "", episode),
+              successNote: "Resolved Apple Podcasts episode via RSS <podcast:transcript>",
+            },
+          );
+          if (transcript) return transcript;
+        } else {
+          void feedResponse.body?.cancel().catch(() => {});
+        }
+      } catch (error) {
+        flow.notes.push(
+          `Podcast feed fetch failed: ${error instanceof Error ? error.message : String(error)}`,
         );
-        if (transcript) return transcript;
       }
     }
 
@@ -74,6 +83,7 @@ export async function fetchAppleTranscriptFromItunesLookup(
       metadata: {
         provider: "podcast",
         kind: "apple_itunes_episode",
+        episodeMatch: appleIds.episodeId ? "trackId" : "latest",
         showId: appleIds.showId,
         episodeId: appleIds.episodeId,
         episodeUrl: episode.episodeUrl,
@@ -99,6 +109,7 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
 
   const appleEpisodeTitle = extractAppleEpisodeTitleFromHtml(flow.context.html);
 
+  const appleStreamUrl = extractEmbeddedJsonUrl(flow.context.html, "streamUrl");
   const appleFeedUrl = extractEmbeddedJsonUrl(flow.context.html, "feedUrl");
   if (appleFeedUrl) {
     try {
@@ -110,19 +121,33 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
       }
       const xml = await readDocumentText(feedResponse);
 
-      const transcript = await fetchFeedTranscript(flow, xml, appleEpisodeTitle, {
-        kind: "apple_feed_transcript",
-        feedUrl: appleFeedUrl,
-        episodeTitle: appleEpisodeTitle,
-      });
+      const useShowFeed =
+        !appleEpisodeTitle && !extractApplePodcastIds(flow.context.url)?.episodeId;
+      const appleMatch = appleEpisodeTitle
+        ? selectAppleRssEpisode(xml, appleEpisodeTitle, {
+            enclosureUrl: appleStreamUrl ?? undefined,
+          })
+        : null;
+      const transcript = await fetchFeedTranscript(
+        flow,
+        xml,
+        appleEpisodeTitle,
+        {
+          kind: "apple_feed_transcript",
+          ...(useShowFeed ? { episodeMatch: "feed" } : {}),
+          feedUrl: appleFeedUrl,
+          episodeTitle: appleEpisodeTitle,
+        },
+        useShowFeed ? undefined : { appleMatch },
+      );
       if (transcript) return transcript;
 
       const enclosure =
-        appleEpisodeTitle != null
-          ? extractEnclosureForEpisode(xml, appleEpisodeTitle)
-          : extractEnclosureFromFeed(xml);
+        appleMatch?.enclosure ?? (useShowFeed ? extractEnclosureFromFeed(xml) : null);
       if (enclosure) {
-        const resolvedUrl = decodeXmlEntities(enclosure.enclosureUrl);
+        const resolvedUrl = appleMatch
+          ? enclosure.enclosureUrl
+          : decodeXmlEntities(enclosure.enclosureUrl);
         const durationSeconds = enclosure.durationSeconds;
         return await transcribeAppleMedia(
           flow,
@@ -134,6 +159,7 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
           {
             provider: "podcast",
             kind: "apple_feed_url",
+            episodeMatch: appleMatch?.episodeMatch ?? "enclosure",
             feedUrl: appleFeedUrl,
             episodeTitle: appleEpisodeTitle,
             enclosureUrl: resolvedUrl,
@@ -150,7 +176,6 @@ export async function fetchAppleTranscriptFromEmbeddedHtml(
     }
   }
 
-  const appleStreamUrl = extractEmbeddedJsonUrl(flow.context.html, "streamUrl");
   return appleStreamUrl
     ? transcribeAppleMedia(
         flow,

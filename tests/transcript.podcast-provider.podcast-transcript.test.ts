@@ -163,7 +163,7 @@ Hello from VTT
     const episodeId = "1000741457032";
     const pageUrl = `https://podcasts.apple.com/us/podcast/test/id${showId}?i=${episodeId}`;
     const feedUrl = "https://example.com/feed.xml";
-    const transcriptUrl = "http://93.184.216.34/transcript.vtt";
+    const transcriptUrl = "http://93.184.216.34/transcript?a=1&b=2";
     const lookupResponse = JSON.stringify({
       resultCount: 2,
       results: [
@@ -172,6 +172,7 @@ Hello from VTT
           wrapperType: "podcastEpisode",
           trackId: Number(episodeId),
           trackName: "Episode with RSS transcript",
+          episodeGuid: "publisher-key",
           episodeUrl: "https://example.com/episode.mp3",
           episodeFileExtension: "mp3",
         },
@@ -182,7 +183,13 @@ Hello from VTT
         <channel>
           <item>
             <title>Episode with RSS transcript</title>
-            <podcast:transcript url="${transcriptUrl}" type="text/vtt" />
+            <guid>newer</guid>
+            <podcast:transcript url="http://93.184.216.34/newer.vtt"/>
+          </item>
+          <item>
+            <title>Episode with RSS transcript</title>
+            <guid>publisher-key</guid>
+            <podcast:transcript url="${transcriptUrl.replace("&", "&amp;")}" type="" />
           </item>
         </channel>
       </rss>`;
@@ -217,7 +224,7 @@ Transcript without cloud credentials
 
     const result = await fetchLinkContent(
       pageUrl,
-      { cacheMode: "bypass" },
+      { cacheMode: "bypass", transcriptTimestamps: true },
       {
         fetch: fetchImpl as unknown as typeof fetch,
         env: {
@@ -237,6 +244,13 @@ Transcript without cloud credentials
       },
     );
 
+    expect(result.transcriptMetadata).toMatchObject({
+      episodeMatch: "guid",
+      episodeId,
+      transcriptUrl,
+    });
+    expect(result.transcriptSegments?.[0]?.startMs).toBe(0);
+    expect(JSON.stringify(result)).not.toContain("publisher-key");
     expect(result.transcriptSource).toBe("podcastTranscript");
     expect(result.content).toContain("Transcript without cloud credentials");
   });

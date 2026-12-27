@@ -22,28 +22,26 @@ describe("podcast transcript provider - helper branches", () => {
   it.each([
     ["1", "older"],
     [null, "latest"],
-    ["missing", "latest"],
-  ])(
-    "uses the requested iTunes episode or the first newest entry for %s",
-    async (episodeId, expected) => {
-      const results = ["invalid", "2024-01-01", "2025-01-01", "2025-01-01"].map(
-        (releaseDate, trackId) => ({
-          wrapperType: "podcastEpisode",
-          trackId,
-          releaseDate,
-          trackName: ["undated", "older", "latest", "tied"][trackId],
-          previewUrl: "https://example.com/preview.mp3",
-        }),
-      );
-      const episode = await resolveApplePodcastEpisodeFromItunesLookup({
-        fetchImpl: vi.fn(async () => Response.json({ results })),
-        showId: "42",
-        episodeId,
-      });
-      expect(episode?.episodeTitle).toBe(expected);
-      expect(episode?.episodeUrl).toBe("https://example.com/preview.mp3");
-    },
-  );
+    ["missing", undefined],
+  ])("uses the newest episode only on show URLs (track %s)", async (episodeId, expected) => {
+    const results = ["invalid", "2024-01-01", "2025-01-01", "2025-01-01"].map(
+      (releaseDate, trackId) => ({
+        wrapperType: "podcastEpisode",
+        trackId,
+        releaseDate,
+        trackName: ["undated", "older", "latest", "tied"][trackId],
+        previewUrl: "https://example.com/preview.mp3",
+      }),
+    );
+    const episode = await resolveApplePodcastEpisodeFromItunesLookup({
+      fetchImpl: vi.fn(async () => Response.json({ results })),
+      showId: "42",
+      episodeId,
+    });
+    expect(episode?.episodeTitle).toBe(expected);
+    if (expected) expect(episode?.episodeUrl).toBe("https://example.com/preview.mp3");
+    else expect(episode).toBeNull();
+  });
 
   it("parses and normalizes headers", () => {
     expect(normalizeHeaderType(null)).toBeNull();

@@ -418,7 +418,7 @@ Hello from VTT
   it('extracts Apple Podcasts feedUrl from HTML and uses Atom <link rel="enclosure">', async () => {
     const feedUrl = "https://example.com/feed.xml";
     const enclosureUrl = "https://example.com/episode.ogg";
-    const html = `<html><body><script>{"episode":{"feedUrl":"${feedUrl}"}}</script></body></html>`;
+    const html = `<html><body><script>{"episode":{"feedUrl":"${feedUrl}","streamUrl":"https://example.com/unavailable.mp3"}}</script></body></html>`;
 
     const atom = `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Test</title><itunes:duration>59</itunes:duration><link rel="enclosure" href="${enclosureUrl}" /></feed>`;
 
@@ -455,7 +455,7 @@ Hello from VTT
     try {
       vi.stubGlobal("fetch", openaiFetch);
       const result = await fetchTranscript(
-        { url: "https://podcasts.apple.com/us/podcast/x/id1?i=2", html, resourceKey: null },
+        { url: "https://podcasts.apple.com/us/podcast/x/id1", html, resourceKey: null },
         { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
       );
 
@@ -494,7 +494,10 @@ Hello from VTT
     expect(result.metadata?.kind).toBe("spotify_itunes_rss_enclosure");
   });
 
-  it("uses og:audio as a last resort when no feed enclosure is found", async () => {
+  it.each([
+    "https://example.com/podcast/episode",
+    "https://podcasts.apple.com/us/podcast/id123?i=456",
+  ])("uses og:audio as a last resort for %s", async (pageUrl) => {
     const ogAudioUrl = "https://example.com/clip.mp3";
     const html = `<html><head><meta property="og:audio" content="${ogAudioUrl}"/></head><body></body></html>`;
 
@@ -527,7 +530,7 @@ Hello from VTT
     try {
       vi.stubGlobal("fetch", openaiFetch);
       const result = await fetchTranscript(
-        { url: "https://example.com/podcast/episode", html, resourceKey: null },
+        { url: pageUrl, html, resourceKey: null },
         { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
       );
 

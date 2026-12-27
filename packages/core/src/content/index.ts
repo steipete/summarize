@@ -6,7 +6,7 @@ export type {
   TranscriptCacheSetArgs,
 } from "./cache/types.js";
 export { buildSharedVideoMediaCacheKey } from "./cache/types.js";
-export { NEGATIVE_TTL_MS } from "./transcript/cache.js";
+export { needsAppleEpisodeRefresh, NEGATIVE_TTL_MS } from "./transcript/cache.js";
 export {
   createLinkPreviewClient,
   type LinkPreviewClient,

@@ -1,4 +1,5 @@
 import { isRecord } from "../../utils.js";
+import type { AppleEpisodeIdentity } from "./apple-rss.js";
 import { ITUNES_LOOKUP_URL, ITUNES_SEARCH_URL, TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { getRecordString, durationInSeconds } from "./json.js";
 import { normalizeLooseTitle } from "./rss-feed.js";
@@ -20,6 +21,14 @@ async function fetchItunesResults(
     : [];
 }
 
+type ApplePodcastEpisode = AppleEpisodeIdentity & {
+  episodeUrl: string;
+  feedUrl: string | null;
+  fileExtension: string | null;
+  durationSeconds: number | null;
+  episodeTitle: string | null;
+};
+
 export async function resolveApplePodcastEpisodeFromItunesLookup({
   fetchImpl,
   showId,
@@ -28,13 +37,7 @@ export async function resolveApplePodcastEpisodeFromItunesLookup({
   fetchImpl: typeof fetch;
   showId: string;
   episodeId: string | null;
-}): Promise<{
-  episodeUrl: string;
-  feedUrl: string | null;
-  fileExtension: string | null;
-  durationSeconds: number | null;
-  episodeTitle: string | null;
-} | null> {
+}): Promise<ApplePodcastEpisode | null> {
   const results = await fetchItunesResults(fetchImpl, ITUNES_LOOKUP_URL, {
     id: showId,
     entity: "podcastEpisode",
@@ -48,28 +51,47 @@ export async function resolveApplePodcastEpisodeFromItunesLookup({
   const episodes = results.filter((record) => record.wrapperType === "podcastEpisode");
   if (episodes.length === 0) return null;
 
-  // Prefer the requested episode. Missing or stale IDs fall back to the newest dated entry.
-  const requested = episodeId
-    ? episodes.find((record) => String(record.trackId ?? "") === episodeId)
-    : null;
+  const requested = episodes.filter((record) => String(record.trackId ?? "") === episodeId);
+  if (episodeId !== null && requested.length !== 1) return null;
   const releaseTime = (record: Record<string, unknown>) => {
     const time = Date.parse(String(record.releaseDate ?? ""));
     return Number.isNaN(time) ? -Infinity : time;
   };
   const chosen =
-    requested ??
+    requested[0] ??
     episodes.reduce((best, entry) => (releaseTime(entry) > releaseTime(best) ? entry : best));
-  const episodeUrl = (
-    getRecordString(chosen, "episodeUrl") ?? getRecordString(chosen, "previewUrl")
-  )?.trim();
+  const enclosureUrl = getRecordString(chosen, "episodeUrl")?.trim();
+  const episodeUrl = enclosureUrl || getRecordString(chosen, "previewUrl")?.trim();
   if (!episodeUrl || !/^https?:\/\//i.test(episodeUrl)) return null;
+  // A shortened feed may contain just one of several identically titled episodes.
+  const episodeTitle = getRecordString(chosen, "trackName")?.trim() || null;
+  const title = normalizeLooseTitle(episodeTitle ?? "");
+  const guid = getRecordString(chosen, "episodeGuid")?.trim();
+  const otherGuids = new Set<string>();
+  const otherEnclosures = new Set<string>();
+  let ambiguousTitle = false;
+  for (const record of episodes) {
+    if (record === chosen) continue;
+    const otherGuid = getRecordString(record, "episodeGuid")?.trim();
+    if (otherGuid) otherGuids.add(otherGuid);
+    const otherAudio = getRecordString(record, "episodeUrl")?.trim();
+    if (otherAudio) otherEnclosures.add(otherAudio);
+    if (title && normalizeLooseTitle(getRecordString(record, "trackName") ?? "") === title) {
+      ambiguousTitle = true;
+    }
+  }
   const extension = getRecordString(chosen, "episodeFileExtension")?.trim();
   return {
     episodeUrl,
+    ...(enclosureUrl ? { enclosureUrl } : {}),
     feedUrl,
     fileExtension: extension ? extension.replace(/^\./, "") : null,
     durationSeconds: durationInSeconds(chosen.trackTimeMillis),
-    episodeTitle: getRecordString(chosen, "trackName")?.trim() || null,
+    episodeTitle,
+    ...(ambiguousTitle ? { ambiguousTitle } : {}),
+    ...(otherEnclosures.size ? { otherEnclosures } : {}),
+    ...(otherGuids.size ? { otherGuids } : {}),
+    ...(guid ? { episodeGuid: guid } : {}),
   };
 }
 
