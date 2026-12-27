@@ -72,6 +72,7 @@ describe("podcast transcript provider - streaming download branches", () => {
           if (i === 2) return { done: false, value: new Uint8Array(MAX_OPENAI_UPLOAD_BYTES + 10) };
           return { done: true, value: undefined as unknown as Uint8Array };
         },
+        releaseLock: vi.fn(),
         async cancel() {
           throw new Error("cancel failed");
         },
@@ -107,6 +108,7 @@ describe("podcast transcript provider - streaming download branches", () => {
         { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
         { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
       );
+      expect(reader.releaseLock).toHaveBeenCalledOnce();
       expect(result.text).toBeNull();
       expect(result.notes).toMatch(/install ffmpeg/i);
       expect(openaiFetch).not.toHaveBeenCalled();
@@ -130,6 +132,7 @@ describe("podcast transcript provider - streaming download branches", () => {
           if (i === 2) return { done: false, value: new Uint8Array([1, 2, 3]) };
           return { done: true, value: undefined as unknown as Uint8Array };
         },
+        releaseLock: vi.fn(),
         async cancel() {
           throw new Error("cancel failed");
         },
@@ -165,6 +168,7 @@ describe("podcast transcript provider - streaming download branches", () => {
         { url: "https://example.com/feed.xml", html: xml, resourceKey: null },
         { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
       );
+      expect(reader.releaseLock).toHaveBeenCalledOnce();
       expect(result.source).toBe("whisper");
       expect(result.text).toBe("ok");
     } finally {

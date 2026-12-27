@@ -69,7 +69,7 @@ export async function fetchDownload(
             // Empty chunks are not progress. Keep the same timer until bytes or EOF.
             for (;;) {
               const next = await input.read();
-              if (next.done || next.value.byteLength) return next;
+              if (next.done || next.value?.byteLength) return next;
             }
           });
           if (result.done) {
