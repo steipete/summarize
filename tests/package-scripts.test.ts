@@ -4,6 +4,7 @@ import JSON5 from "json5";
 import { describe, expect, it } from "vitest";
 
 const rootPackage = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+  files: string[];
   scripts: Record<string, string>;
   devDependencies: Record<string, string>;
   engines: Record<string, string>;
@@ -31,6 +32,14 @@ function majorFromRange(range: string): number {
 }
 
 describe("package scripts", () => {
+  it("ships CLI docs and completions without the README screenshots", () => {
+    expect(rootPackage.files).toEqual(
+      expect.arrayContaining(["dist", "completions", "docs", "!docs/assets/**"]),
+    );
+    const readme = readFileSync(resolve("README.md"), "utf8");
+    expect(readme).not.toMatch(/(?:src|srcset)="docs\/assets\//);
+  });
+
   it("keeps the root check gate complete", () => {
     expect(rootPackage.scripts.check).toContain("pnpm format:check");
     expect(rootPackage.scripts.check).toContain("pnpm lint");
