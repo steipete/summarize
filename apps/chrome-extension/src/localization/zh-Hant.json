@@ -410,7 +410,6 @@
   "error.agentFailed": "代理程式執行失敗",
   "error.agentTimeout": "代理程式請求逾時",
   "error.chatHistoryTimeout": "聊天記錄請求逾時",
-  "error.healthFailed": "狀態檢查失敗",
   "error.aborted": "已中止",
   "error.contextWindow": "輸入超出裝置端模型的上下文上限",
   "brand.name": "Summarize",

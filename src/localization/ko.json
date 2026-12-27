@@ -197,6 +197,7 @@
   "daemon.nativePath": "Chrome 네이티브 메시징 호스트: {value}",
   "daemon.nativeUnavailable": "Chrome 네이티브 메시징 호스트: 사용 불가 ({reason})",
   "daemon.health": "데몬: {healthy, select, true {{address}에서 실행 중} other {중지됨}}",
+  "daemon.authTimeout": "데몬 인증 시간이 초과되었습니다. 몇 초 후에 \"summarize daemon status\"를 다시 실행하세요.",
   "daemon.auth": "인증: {ok, select, true {성공} other {실패}}",
   "daemon.service": "{service}: {state, select, loaded {불러옴} not_loaded {불러오지 않음} enabled {활성화됨} not_enabled {활성화되지 않음} registered {등록됨} not_registered {등록되지 않음} installed {설치됨} not_installed {설치되지 않음} other {비활성화됨}}",
   "daemon.nativeStatus": "Chrome 네이티브 메시징 호스트: {installed, select, true {설치됨} other {없음}}",

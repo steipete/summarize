@@ -410,7 +410,6 @@
   "error.agentFailed": "Échec de l’agent",
   "error.agentTimeout": "Délai de la requête de l’agent dépassé",
   "error.chatHistoryTimeout": "Délai de la requête d’historique de discussion dépassé",
-  "error.healthFailed": "Échec de la vérification de l’état",
   "error.aborted": "Interrompu",
   "error.contextWindow": "L’entrée dépasse la fenêtre de contexte du modèle sur l’appareil",
   "brand.name": "Summarize",

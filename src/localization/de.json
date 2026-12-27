@@ -197,6 +197,7 @@
   "daemon.nativePath": "Chrome-Native-Messaging-Host: {value}",
   "daemon.nativeUnavailable": "Chrome-Native-Messaging-Host: nicht verfügbar ({reason})",
   "daemon.health": "Daemon: {healthy, select, true {läuft unter {address}} other {läuft nicht}}",
+  "daemon.authTimeout": "Zeitüberschreitung bei der Daemon-Authentifizierung. Führe in einigen Sekunden \"summarize daemon status\" aus.",
   "daemon.auth": "Authentifizierung: {ok, select, true {erfolgreich} other {fehlgeschlagen}}",
   "daemon.service": "{service}: {state, select, loaded {geladen} not_loaded {nicht geladen} enabled {aktiviert} not_enabled {nicht aktiviert} registered {registriert} not_registered {nicht registriert} installed {installiert} not_installed {nicht installiert} other {deaktiviert}}",
   "daemon.nativeStatus": "Chrome-Native-Messaging-Host: {installed, select, true {installiert} other {fehlt}}",

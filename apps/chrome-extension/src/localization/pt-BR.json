@@ -410,7 +410,6 @@
   "error.agentFailed": "Falha do agente",
   "error.agentTimeout": "Tempo limite da solicitação do agente esgotado",
   "error.chatHistoryTimeout": "Tempo limite da solicitação do histórico de chat esgotado",
-  "error.healthFailed": "Falha na verificação de estado",
   "error.aborted": "Interrompido",
   "error.contextWindow": "A entrada excede a janela de contexto do modelo no dispositivo",
   "brand.name": "Summarize",

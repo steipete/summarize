@@ -2,6 +2,7 @@
 
 ## 0.31.3 - Unreleased
 
+- Daemon: stop stalled health and authentication checks in the CLI and extension. Allow slow starts during install and restart, and distinguish an authentication timeout from a rejected token. Thanks @SebTardif (#681).
 - Media: stop stalled browser and YouTube audio downloads after two minutes without data. Keep active downloads running, including podcasts, remote files and slide videos. Thanks @SebTardif (#678).
 - Packaging: omit four documentation screenshots from the npm archive and load them from GitHub in the README. Thanks @JaviCKP (#680).
 

@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import { CliError, createCliTranslator, resolveCliLocaleFromEnv } from "../locale.js";
 import { execDaemonCommand, serviceCommandError } from "./command.js";
 import { readDaemonConfig } from "./config.js";
@@ -231,18 +232,20 @@ async function fetchDaemonPid(env: Record<string, string | undefined>): Promise<
   const cfg = await readDaemonConfig({ env });
   if (!cfg) return null;
   const url = `http://${DAEMON_HOST}:${cfg.port}/health`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1000);
   try {
-    const res = await fetch(url, { method: "GET", signal: controller.signal });
-    if (!res.ok) return null;
+    const res = await fetchDownload((signal) => fetch(url, { method: "GET", signal }), {
+      idleMs: 1000,
+      signal: AbortSignal.timeout(1000),
+    });
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {});
+      return null;
+    }
     const body = (await res.json()) as { pid?: unknown };
     const pid = typeof body.pid === "number" ? body.pid : null;
     return pid && Number.isInteger(pid) && pid > 0 ? pid : null;
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

@@ -1,22 +1,10 @@
 import { daemonFetch } from "../../lib/daemon-fetch";
+import { isDaemonTimeout, probeDaemon } from "../../lib/daemon-probe";
 import { getDaemonOrigin } from "../../lib/daemon-url";
-import { extensionMessage } from "../../lib/i18n";
 import { setText as setUiText, message as uiMessage, type LocalizedText } from "../../lib/i18n";
 
-const DAEMON_STATUS_TIMEOUT_MS = 5000;
-const DAEMON_STATUS_RETRY_DELAY_MS = 400;
-const DAEMON_STATUS_MAX_ATTEMPTS = 2;
-
-const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
-
-function shouldRetryDaemon(err: unknown) {
-  if (err instanceof DOMException && err.name === "AbortError") return true;
-  const message = err instanceof Error ? err.message : "";
-  // i18n-ignore: Native fetch diagnostic; displayed recovery text is keyed separately.
-  return message.toLowerCase() === "failed to fetch";
-}
-
 function formatDaemonConnectionError(err: unknown) {
+  if (isDaemonTimeout(err)) return uiMessage("error.daemonTimeout");
   const message = err instanceof Error ? err.message.trim() : "";
   const lower = message.toLowerCase();
   if (
@@ -118,26 +106,6 @@ export function createDaemonStatusChecker({
     );
   };
 
-  const fetchWithRetry = async (url: string, options: RequestInit = {}) => {
-    for (let attempt = 0; attempt < DAEMON_STATUS_MAX_ATTEMPTS; attempt += 1) {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), DAEMON_STATUS_TIMEOUT_MS);
-      try {
-        return await fetchImpl(url, { ...options, signal: controller.signal });
-      } catch (error) {
-        if (attempt < DAEMON_STATUS_MAX_ATTEMPTS - 1 && shouldRetryDaemon(error)) {
-          window.clearTimeout(timeout);
-          await sleep(DAEMON_STATUS_RETRY_DELAY_MS * (attempt + 1));
-          continue;
-        }
-        throw error;
-      } finally {
-        window.clearTimeout(timeout);
-      }
-    }
-    throw new Error(extensionMessage("error.healthFailed"));
-  };
-
   const checkDaemonStatus = async (token: string) => {
     if (!isDaemonMode()) {
       setBrowserStatus();
@@ -155,7 +123,7 @@ export function createDaemonStatusChecker({
 
     try {
       const origin = await getDaemonOrigin();
-      const res = await fetchWithRetry(`${origin}/health`);
+      const res = await probeDaemon(fetchImpl, `${origin}/health`, { readVersion: true });
       if (checkId !== daemonCheckId) return;
       if (!res.ok) {
         setDaemonStatus(
@@ -164,28 +132,29 @@ export function createDaemonStatusChecker({
         );
         return;
       }
-      const json = (await res.json()) as { version?: unknown };
-      const daemonVersion = typeof json.version === "string" ? json.version.trim() : "";
+      const daemonVersion = res.version;
       const extVersion = getExtensionVersion();
 
       try {
-        const ping = await fetchWithRetry(`${origin}/v1/ping`, {
-          headers: { Authorization: `Bearer ${trimmedToken}` },
-        });
+        const ping = await probeDaemon(fetchImpl, `${origin}/v1/ping`, { token: trimmedToken });
         if (checkId !== daemonCheckId) return;
         if (!ping.ok) {
           setDaemonStatus(
             uiMessage("daemon.authProblem", {
               version: daemonVersion,
               hasVersion: Boolean(daemonVersion),
-              kind: "token",
+              kind: ping.status === 401 || ping.status === 403 ? "token" : "auth",
             }),
             "warn",
           );
           return;
         }
-      } catch {
+      } catch (error) {
         if (checkId !== daemonCheckId) return;
+        if (isDaemonTimeout(error)) {
+          setDaemonStatus(uiMessage("error.daemonTimeout"), "warn");
+          return;
+        }
         setDaemonStatus(
           uiMessage("daemon.authProblem", {
             version: daemonVersion,

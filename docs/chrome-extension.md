@@ -235,6 +235,10 @@ Problem: daemon must be secured; extension must discover and pair with it.
 
 ## Daemon Endpoints
 
+The CLI allows one second per status probe. During install and restart, health checks retain their longer startup windows and each authentication attempt can take up to five seconds. If authentication times out, run `summarize daemon status` again before changing the token.
+
+The extension retries health and authentication once after five seconds of inactivity. Model discovery, logs and process lists also stop waiting after five seconds without data. These checks do not limit long-running summaries or event streams.
+
 - `GET /health`
   - 200 JSON: `{ ok: true, pid }`
 - `GET /v1/ping`

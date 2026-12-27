@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDaemonStatusChecker } from "../apps/chrome-extension/src/entrypoints/options/daemon-status.js";
 
 const jsonResponse = (body: unknown) =>
@@ -14,6 +14,56 @@ const createDeferred = <T>() => {
 };
 
 describe("options daemon status", () => {
+  it("retries a stalled health body and releases the successful ping body", async () => {
+    vi.useFakeTimers();
+    try {
+      const statusEl = document.createElement("div");
+      const cancel = vi.fn();
+      const stalled = () => new Response(new ReadableStream({ cancel }));
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(stalled())
+        .mockResolvedValueOnce(jsonResponse({ version: "1" }))
+        .mockResolvedValueOnce(stalled());
+      const checker = createDaemonStatusChecker({
+        statusEl,
+        fetchImpl,
+        getExtensionVersion: () => "1",
+      });
+      const checked = checker.checkDaemonStatus("token");
+      await vi.advanceTimersByTimeAsync(5400);
+      await checked;
+      expect(statusEl.dataset.state).toBe("ok");
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+      expect(cancel).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports a stalled ping separately from a token rejection", async () => {
+    vi.useFakeTimers();
+    try {
+      const statusEl = document.createElement("div");
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(jsonResponse({ version: "1" }))
+        .mockImplementation(() => new Promise(() => {}));
+      const checker = createDaemonStatusChecker({
+        statusEl,
+        fetchImpl,
+        getExtensionVersion: () => "1",
+      });
+      const checked = checker.checkDaemonStatus("token");
+      await vi.advanceTimersByTimeAsync(10400);
+      await checked;
+      expect(statusEl.textContent).toBe("Daemon request timed out");
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows that the daemon is not selected without probing it", async () => {
     const statusEl = document.createElement("div");
     let fetchCalls = 0;

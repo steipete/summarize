@@ -410,7 +410,6 @@
   "error.agentFailed": "Agent mislukt",
   "error.agentTimeout": "Time-out bij agentaanvraag",
   "error.chatHistoryTimeout": "Time-out bij opvragen chatgeschiedenis",
-  "error.healthFailed": "Statuscontrole mislukt",
   "error.aborted": "Afgebroken",
   "error.contextWindow": "Invoer overschrijdt het contextvenster op het apparaat",
   "brand.name": "Summarize",

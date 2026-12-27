@@ -410,7 +410,6 @@
   "error.agentFailed": "智能体执行失败",
   "error.agentTimeout": "智能体请求超时",
   "error.chatHistoryTimeout": "聊天记录请求超时",
-  "error.healthFailed": "状态检查失败",
   "error.aborted": "已中止",
   "error.contextWindow": "输入超出设备端模型的上下文上限",
   "brand.name": "Summarize",

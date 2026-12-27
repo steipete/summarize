@@ -197,6 +197,7 @@
   "daemon.nativePath": "Chrome 原生訊息傳遞主機：{value}",
   "daemon.nativeUnavailable": "Chrome 原生訊息傳遞主機：無法使用（{reason}）",
   "daemon.health": "常駐程式：{healthy, select, true {執行中（{address}）} other {未執行}}",
+  "daemon.authTimeout": "常駐程式驗證逾時。請在幾秒後重新執行「summarize daemon status」。",
   "daemon.auth": "驗證：{ok, select, true {成功} other {失敗}}",
   "daemon.service": "{service}：{state, select, loaded {已載入} not_loaded {未載入} enabled {已啟用} not_enabled {未啟用} registered {已註冊} not_registered {未註冊} installed {已安裝} not_installed {未安裝} other {已停用}}",
   "daemon.nativeStatus": "Chrome 原生訊息傳遞主機：{installed, select, true {已安裝} other {缺少}}",

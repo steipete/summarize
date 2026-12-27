@@ -197,6 +197,7 @@
   "daemon.nativePath": "Хост обмена сообщениями Chrome: {value}",
   "daemon.nativeUnavailable": "Хост обмена сообщениями Chrome: недоступен ({reason})",
   "daemon.health": "Фоновая служба: {healthy, select, true {работает на {address}} other {остановлена}}",
+  "daemon.authTimeout": "Истекло время ожидания аутентификации демона. Через несколько секунд повторите команду «summarize daemon status».",
   "daemon.auth": "Проверка подлинности: {ok, select, true {пройдена} other {не пройдена}}",
   "daemon.service": "{service}: {state, select, loaded {загружено} not_loaded {не загружено} enabled {включено} not_enabled {не включено} registered {зарегистрировано} not_registered {не зарегистрировано} installed {установлено} not_installed {не установлено} other {отключено}}",
   "daemon.nativeStatus": "Хост обмена сообщениями Chrome: {installed, select, true {установлен} other {отсутствует}}",

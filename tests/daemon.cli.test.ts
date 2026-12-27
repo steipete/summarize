@@ -197,6 +197,31 @@ describe("daemon cli", () => {
     );
   });
 
+  it("distinguishes a silent authentication probe from a rejected token", async () => {
+    Object.defineProperty(process, "platform", { value: "linux" });
+    mocks.readDaemonConfig.mockResolvedValueOnce({ token: "sample", port: 9931 });
+    const stdout = new PassThrough();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response())
+      .mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const request = handleDaemonRequest({
+        program: parseTestProgram("daemon", "status"),
+        envForRun: {},
+        fetchImpl,
+        stdout,
+        stderr: new PassThrough(),
+      });
+      await vi.runAllTimersAsync();
+      await request;
+      expect(stdout.read().toString()).toContain("Daemon authentication timed out");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("prints the installed command before retrying restart authentication", async () => {
     Object.defineProperty(process, "platform", { value: "linux" });
     mocks.readDaemonConfig.mockResolvedValueOnce({ token: "sample", port: 9931 });

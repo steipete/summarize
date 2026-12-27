@@ -197,6 +197,7 @@
   "daemon.nativePath": "Host komunikacji natywnej Chrome: {value}",
   "daemon.nativeUnavailable": "Host komunikacji natywnej Chrome: niedostępny ({reason})",
   "daemon.health": "Demon: {healthy, select, true {działa pod {address}} other {zatrzymany}}",
+  "daemon.authTimeout": "Upłynął limit czasu uwierzytelniania demona. Za kilka sekund ponownie uruchom „summarize daemon status”.",
   "daemon.auth": "Uwierzytelnianie: {ok, select, true {udane} other {nieudane}}",
   "daemon.service": "{service}: {state, select, loaded {wczytano} not_loaded {nie wczytano} enabled {włączono} not_enabled {nie włączono} registered {zarejestrowano} not_registered {nie zarejestrowano} installed {zainstalowano} not_installed {nie zainstalowano} other {wyłączono}}",
   "daemon.nativeStatus": "Host komunikacji natywnej Chrome: {installed, select, true {zainstalowany} other {brak}}",
