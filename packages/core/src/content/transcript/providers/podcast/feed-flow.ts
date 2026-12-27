@@ -1,5 +1,5 @@
 import type { ProviderResult } from "../../types.js";
-import type { AppleEpisodeIdentity } from "./apple-rss.js";
+import type { AppleRssMatch } from "./apple-rss.js";
 import type { PodcastFlowContext } from "./flow-context.js";
 import { joinNotes } from "./results.js";
 import { tryFetchTranscriptFromFeedXml } from "./rss-transcript.js";
@@ -9,7 +9,7 @@ export async function fetchFeedTranscript(
   feedXml: string,
   episodeTitle: string | null,
   metadata: Record<string, unknown>,
-  options?: { successNote?: string; appleEpisode?: AppleEpisodeIdentity },
+  options?: { successNote?: string; appleMatch?: AppleRssMatch },
 ): Promise<ProviderResult | null> {
   if (!/podcast:transcript/i.test(feedXml)) return null;
   flow.pushOnce("podcastTranscript");
@@ -17,7 +17,7 @@ export async function fetchFeedTranscript(
     fetchImpl: flow.options.fetch,
     feedXml,
     episodeTitle,
-    appleEpisode: options?.appleEpisode,
+    appleMatch: options?.appleMatch,
     notes: flow.notes,
   });
   if (!transcript) return null;

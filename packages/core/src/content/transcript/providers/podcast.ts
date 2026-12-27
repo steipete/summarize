@@ -1,5 +1,5 @@
 import { extractXiaoyuzhouEpisodeId } from "../../link-preview/content/podcast-utils.js";
-import { isDirectMediaUrl } from "../../url.js";
+import { extractApplePodcastIds, isDirectMediaUrl } from "../../url.js";
 import { resolveTranscriptionConfig } from "../transcription-config.js";
 import type { ProviderContext, ProviderFetchOptions, ProviderResult } from "../types.js";
 import {
@@ -91,7 +91,10 @@ export const fetchTranscript = async (
     options,
     fetchResource,
     transcription,
-    feedHtml: typeof context.html === "string" ? context.html : null,
+    feedHtml:
+      typeof context.html === "string" && !extractApplePodcastIds(context.url)?.episodeId
+        ? context.html
+        : null,
     attemptedProviders,
     notes,
     pushOnce,

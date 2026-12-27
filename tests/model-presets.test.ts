@@ -102,14 +102,22 @@ describe.each(["options", "panel"] as const)("%s model presets", (surface) => {
   });
 
   it("ignores a stale response whose body resolves after the token is cleared", async () => {
-    const body = Promise.withResolvers<unknown>();
-    const response = jsonResponse({});
-    const readBody = vi.spyOn(response, "json").mockImplementation(() => body.promise);
+    const body = Promise.withResolvers<Uint8Array>();
+    const response = new Response(
+      new ReadableStream({
+        async pull(controller) {
+          controller.enqueue(await body.promise);
+          controller.close();
+        },
+      }),
+    );
     const { controller, presetEl } = createController(surface, async () => response);
     const pending = controller.refreshPresets("token");
-    await vi.waitFor(() => expect(readBody).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(response.body?.locked).toBe(true));
     await controller.refreshPresets("");
-    body.resolve({ ok: true, options: [{ id: "stale/model" }] });
+    body.resolve(
+      new TextEncoder().encode(JSON.stringify({ ok: true, options: [{ id: "stale/model" }] })),
+    );
     await pending;
     expect(Array.from(presetEl.options, (option) => option.value)).not.toContain("stale/model");
   });

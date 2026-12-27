@@ -410,7 +410,6 @@
   "error.agentFailed": "Agente non riuscito",
   "error.agentTimeout": "Timeout della richiesta dell’agente",
   "error.chatHistoryTimeout": "Timeout della richiesta della cronologia chat",
-  "error.healthFailed": "Verifica dello stato non riuscita",
   "error.aborted": "Interrotto",
   "error.contextWindow": "L’input supera la finestra di contesto del modello sul dispositivo",
   "brand.name": "Summarize",

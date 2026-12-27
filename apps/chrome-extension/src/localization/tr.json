@@ -410,7 +410,6 @@
   "error.agentFailed": "Aracı başarısız oldu",
   "error.agentTimeout": "Aracı isteği zaman aşımına uğradı",
   "error.chatHistoryTimeout": "Sohbet geçmişi isteği zaman aşımına uğradı",
-  "error.healthFailed": "Sağlık denetimi başarısız oldu",
   "error.aborted": "Durduruldu",
   "error.contextWindow": "Girdi, cihazdaki modelin bağlam sınırını aşıyor",
   "brand.name": "Summarize",

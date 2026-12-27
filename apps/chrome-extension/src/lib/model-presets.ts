@@ -1,4 +1,5 @@
 import { daemonFetch } from "./daemon-fetch";
+import { fetchDaemonSnapshot } from "./daemon-probe";
 import { getDaemonOrigin } from "./daemon-url";
 import {
   readLocalizedMessage,
@@ -120,11 +121,12 @@ export function createModelPresetsController({
     }
     try {
       const origin = await getDaemonOrigin();
-      const response = await fetchImpl(`${origin}/v1/models`, {
+      const response = await fetchDaemonSnapshot(fetchImpl, `${origin}/v1/models`, {
         headers: { Authorization: `Bearer ${trimmed}` },
       });
-      if (requestId !== refreshRequestId) return;
-      if (!response.ok) {
+      if (requestId !== refreshRequestId || !response.ok) {
+        void response.body?.cancel().catch(() => {});
+        if (requestId !== refreshRequestId) return;
         const selection = captureSelection();
         setDefaultPresets();
         restoreSelection(selection);

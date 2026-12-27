@@ -410,7 +410,6 @@
   "error.agentFailed": "Agent-Anfrage fehlgeschlagen",
   "error.agentTimeout": "Zeitüberschreitung bei der Agent-Anfrage",
   "error.chatHistoryTimeout": "Zeitüberschreitung beim Abrufen des Chatverlaufs",
-  "error.healthFailed": "Statusprüfung fehlgeschlagen",
   "error.aborted": "Abgebrochen",
   "error.contextWindow": "Die Eingabe überschreitet das Kontextfenster des lokalen Modells",
   "brand.name": "Summarize",

@@ -197,6 +197,7 @@
   "daemon.nativePath": "Chrome 原生消息通信主机：{value}",
   "daemon.nativeUnavailable": "Chrome 原生消息通信主机：不可用（{reason}）",
   "daemon.health": "守护进程：{healthy, select, true {运行中（{address}）} other {未运行}}",
+  "daemon.authTimeout": "守护进程身份验证超时。请在几秒后重新运行“summarize daemon status”。",
   "daemon.auth": "身份验证：{ok, select, true {成功} other {失败}}",
   "daemon.service": "{service}：{state, select, loaded {已加载} not_loaded {未加载} enabled {已启用} not_enabled {未启用} registered {已注册} not_registered {未注册} installed {已安装} not_installed {未安装} other {已禁用}}",
   "daemon.nativeStatus": "Chrome 原生消息通信主机：{installed, select, true {已安装} other {缺失}}",

@@ -410,7 +410,6 @@
   "error.agentFailed": "エージェントの処理に失敗しました",
   "error.agentTimeout": "エージェントへのリクエストがタイムアウトしました",
   "error.chatHistoryTimeout": "チャット履歴のリクエストがタイムアウトしました",
-  "error.healthFailed": "稼働状況の確認に失敗しました",
   "error.aborted": "中止しました",
   "error.contextWindow": "入力がデバイス上のモデルのコンテキスト上限を超えています",
   "brand.name": "Summarize",

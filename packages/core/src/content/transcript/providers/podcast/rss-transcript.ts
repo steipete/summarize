@@ -3,11 +3,7 @@ import { NetworkAddressError, type NetworkLookup } from "../../../network-guard.
 import { parseJsonTranscript, parseVttTranscript } from "../../parse.js";
 import { createTranscriptResourceFetch } from "../resource-fetch.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
-import {
-  selectAppleRssEpisode,
-  type AppleEpisodeIdentity,
-  type TranscriptCandidate,
-} from "./apple-rss.js";
+import type { AppleRssMatch, TranscriptCandidate } from "./apple-rss.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import {
   decodeXmlEntities,
@@ -19,14 +15,12 @@ import {
 function* feedCandidates(
   feedXml: string,
   episodeTitle: string | null,
-  appleEpisode?: AppleEpisodeIdentity,
+  appleMatch?: AppleRssMatch,
 ): Generator<TranscriptCandidate & { episodeMatch?: "guid" | "title" }> {
-  if (appleEpisode) {
-    if (!episodeTitle) return;
-    const selected = selectAppleRssEpisode(feedXml, episodeTitle, appleEpisode);
-    if (!selected) return;
-    const preferred = selectPreferredTranscriptCandidate(selected.tracks);
-    if (preferred) yield { ...preferred, episodeMatch: selected.episodeMatch };
+  if (appleMatch !== undefined) {
+    if (!appleMatch) return;
+    const preferred = selectPreferredTranscriptCandidate(appleMatch.tracks);
+    if (preferred) yield { ...preferred, episodeMatch: appleMatch.episodeMatch };
     return;
   }
 
@@ -49,14 +43,14 @@ export async function tryFetchTranscriptFromFeedXml({
   fetchImpl,
   feedXml,
   episodeTitle,
-  appleEpisode,
+  appleMatch,
   notes,
   lookup,
 }: {
   fetchImpl: typeof fetch;
   feedXml: string;
   episodeTitle: string | null;
-  appleEpisode?: AppleEpisodeIdentity;
+  appleMatch?: AppleRssMatch;
   notes: string[];
   lookup?: NetworkLookup;
 }): Promise<{
@@ -68,7 +62,7 @@ export async function tryFetchTranscriptFromFeedXml({
 } | null> {
   const fetchTranscript = createTranscriptResourceFetch(fetchImpl, lookup);
   const failures = new Set<string>();
-  for (const preferred of feedCandidates(feedXml, episodeTitle, appleEpisode)) {
+  for (const preferred of feedCandidates(feedXml, episodeTitle, appleMatch)) {
     const transcriptUrl = preferred.url;
     try {
       const res = await fetchTranscript(transcriptUrl, {

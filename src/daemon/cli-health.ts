@@ -1,8 +1,20 @@
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import { CliError } from "../locale.js";
 import { DAEMON_HOST } from "./constants.js";
 
 export async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function probe(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  idleMs: number,
+): Promise<Response> {
+  const response = await fetchDownload((signal) => fetchImpl(url, { ...init, signal }), { idleMs });
+  void response.body?.cancel().catch(() => {});
+  return response;
 }
 
 export async function waitForHealth({
@@ -17,13 +29,15 @@ export async function waitForHealth({
   const url = `http://${DAEMON_HOST}:${port}/health`;
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
+    const remainingMs = timeoutMs - (Date.now() - startedAt);
     try {
-      const res = await fetchImpl(url, { method: "GET" });
-      if (res.ok) return;
+      if ((await probe(fetchImpl, url, { method: "GET" }, remainingMs)).ok) return;
     } catch {
       // Retry until the deadline.
     }
-    await sleep(200);
+    const pauseMs = Math.min(200, timeoutMs - (Date.now() - startedAt));
+    if (pauseMs <= 0) break;
+    await sleep(pauseMs);
   }
   throw new CliError("service.healthUnreachable", { address: url });
 }
@@ -46,22 +60,30 @@ export async function waitForHealthWithRetries(
   }
 }
 
+type AuthResult = "ok" | "rejected" | "timeout" | "unavailable";
+
 export async function checkAuth({
   fetchImpl,
   token,
   port,
+  timeoutMs = 1000,
 }: {
   fetchImpl: typeof fetch;
   token: string;
   port: number;
-}): Promise<boolean> {
+  timeoutMs?: number;
+}): Promise<AuthResult> {
   try {
-    const res = await fetchImpl(`http://${DAEMON_HOST}:${port}/v1/ping`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    return res.ok;
-  } catch {
-    return false;
+    const response = await probe(
+      fetchImpl,
+      `http://${DAEMON_HOST}:${port}/v1/ping`,
+      { headers: { Authorization: `Bearer ${token}` } },
+      timeoutMs,
+    );
+    if (response.ok) return "ok";
+    return response.status === 401 || response.status === 403 ? "rejected" : "unavailable";
+  } catch (error) {
+    return error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unavailable";
   }
 }
 
@@ -69,10 +91,14 @@ export async function checkAuthWithRetries(
   fetchImpl: typeof fetch,
   port: number,
   token: string,
-): Promise<boolean> {
+  timeoutMs = 5000,
+): Promise<AuthResult> {
+  let result: AuthResult = "unavailable";
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt > 0) await sleep(Math.round(400 * 1.4 ** (attempt - 1)));
-    if (await checkAuth({ fetchImpl, token, port })) return true;
+    const attemptResult = await checkAuth({ fetchImpl, token, port, timeoutMs });
+    if (attemptResult === "ok") return "ok";
+    if (attemptResult === "rejected" || result === "unavailable") result = attemptResult;
   }
-  return false;
+  return result;
 }

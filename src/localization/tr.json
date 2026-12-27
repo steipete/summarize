@@ -197,6 +197,7 @@
   "daemon.nativePath": "Chrome yerel mesajlaşma ana makinesi: {value}",
   "daemon.nativeUnavailable": "Chrome yerel mesajlaşma ana makinesi: kullanılamıyor ({reason})",
   "daemon.health": "Daemon: {healthy, select, true {{address} üzerinde çalışıyor} other {çalışmıyor}}",
+  "daemon.authTimeout": "Daemon kimlik doğrulaması zaman aşımına uğradı. Birkaç saniye sonra \"summarize daemon status\" komutunu yeniden çalıştırın.",
   "daemon.auth": "Kimlik doğrulama: {ok, select, true {tamam} other {başarısız}}",
   "daemon.service": "{service}: {state, select, loaded {yüklendi} not_loaded {yüklenmedi} enabled {etkin} not_enabled {etkin değil} registered {kayıtlı} not_registered {kayıtlı değil} installed {kurulu} not_installed {kurulu değil} other {devre dışı}}",
   "daemon.nativeStatus": "Chrome yerel mesajlaşma ana makinesi: {installed, select, true {kurulu} other {eksik}}",

@@ -61,9 +61,9 @@ export async function tryFeedEnclosureTranscript(
 export async function tryOgAudioTranscript(
   flow: PodcastFlowContext,
 ): Promise<ProviderResult | null> {
-  if (!flow.feedHtml) return null;
+  if (!flow.context.html) return null;
 
-  const ogAudioUrl = extractOgAudioUrl(flow.feedHtml);
+  const ogAudioUrl = extractOgAudioUrl(flow.context.html);
   if (!ogAudioUrl) return null;
 
   flow.attemptedProviders.push("whisper");

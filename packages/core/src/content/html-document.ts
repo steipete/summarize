@@ -29,9 +29,18 @@ export function walkXml(
   },
 ): boolean {
   const path: string[] = [];
+  const attributesSeen = new Set<string>();
+  const closingTagEnd = /\s*>/y;
   let complete = true;
   const parser = new Parser(
     {
+      onopentagname() {
+        attributesSeen.clear();
+      },
+      onattribute(name, _value, quote) {
+        if (!quote || attributesSeen.has(name)) complete = false;
+        attributesSeen.add(name);
+      },
       onopentag(name, attributes) {
         if (path.length >= MAX_HTML_DEPTH) {
           complete = false;
@@ -47,11 +56,13 @@ export function walkXml(
       onclosetag(_name, implied) {
         // The parser also closes outstanding elements at EOF. Only a self-closing
         // element may omit its end tag in a complete XML feed.
-        if (
-          implied &&
-          (parser.startIndex === parser.endIndex || source[parser.endIndex - 1] !== "/")
-        ) {
-          complete = false;
+        if (implied) {
+          if (parser.startIndex === parser.endIndex || source[parser.endIndex - 1] !== "/")
+            complete = false;
+        } else {
+          // htmlparser2 reports the first space or ">" after the closing name.
+          closingTagEnd.lastIndex = parser.endIndex;
+          if (!closingTagEnd.test(source)) complete = false;
         }
         handlers.close(path);
         path.pop();

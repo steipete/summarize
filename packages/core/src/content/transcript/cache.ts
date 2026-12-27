@@ -8,6 +8,7 @@ import {
   type TranscriptResolution,
   type TranscriptSource,
 } from "../link-preview/types.js";
+import { extractApplePodcastIds } from "../url.js";
 
 export const DEFAULT_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 export const NEGATIVE_TTL_MS = 1000 * 60 * 60 * 6;
@@ -27,6 +28,19 @@ export interface TranscriptCacheLookup {
   diagnostics: TranscriptDiagnostics;
 }
 
+export function needsAppleEpisodeRefresh(url: string, metadata?: Record<string, unknown> | null) {
+  if (!metadata || metadata.episodeMatch) return false;
+  if (metadata.kind === "apple_itunes_rss_transcript" || metadata.kind === "apple_feed_transcript")
+    return true;
+  return (
+    (metadata.kind === "apple_itunes_episode" ||
+      metadata.kind === "apple_feed_url" ||
+      metadata.kind === "rss_podcast_transcript" ||
+      metadata.kind === "rss_enclosure") &&
+    Boolean(extractApplePodcastIds(url)?.episodeId)
+  );
+}
+
 export const readTranscriptCache = async ({
   url,
   cacheMode,
@@ -41,10 +55,7 @@ export const readTranscriptCache = async ({
   const diagnostics = buildBaseDiagnostics(cacheMode);
 
   // Drop pre-GUID results entirely, including the fallback used after a provider miss.
-  if (
-    !cached ||
-    (cached.metadata?.kind === "apple_itunes_rss_transcript" && !cached.metadata.episodeMatch)
-  ) {
+  if (!cached || needsAppleEpisodeRefresh(url, cached.metadata)) {
     return { cached: null, resolution: null, diagnostics };
   }
 

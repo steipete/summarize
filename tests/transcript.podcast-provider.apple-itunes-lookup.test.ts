@@ -38,7 +38,7 @@ const baseOptions = {
 };
 
 describe("podcast provider - Apple Podcasts iTunes lookup", () => {
-  it.each(["untitled", "missing", "empty", "blocked", "oversized", "failed"])(
+  it.each(["untitled", "unreachable", "missing", "empty", "blocked", "oversized", "failed"])(
     "uses only the selected Apple audio when the RSS transcript is unavailable (%s)",
     async (reason) => {
       const hasTitle = reason !== "untitled";
@@ -60,8 +60,8 @@ describe("podcast provider - Apple Podcasts iTunes lookup", () => {
           {
             wrapperType: "podcastEpisode",
             trackId: Number(episodeId),
-            episodeGuid: "selected",
-            trackName: hasTitle ? "Episode title" : undefined,
+            episodeGuid: hasTitle ? "selected" : undefined,
+            trackName: hasTitle && reason !== "unreachable" ? "Episode title" : undefined,
             episodeUrl,
             episodeFileExtension: "mp3",
             trackTimeMillis: 96_000,
@@ -76,6 +76,7 @@ describe("podcast provider - Apple Podcasts iTunes lookup", () => {
         const method = (init?.method ?? "GET").toUpperCase();
 
         if (url === "https://example.com/feed.xml") {
+          if (reason === "unreachable") throw new Error("Feed timeout");
           const track = reason === "missing" ? "" : `<podcast:transcript url="${selectedUrl}"/>`;
           return new Response(`<rss><channel>
             <item><title>Episode title</title><guid>sibling</guid><podcast:transcript url="${siblingUrl}"/></item>
@@ -132,6 +133,7 @@ describe("podcast provider - Apple Podcasts iTunes lookup", () => {
       );
       expect(result.text).toContain("hello from apple");
       expect(result.metadata?.kind).toBe("apple_itunes_episode");
+      expect(result.metadata?.episodeMatch).toBe("trackId");
       const meta = result.metadata as unknown as {
         showId?: string;
         episodeId?: string;

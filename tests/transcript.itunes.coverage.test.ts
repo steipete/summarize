@@ -56,6 +56,7 @@ describe("iTunes podcast lookup coverage", () => {
       fileExtension: "mp3",
       durationSeconds: 12,
       episodeTitle: "Episode two",
+      otherEnclosures: new Set(["https://cdn.test/one.m4a"]),
     });
     await expect(
       resolveApplePodcastEpisodeFromItunesLookup({

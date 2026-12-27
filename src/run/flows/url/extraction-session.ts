@@ -1,4 +1,8 @@
-import { fetchYoutubeSourceMetrics, NEGATIVE_TTL_MS } from "@steipete/summarize-core/content";
+import {
+  fetchYoutubeSourceMetrics,
+  needsAppleEpisodeRefresh,
+  NEGATIVE_TTL_MS,
+} from "@steipete/summarize-core/content";
 import * as urlUtils from "@steipete/summarize-core/content/url";
 import { buildExtractCacheKey } from "../../../cache.js";
 import {
@@ -176,9 +180,10 @@ export function createUrlExtractionSession({
       const needsCaptionSelection =
         cached?.transcriptSource === "embedded" &&
         cached.diagnostics?.embeddedVideo?.source !== "track";
-      const needsAppleEpisodeMatch =
-        cached?.transcriptMetadata?.kind === "apple_itunes_rss_transcript" &&
-        !cached.transcriptMetadata.episodeMatch;
+      const needsAppleEpisodeMatch = needsAppleEpisodeRefresh(
+        targetUrl,
+        cached?.transcriptMetadata,
+      );
       if (cached && !needsBilibiliTranscript && !needsCaptionSelection && !needsAppleEpisodeMatch) {
         const cachedVideoId = resolveYoutubeVideoId(cached, targetUrl);
         const separatelyCachedMetrics = cacheStore.getJson<
