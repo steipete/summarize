@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Message } from "@earendil-works/pi-ai";
 import { readResponseBytesWithLimit } from "@steipete/summarize-core/content";
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import { fileTypeFromBuffer } from "file-type";
 import mime from "mime";
 import { userTextAndImageMessage } from "../llm/prompt.js";
@@ -405,32 +406,27 @@ export async function loadRemoteAsset({
   timeoutMs: number;
   maxBytes?: number;
 }): Promise<{ sourceLabel: string; attachment: AssetAttachment }> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(url, { signal: controller.signal });
-    if (!res.ok) {
-      throw new Error(`Download failed: ${res.status} ${res.statusText}`);
-    }
-
-    // i18n-ignore: Preserve the existing remote file size diagnostic.
-    const bytes = await readResponseBytesWithLimit(res, { label: "Remote file", maxBytes });
-    const parsedUrl = new URL(url);
-    const filename = path.basename(parsedUrl.pathname) || null;
-    const headerContentType = res.headers.get("content-type");
-    const mediaType = await detectMediaType({ bytes, headerContentType, nameHint: filename });
-
-    if (isHtmlMediaType(mediaType) || looksLikeHtml(bytes)) {
-      throw new Error("URL appears to be a website (HTML), not a file");
-    }
-
-    return {
-      sourceLabel: url,
-      attachment: buildAttachment({ bytes, mediaType, filename }),
-    };
-  } finally {
-    clearTimeout(timeout);
+  const res = await fetchDownload((signal) => fetchImpl(url, { signal }), { idleMs: timeoutMs });
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => {});
+    throw new Error(`Download failed: ${res.status} ${res.statusText}`);
   }
+
+  // i18n-ignore: Preserve the existing remote file size diagnostic.
+  const bytes = await readResponseBytesWithLimit(res, { label: "Remote file", maxBytes });
+  const parsedUrl = new URL(url);
+  const filename = path.basename(parsedUrl.pathname) || null;
+  const headerContentType = res.headers.get("content-type");
+  const mediaType = await detectMediaType({ bytes, headerContentType, nameHint: filename });
+
+  if (isHtmlMediaType(mediaType) || looksLikeHtml(bytes)) {
+    throw new Error("URL appears to be a website (HTML), not a file");
+  }
+
+  return {
+    sourceLabel: url,
+    attachment: buildAttachment({ bytes, mediaType, filename }),
+  };
 }
 
 export function buildAssetPromptMessages({

@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { fetchDownload } from "../../../download.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 
 export async function probeRemoteMedia(
@@ -34,12 +35,19 @@ export async function downloadCappedBytes(
 ): Promise<Uint8Array> {
   const rejectAboveBytes = options?.rejectAboveBytes ?? null;
   const retainBytes = Math.min(maxBytes, rejectAboveBytes ?? maxBytes);
-  const res = await fetchImpl(url, {
-    redirect: "follow",
-    headers: { Range: `bytes=0-${retainBytes - 1}` },
-    signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  const res = await fetchDownload(
+    (signal) =>
+      fetchImpl(url, {
+        redirect: "follow",
+        headers: { Range: `bytes=0-${retainBytes - 1}` },
+        signal,
+      }),
+    { idleMs: TRANSCRIPTION_TIMEOUT_MS },
+  );
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => {});
+    throw new Error(`Download failed (${res.status})`);
+  }
   const contentRange = parseContentRange(res.headers.get("content-range"));
   const contentRangeTotal = contentRange?.total ?? null;
   const contentLength =
@@ -52,6 +60,7 @@ export async function downloadCappedBytes(
     boundedTotalBytes !== null &&
     boundedTotalBytes > rejectAboveBytes
   ) {
+    void res.body?.cancel().catch(() => {});
     throw remoteMediaTooLargeError(boundedTotalBytes, rejectAboveBytes);
   }
   const declaredBodyBytes =
@@ -127,12 +136,22 @@ export async function downloadToFile(
     onProgress?: ((downloadedBytes: number) => void) | null;
   },
 ): Promise<number> {
-  const res = await fetchImpl(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
-  if (res.status === 206) throw new Error("Download failed (unexpected partial media response)");
+  const res = await fetchDownload(
+    (signal) =>
+      fetchImpl(url, {
+        redirect: "follow",
+        signal,
+      }),
+    { idleMs: TRANSCRIPTION_TIMEOUT_MS },
+  );
+  if (!res.ok) {
+    void res.body?.cancel().catch(() => {});
+    throw new Error(`Download failed (${res.status})`);
+  }
+  if (res.status === 206) {
+    void res.body?.cancel().catch(() => {});
+    throw new Error("Download failed (unexpected partial media response)");
+  }
   const maxBytes = options?.maxBytes ?? Number.POSITIVE_INFINITY;
   const body = res.body;
   if (!body) {
@@ -143,7 +162,10 @@ export async function downloadToFile(
     return bytes.byteLength;
   }
 
-  const handle = await fs.open(filePath, "w");
+  const handle = await fs.open(filePath, "w").catch((error: unknown) => {
+    void body.cancel(error).catch(() => {});
+    throw error;
+  });
   let downloadedBytes = 0;
   let lastReported = 0;
   try {

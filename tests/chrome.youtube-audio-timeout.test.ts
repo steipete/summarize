@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserYoutubeMediaContext } from "../apps/chrome-extension/src/entrypoints/background/youtube-media";
 import { downloadYoutubeAudio } from "../apps/chrome-extension/src/entrypoints/offscreen/youtube-audio";
 
@@ -20,7 +20,46 @@ function contextWithoutLength(): BrowserYoutubeMediaContext {
   } as BrowserYoutubeMediaContext;
 }
 
-describe("YouTube direct audio fetch deadline", () => {
+describe("YouTube direct audio download inactivity", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("does not wait for an HTTP error body to acknowledge cancellation", async () => {
+    const cancel = vi.fn(() => new Promise<void>(() => {}));
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(new ReadableStream({ cancel }), { status: 503 }),
+    );
+    await expect(
+      downloadYoutubeAudio({ context: contextWithoutLength(), capturedSabr: null }),
+    ).rejects.toThrow("503");
+    expect(cancel).toHaveBeenCalledOnce();
+  }, 1_000);
+
+  it("retains audio bytes that arrive over multiple idle intervals", async () => {
+    vi.useFakeTimers();
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        source = controller;
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(body));
+    const audio = downloadYoutubeAudio({
+      context: contextWithoutLength(),
+      capturedSabr: null,
+      fetchTimeoutMs: 100,
+    });
+    for (const byte of [1, 2, 3]) {
+      await vi.advanceTimersByTimeAsync(80);
+      source.enqueue(Uint8Array.of(byte));
+    }
+    source.close();
+    expect((await audio).bytes).toEqual(Uint8Array.of(1, 2, 3));
+  });
+
   it("aborts a download that omits content length", async () => {
     const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
       return new Promise<Response>((_resolve, reject) => {
@@ -42,23 +81,18 @@ describe("YouTube direct audio fetch deadline", () => {
       }),
     ).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 
   it("cancels an oversized body before throwing", async () => {
     const cancel = vi.fn(async () => {});
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        body: {
-          cancel,
-          getReader: () => {
-            throw new Error("body should not be read");
-          },
-        },
-        headers: { get: (name: string) => (name === "content-length" ? "999999999999" : null) },
-      })),
+      vi.fn(
+        async () =>
+          new Response(new ReadableStream({ cancel }), {
+            headers: { "content-length": "999999999999" },
+          }),
+      ),
     );
 
     await expect(
@@ -68,6 +102,5 @@ describe("YouTube direct audio fetch deadline", () => {
       }),
     ).rejects.toThrow("too large");
     expect(cancel).toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 });

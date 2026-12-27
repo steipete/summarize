@@ -2,6 +2,7 @@
 
 ## 0.31.3 - Unreleased
 
+- Media: stop stalled browser and YouTube audio downloads after two minutes without data. Keep active downloads running, including podcasts, remote files and slide videos. Thanks @SebTardif (#678).
 - Packaging: omit four documentation screenshots from the npm archive and load them from GitHub in the README. Thanks @JaviCKP (#680).
 
 ## 0.31.2 - 2026-12-24

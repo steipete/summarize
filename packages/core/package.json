@@ -32,6 +32,10 @@
       "types": "./dist/types/content/local-file.d.ts",
       "import": "./dist/esm/content/local-file.js"
     },
+    "./content/download": {
+      "types": "./dist/types/content/download.d.ts",
+      "import": "./dist/esm/content/download.js"
+    },
     "./content/network-safety": {
       "types": "./dist/types/content/network-safety.d.ts",
       "import": "./dist/esm/content/network-safety.js"

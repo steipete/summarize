@@ -1,3 +1,4 @@
+import { fetchDownload } from "@steipete/summarize-core/content/download";
 import {
   ALL_FORMATS,
   AudioSampleSink,
@@ -11,6 +12,7 @@ import { fetchBrowserResource, isPublicBrowserUrl } from "../../lib/browser-url-
 import { BrowserPcmAccumulator } from "./browser-media-audio";
 
 const MAX_BROWSER_MEDIA_BYTES = 128 * 1024 * 1024;
+const BROWSER_MEDIA_STALL_MS = 120_000;
 const MAX_BROWSER_PCM_CHUNK_BYTES = 64 * 1024 * 1024;
 const BROWSER_AUDIO_CHUNK_SECONDS = 15 * 60;
 const BROWSER_MEDIA_URL_CACHE_BYTES = 24 * 1024 * 1024;
@@ -51,55 +53,36 @@ export async function fetchBrowserMediaWithLimit(
   input: RequestInfo | URL,
   init?: RequestInit,
   maxNonRangedBytes = MAX_BROWSER_MEDIA_BYTES,
+  stallMs = BROWSER_MEDIA_STALL_MS,
 ): Promise<Response> {
-  const { response } = await fetchBrowserResource(fetchImpl, input, init);
-  if (response.status !== 200 || !response.body) {
-    return response;
-  }
-
+  const response = await fetchDownload(
+    async (signal) => (await fetchBrowserResource(fetchImpl, input, { ...init, signal })).response,
+    {
+      idleMs: stallMs,
+      signal: init?.signal ?? (input instanceof Request ? input.signal : undefined),
+      timeoutError: (phase) =>
+        new BrowserMediaLimitError(`Media response stalled for ${stallMs} ms without a ${phase}`),
+      checkBytes(res, received) {
+        if (res.status === 200 && received > maxNonRangedBytes) {
+          throw new BrowserMediaLimitError(
+            `Media response streamed more than ${maxNonRangedBytes} bytes without partial content`,
+          );
+        }
+      },
+    },
+  );
   const contentLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > maxNonRangedBytes) {
-    await response.body.cancel();
+  if (
+    response.status === 200 &&
+    Number.isFinite(contentLength) &&
+    contentLength > maxNonRangedBytes
+  ) {
+    void response.body?.cancel().catch(() => {});
     throw new BrowserMediaLimitError(
       `Media response returned ${contentLength} bytes without partial content; limit is ${maxNonRangedBytes} bytes`,
     );
   }
-
-  const reader = response.body.getReader();
-  let receivedBytes = 0;
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const result = await reader.read();
-        if (result.done) {
-          controller.close();
-          return;
-        }
-        receivedBytes += result.value.byteLength;
-        if (receivedBytes > maxNonRangedBytes) {
-          await reader.cancel();
-          controller.error(
-            new BrowserMediaLimitError(
-              `Media response streamed more than ${maxNonRangedBytes} bytes without partial content`,
-            ),
-          );
-          return;
-        }
-        controller.enqueue(result.value);
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      await reader.cancel(reason);
-    },
-  });
-
-  return new Response(body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
+  return response;
 }
 
 export async function extractBrowserMediaFrames({
