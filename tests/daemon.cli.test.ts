@@ -376,10 +376,20 @@ describe("daemon cli", () => {
     });
 
     expect(handled).toBe(true);
-    expect(fetchMock.mock.calls).toEqual([
-      ["http://127.0.0.1:9931/health", { method: "GET" }],
-      ["http://127.0.0.1:9931/v1/ping", { headers: { Authorization: "Bearer new-token-123456" } }],
-    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:9931/health",
+      expect.objectContaining({ method: "GET", signal: expect.any(AbortSignal) }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:9931/v1/ping",
+      expect.objectContaining({
+        headers: { Authorization: "Bearer new-token-123456" },
+        signal: expect.any(AbortSignal),
+      }),
+    );
     expect(mocks.writeDaemonConfig).toHaveBeenCalledWith({
       env: { HOME: "/Users/peter" },
       config: expect.objectContaining({
