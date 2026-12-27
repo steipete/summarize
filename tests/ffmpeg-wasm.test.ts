@@ -1,6 +1,9 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveBundledFfmpegCommand } from "../packages/core/src/ffmpeg.js";
 import {
@@ -29,6 +32,36 @@ describe("bundled ffmpeg wasm", () => {
     vi.stubEnv("SUMMARIZE_DISABLE_FFMPEG_WASM", "1");
     expect(resolveBundledFfmpegCommand("ffmpeg")).toBeNull();
   });
+
+  it("writes complete ffprobe JSON when the reader pauses", async () => {
+    const command = resolveBundledFfmpegCommand("ffprobe")!;
+    const child = spawn(
+      command.command,
+      [
+        ...command.argsPrefix,
+        "-v",
+        "error",
+        "-show_packets",
+        "-show_data",
+        "-show_format",
+        "-of",
+        "json",
+        fixture,
+      ],
+      { env: { ...process.env, PATH: "" }, stdio: ["ignore", "pipe", "inherit"] },
+    );
+    const exited = once(child, "close");
+    const chunks: Buffer[] = [];
+    for await (const chunk of child.stdout) {
+      chunks.push(chunk);
+      // Let the producer fill the pipe before the consumer reads the rest.
+      if (chunks.length === 1) await delay(250);
+    }
+    expect((await exited)[0]).toBe(0);
+    const probe = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    expect(probe.packets).toHaveLength(167);
+    expect(Number(probe.format.duration)).toBeCloseTo(6, 1);
+  }, 60_000);
 
   it("probes media without a native ffprobe command", async () => {
     const command = resolveBundledFfmpegCommand("ffprobe");
