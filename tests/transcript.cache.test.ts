@@ -7,6 +7,33 @@ import {
 import { resolveTranscriptForLink } from "../packages/core/src/content/transcript/index.js";
 
 describe("transcript cache helpers", () => {
+  it.each(["default", "bypass"] as const)(
+    "discards stale Apple RSS content even for fallback (%s)",
+    async (cacheMode) => {
+      const url = "https://podcasts.apple.com/us/podcast/show/id123?i=456";
+      const metadata = { kind: "apple_itunes_rss_transcript" };
+      const cached: Awaited<ReturnType<TranscriptCache["get"]>> = {
+        content: "Wrong",
+        source: "podcastTranscript",
+        expired: false,
+        metadata,
+      };
+      const transcriptCache = { get: vi.fn(async () => cached), set: vi.fn() };
+      const args = { url, cacheMode, transcriptCache };
+      expect(await readTranscriptCache(args)).toMatchObject({ cached: null, resolution: null });
+      for (const episodeMatch of ["guid", "title"]) {
+        transcriptCache.get.mockResolvedValueOnce({
+          ...cached,
+          content: "Correct",
+          metadata: { ...metadata, episodeMatch },
+        });
+        const fresh = await readTranscriptCache(args);
+        expect(fresh.cached?.content).toBe("Correct");
+        expect(fresh.resolution?.text).toBe(cacheMode === "default" ? "Correct" : undefined);
+      }
+    },
+  );
+
   it("reads a cached transcript hit", async () => {
     const transcriptCache: TranscriptCache = {
       get: vi.fn(async () => ({

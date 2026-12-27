@@ -177,6 +177,26 @@ describe("createUrlExtractionSession", () => {
     rememberSpeakerMappings.mockResolvedValue(undefined);
   });
 
+  it("refreshes Apple RSS extracts once after episode matching changed", async () => {
+    const ctx = createCtx();
+    const session = makeSession(ctx);
+    const url = "https://podcasts.apple.com/us/podcast/show/id123?i=456";
+    const metadata = { kind: "apple_itunes_rss_transcript" };
+    ctx.cache.store.getJson.mockReturnValueOnce({
+      url,
+      content: "Wrong",
+      transcriptMetadata: metadata,
+    });
+    await session.fetchWithCache(url);
+    expect(fetchLinkContentWithBirdTip).toHaveBeenCalledOnce();
+    for (const episodeMatch of ["guid", "title"]) {
+      const cached = { url, content: "Correct", transcriptMetadata: { ...metadata, episodeMatch } };
+      ctx.cache.store.getJson.mockReturnValueOnce(cached);
+      await expect(session.fetchWithCache(url)).resolves.toBe(cached);
+    }
+    expect(fetchLinkContentWithBirdTip).toHaveBeenCalledOnce();
+  });
+
   it("reselects legacy caption-only extracts but reuses the new selection", async () => {
     const ctx = createCtx();
     const session = makeSession(ctx);

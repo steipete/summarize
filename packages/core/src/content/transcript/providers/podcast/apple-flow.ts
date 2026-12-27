@@ -48,7 +48,10 @@ export async function fetchAppleTranscriptFromItunesLookup(
             feedUrl: episode.feedUrl,
             episodeTitle: episode.episodeTitle,
           },
-          "Resolved Apple Podcasts episode via RSS <podcast:transcript>",
+          {
+            appleEpisode: episode,
+            successNote: "Resolved Apple Podcasts episode via RSS <podcast:transcript>",
+          },
         );
         if (transcript) return transcript;
       }

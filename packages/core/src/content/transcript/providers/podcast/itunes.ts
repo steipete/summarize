@@ -1,4 +1,5 @@
 import { isRecord } from "../../utils.js";
+import type { AppleEpisodeIdentity } from "./apple-rss.js";
 import { ITUNES_LOOKUP_URL, ITUNES_SEARCH_URL, TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import { getRecordString, durationInSeconds } from "./json.js";
 import { normalizeLooseTitle } from "./rss-feed.js";
@@ -20,6 +21,14 @@ async function fetchItunesResults(
     : [];
 }
 
+type ApplePodcastEpisode = AppleEpisodeIdentity & {
+  episodeUrl: string;
+  feedUrl: string | null;
+  fileExtension: string | null;
+  durationSeconds: number | null;
+  episodeTitle: string | null;
+};
+
 export async function resolveApplePodcastEpisodeFromItunesLookup({
   fetchImpl,
   showId,
@@ -28,13 +37,7 @@ export async function resolveApplePodcastEpisodeFromItunesLookup({
   fetchImpl: typeof fetch;
   showId: string;
   episodeId: string | null;
-}): Promise<{
-  episodeUrl: string;
-  feedUrl: string | null;
-  fileExtension: string | null;
-  durationSeconds: number | null;
-  episodeTitle: string | null;
-} | null> {
+}): Promise<ApplePodcastEpisode | null> {
   const results = await fetchItunesResults(fetchImpl, ITUNES_LOOKUP_URL, {
     id: showId,
     entity: "podcastEpisode",
@@ -63,13 +66,33 @@ export async function resolveApplePodcastEpisodeFromItunesLookup({
     getRecordString(chosen, "episodeUrl") ?? getRecordString(chosen, "previewUrl")
   )?.trim();
   if (!episodeUrl || !/^https?:\/\//i.test(episodeUrl)) return null;
+  // A shortened feed may contain just one of several identically titled episodes.
+  const episodeTitle = getRecordString(chosen, "trackName")?.trim() || null;
+  const title = normalizeLooseTitle(episodeTitle ?? "");
+  const guid = getRecordString(chosen, "episodeGuid")?.trim();
+  const otherGuids = new Set<string>();
+  let ambiguousTitle = false;
+  for (const record of episodes) {
+    if (record === chosen) continue;
+    const otherGuid = getRecordString(record, "episodeGuid")?.trim();
+    if (otherGuid) otherGuids.add(otherGuid);
+    if (title && normalizeLooseTitle(getRecordString(record, "trackName") ?? "") === title) {
+      ambiguousTitle = true;
+    }
+  }
+  // An unresolved explicit track ID must not inherit the newest episode's GUID.
+  const sharedGuid = guid && otherGuids.delete(guid);
+  const episodeGuid = (requested || episodeId === null) && !sharedGuid ? guid : null;
   const extension = getRecordString(chosen, "episodeFileExtension")?.trim();
   return {
     episodeUrl,
     feedUrl,
     fileExtension: extension ? extension.replace(/^\./, "") : null,
     durationSeconds: durationInSeconds(chosen.trackTimeMillis),
-    episodeTitle: getRecordString(chosen, "trackName")?.trim() || null,
+    episodeTitle,
+    ...(ambiguousTitle ? { ambiguousTitle } : {}),
+    ...(otherGuids.size ? { otherGuids } : {}),
+    ...(episodeGuid ? { episodeGuid } : {}),
   };
 }
 

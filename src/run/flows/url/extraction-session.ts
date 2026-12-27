@@ -176,7 +176,10 @@ export function createUrlExtractionSession({
       const needsCaptionSelection =
         cached?.transcriptSource === "embedded" &&
         cached.diagnostics?.embeddedVideo?.source !== "track";
-      if (cached && !needsBilibiliTranscript && !needsCaptionSelection) {
+      const needsAppleEpisodeMatch =
+        cached?.transcriptMetadata?.kind === "apple_itunes_rss_transcript" &&
+        !cached.transcriptMetadata.episodeMatch;
+      if (cached && !needsBilibiliTranscript && !needsCaptionSelection && !needsAppleEpisodeMatch) {
         const cachedVideoId = resolveYoutubeVideoId(cached, targetUrl);
         const separatelyCachedMetrics = cacheStore.getJson<
           NonNullable<ExtractedLinkContent["sourceMetrics"]>

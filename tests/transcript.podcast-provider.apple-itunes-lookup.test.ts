@@ -38,9 +38,13 @@ const baseOptions = {
 };
 
 describe("podcast provider - Apple Podcasts iTunes lookup", () => {
-  it.each([false, true])(
-    "resolves iTunes audio when HTML is missing (RSS attempted: %s)",
-    async (hasTitle) => {
+  it.each(["untitled", "missing", "empty", "blocked", "oversized", "failed"])(
+    "uses only the selected Apple audio when the RSS transcript is unavailable (%s)",
+    async (reason) => {
+      const hasTitle = reason !== "untitled";
+      const selectedUrl =
+        reason === "blocked" ? "http://127.0.0.1/blocked" : "https://example.com/selected.txt";
+      const siblingUrl = "https://example.com/sibling.txt";
       const { fetchTranscript } = await importPodcastProvider();
 
       const showId = "1794526548";
@@ -56,6 +60,7 @@ describe("podcast provider - Apple Podcasts iTunes lookup", () => {
           {
             wrapperType: "podcastEpisode",
             trackId: Number(episodeId),
+            episodeGuid: "selected",
             trackName: hasTitle ? "Episode title" : undefined,
             episodeUrl,
             episodeFileExtension: "mp3",
@@ -71,7 +76,19 @@ describe("podcast provider - Apple Podcasts iTunes lookup", () => {
         const method = (init?.method ?? "GET").toUpperCase();
 
         if (url === "https://example.com/feed.xml") {
-          return new Response("<rss><channel/></rss>");
+          const track = reason === "missing" ? "" : `<podcast:transcript url="${selectedUrl}"/>`;
+          return new Response(`<rss><channel>
+            <item><title>Episode title</title><guid>sibling</guid><podcast:transcript url="${siblingUrl}"/></item>
+            <item><title>Episode title</title><guid>selected</guid>${track}</item>
+          </channel></rss>`);
+        }
+        if (url === selectedUrl) {
+          if (reason === "oversized")
+            return new Response("wrong", { headers: { "content-length": "6000000" } });
+          return new Response("", { status: reason === "failed" ? 503 : 200 });
+        }
+        if (url === siblingUrl) {
+          return new Response("wrong episode");
         }
         if (url === lookupUrl && method === "GET") {
           return new Response(JSON.stringify(lookupPayload), {
@@ -102,6 +119,13 @@ describe("podcast provider - Apple Podcasts iTunes lookup", () => {
         { ...baseOptions, fetch: fetchImpl as unknown as typeof fetch },
       );
 
+      const requests = fetchImpl.mock.calls.map(([input]) =>
+        input instanceof Request ? input.url : String(input),
+      );
+      expect(requests).not.toContain(siblingUrl);
+      expect(requests.includes(selectedUrl)).toBe(
+        ["empty", "oversized", "failed"].includes(reason),
+      );
       expect(result.source).toBe("whisper");
       expect(result.attemptedProviders).toEqual(
         hasTitle ? ["podcastTranscript", "whisper"] : ["whisper"],

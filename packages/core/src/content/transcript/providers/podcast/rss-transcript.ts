@@ -3,6 +3,11 @@ import { NetworkAddressError, type NetworkLookup } from "../../../network-guard.
 import { parseJsonTranscript, parseVttTranscript } from "../../parse.js";
 import { createTranscriptResourceFetch } from "../resource-fetch.js";
 import { readTranscriptTextWithLimit } from "../response-size-limit.js";
+import {
+  selectAppleRssEpisode,
+  type AppleEpisodeIdentity,
+  type TranscriptCandidate,
+} from "./apple-rss.js";
 import { TRANSCRIPTION_TIMEOUT_MS } from "./constants.js";
 import {
   decodeXmlEntities,
@@ -11,47 +16,60 @@ import {
   normalizeLooseTitle,
 } from "./rss-feed.js";
 
-type TranscriptCandidate = { url: string; type: string | null };
+function* feedCandidates(
+  feedXml: string,
+  episodeTitle: string | null,
+  appleEpisode?: AppleEpisodeIdentity,
+): Generator<TranscriptCandidate & { episodeMatch?: "guid" | "title" }> {
+  if (appleEpisode) {
+    if (!episodeTitle) return;
+    const selected = selectAppleRssEpisode(feedXml, episodeTitle, appleEpisode);
+    if (!selected) return;
+    const preferred = selectPreferredTranscriptCandidate(selected.tracks);
+    if (preferred) yield { ...preferred, episodeMatch: selected.episodeMatch };
+    return;
+  }
+
+  const target = episodeTitle ? normalizeLooseTitle(episodeTitle) : null;
+  if (episodeTitle !== null && !target) return;
+  for (const item of extractFeedItems(feedXml)) {
+    if (target) {
+      const title = extractItemTitle(item);
+      if (!title || normalizeLooseTitle(title) !== target) continue;
+    }
+    const preferred = selectPreferredTranscriptCandidate(
+      extractPodcastTranscriptCandidatesFromItem(item),
+    );
+    if (preferred) yield { ...preferred, url: decodeXmlEntities(preferred.url) };
+    if (target) return;
+  }
+}
 
 export async function tryFetchTranscriptFromFeedXml({
   fetchImpl,
   feedXml,
   episodeTitle,
+  appleEpisode,
   notes,
   lookup,
 }: {
   fetchImpl: typeof fetch;
   feedXml: string;
   episodeTitle: string | null;
+  appleEpisode?: AppleEpisodeIdentity;
   notes: string[];
   lookup?: NetworkLookup;
 }): Promise<{
   text: string;
+  episodeMatch?: "guid" | "title";
   transcriptUrl: string;
   transcriptType: string | null;
   segments: TranscriptSegment[] | null;
 } | null> {
   const fetchTranscript = createTranscriptResourceFetch(fetchImpl, lookup);
-  const items = extractFeedItems(feedXml);
-  const normalizedTarget = episodeTitle ? normalizeLooseTitle(episodeTitle) : null;
-  if (episodeTitle !== null && !normalizedTarget) return null;
-
   const failures = new Set<string>();
-  for (const item of items) {
-    if (normalizedTarget) {
-      const title = extractItemTitle(item);
-      if (!title || normalizeLooseTitle(title) !== normalizedTarget) continue;
-    }
-
-    const preferred = selectPreferredTranscriptCandidate(
-      extractPodcastTranscriptCandidatesFromItem(item),
-    );
-    if (!preferred) {
-      if (normalizedTarget) return null;
-      continue;
-    }
-
-    const transcriptUrl = decodeXmlEntities(preferred.url);
+  for (const preferred of feedCandidates(feedXml, episodeTitle, appleEpisode)) {
+    const transcriptUrl = preferred.url;
     try {
       const res = await fetchTranscript(transcriptUrl, {
         signal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
@@ -59,27 +77,25 @@ export async function tryFetchTranscriptFromFeedXml({
       });
       if (!res.ok) throw new Error(`transcript fetch failed (${res.status})`);
 
-      const effectiveType = preferred.type ?? mediaType(res.headers.get("content-type"));
+      const effectiveType = mediaType(preferred.type) ?? mediaType(res.headers.get("content-type"));
       const body = await readTranscriptTextWithLimit(res);
       const parsed = parseTranscriptBody({
         body,
         transcriptUrl,
         effectiveType,
       });
-      if (!parsed.text) {
-        if (normalizedTarget) return null;
-        continue;
-      }
+      if (!parsed.text) continue;
 
       notes.push("Used RSS <podcast:transcript> (skipped Whisper)");
       return {
         text: parsed.text,
+        ...(preferred.episodeMatch ? { episodeMatch: preferred.episodeMatch } : {}),
         transcriptUrl,
         transcriptType: effectiveType,
         segments: parsed.segments,
       };
     } catch (error) {
-      if (normalizedTarget) {
+      if (episodeTitle !== null) {
         failures.add(error instanceof Error ? error.message : String(error));
         break;
       }
@@ -105,7 +121,7 @@ function extractPodcastTranscriptCandidatesFromItem(itemXml: string): Transcript
     const url = match[2]?.trim();
     if (!url) continue;
     const type = tag.match(/\btype\s*=\s*(['"])([^'"]+)\1/i)?.[2]?.trim() ?? null;
-    results.push({ url, type: mediaType(type) });
+    results.push({ url, type });
   }
   return results;
 }
@@ -115,12 +131,14 @@ function selectPreferredTranscriptCandidate(
 ): TranscriptCandidate | null {
   const json = candidates.find(
     (candidate) =>
-      candidate.type === "application/json" || candidate.url.toLowerCase().endsWith(".json"),
+      mediaType(candidate.type) === "application/json" ||
+      candidate.url.toLowerCase().endsWith(".json"),
   );
   if (json) return json;
 
   const vtt = candidates.find(
-    (candidate) => candidate.type === "text/vtt" || candidate.url.toLowerCase().endsWith(".vtt"),
+    (candidate) =>
+      mediaType(candidate.type) === "text/vtt" || candidate.url.toLowerCase().endsWith(".vtt"),
   );
   if (vtt) return vtt;
 

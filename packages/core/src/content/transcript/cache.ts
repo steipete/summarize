@@ -40,7 +40,11 @@ export const readTranscriptCache = async ({
     : null;
   const diagnostics = buildBaseDiagnostics(cacheMode);
 
-  if (!cached) {
+  // Drop pre-GUID results entirely, including the fallback used after a provider miss.
+  if (
+    !cached ||
+    (cached.metadata?.kind === "apple_itunes_rss_transcript" && !cached.metadata.episodeMatch)
+  ) {
     return { cached: null, resolution: null, diagnostics };
   }
 
