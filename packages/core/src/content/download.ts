@@ -1,5 +1,6 @@
 type DownloadOptions = {
   idleMs: number;
+  includeErrorBody?: boolean;
   signal?: AbortSignal | null;
   timeoutError?: (phase: "response" | "chunk") => Error;
   checkBytes?: (response: Response, received: number) => void;
@@ -7,7 +8,7 @@ type DownloadOptions = {
 
 export async function fetchDownload(
   start: (signal: AbortSignal) => Promise<Response>,
-  { idleMs, signal: caller, timeoutError, checkBytes }: DownloadOptions,
+  { idleMs, signal: caller, timeoutError, checkBytes, includeErrorBody }: DownloadOptions,
 ): Promise<Response> {
   const request = new AbortController();
   const signal = caller ? AbortSignal.any([caller, request.signal]) : request.signal;
@@ -48,7 +49,7 @@ export async function fetchDownload(
     return result;
   });
   const source = response.body;
-  if (!source || !response.ok) return response;
+  if (!source || (!response.ok && !includeErrorBody)) return response;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let received = 0;
   let cancelled = false;

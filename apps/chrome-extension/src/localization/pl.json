@@ -410,7 +410,6 @@
   "error.agentFailed": "Błąd agenta",
   "error.agentTimeout": "Przekroczono czas żądania agenta",
   "error.chatHistoryTimeout": "Przekroczono czas pobierania historii czatu",
-  "error.healthFailed": "Sprawdzenie stanu nie powiodło się",
   "error.aborted": "Przerwano",
   "error.contextWindow": "Dane wejściowe przekraczają okno kontekstu modelu na urządzeniu",
   "brand.name": "Summarize",

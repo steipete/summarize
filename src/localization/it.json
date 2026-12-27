@@ -197,6 +197,7 @@
   "daemon.nativePath": "Host di messaggistica nativa Chrome: {value}",
   "daemon.nativeUnavailable": "Host di messaggistica nativa Chrome: non disponibile ({reason})",
   "daemon.health": "Daemon: {healthy, select, true {attivo su {address}} other {inattivo}}",
+  "daemon.authTimeout": "Tempo scaduto per l’autenticazione del daemon. Riprova con \"summarize daemon status\" tra qualche secondo.",
   "daemon.auth": "Autenticazione: {ok, select, true {riuscita} other {non riuscita}}",
   "daemon.service": "{service}: {state, select, loaded {caricato} not_loaded {non caricato} enabled {abilitato} not_enabled {non abilitato} registered {registrato} not_registered {non registrato} installed {installato} not_installed {non installato} other {disabilitato}}",
   "daemon.nativeStatus": "Host di messaggistica nativa Chrome: {installed, select, true {installato} other {mancante}}",

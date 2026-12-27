@@ -197,6 +197,31 @@ describe("daemon cli", () => {
     );
   });
 
+  it("distinguishes a silent authentication probe from a rejected token", async () => {
+    Object.defineProperty(process, "platform", { value: "linux" });
+    mocks.readDaemonConfig.mockResolvedValueOnce({ token: "sample", port: 9931 });
+    const stdout = new PassThrough();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response())
+      .mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const request = handleDaemonRequest({
+        program: parseTestProgram("daemon", "status"),
+        envForRun: {},
+        fetchImpl,
+        stdout,
+        stderr: new PassThrough(),
+      });
+      await vi.runAllTimersAsync();
+      await request;
+      expect(stdout.read().toString()).toContain("Daemon authentication timed out");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("prints the installed command before retrying restart authentication", async () => {
     Object.defineProperty(process, "platform", { value: "linux" });
     mocks.readDaemonConfig.mockResolvedValueOnce({ token: "sample", port: 9931 });
@@ -376,10 +401,20 @@ describe("daemon cli", () => {
     });
 
     expect(handled).toBe(true);
-    expect(fetchMock.mock.calls).toEqual([
-      ["http://127.0.0.1:9931/health", { method: "GET" }],
-      ["http://127.0.0.1:9931/v1/ping", { headers: { Authorization: "Bearer new-token-123456" } }],
-    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:9931/health",
+      expect.objectContaining({ method: "GET", signal: expect.any(AbortSignal) }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:9931/v1/ping",
+      expect.objectContaining({
+        headers: { Authorization: "Bearer new-token-123456" },
+        signal: expect.any(AbortSignal),
+      }),
+    );
     expect(mocks.writeDaemonConfig).toHaveBeenCalledWith({
       env: { HOME: "/Users/peter" },
       config: expect.objectContaining({

@@ -410,7 +410,6 @@
   "error.agentFailed": "Agent failed",
   "error.agentTimeout": "Agent request timed out",
   "error.chatHistoryTimeout": "Chat history request timed out",
-  "error.healthFailed": "Health check failed",
   "error.aborted": "Aborted",
   "error.contextWindow": "Input exceeds the on-device context window",
   "brand.name": "Summarize",

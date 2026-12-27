@@ -197,6 +197,7 @@
   "daemon.nativePath": "Hôte de messagerie native Chrome : {value}",
   "daemon.nativeUnavailable": "Hôte de messagerie native Chrome : indisponible ({reason})",
   "daemon.health": "Daemon : {healthy, select, true {actif sur {address}} other {arrêté}}",
+  "daemon.authTimeout": "Délai d’authentification du daemon dépassé. Relancez « summarize daemon status » dans quelques secondes.",
   "daemon.auth": "Authentification : {ok, select, true {réussie} other {échec}}",
   "daemon.service": "{service} : {state, select, loaded {chargé} not_loaded {non chargé} enabled {activé} not_enabled {non activé} registered {enregistré} not_registered {non enregistré} installed {installé} not_installed {non installé} other {désactivé}}",
   "daemon.nativeStatus": "Hôte de messagerie native Chrome : {installed, select, true {installé} other {absent}}",

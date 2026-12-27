@@ -1,4 +1,5 @@
 import { daemonFetch } from "../../lib/daemon-fetch";
+import { fetchDaemonSnapshot } from "../../lib/daemon-probe";
 import { getDaemonOrigin } from "../../lib/daemon-url";
 import { uiNumber, type LocalizedText } from "../../lib/i18n";
 import {
@@ -203,11 +204,12 @@ export function createProcessesViewer(options: ViewerOptions<ProcessesViewerElem
       const url = new URL(`${origin}/v1/processes/${requestedId}/logs`);
       url.searchParams.set("tail", String(tail));
       url.searchParams.set("stream", stream);
-      const res = await (fetchImpl ?? daemonFetch)(url.toString(), {
+      const res = await fetchDaemonSnapshot(fetchImpl ?? daemonFetch, url.toString(), {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!isCurrentRequest()) return;
-      if (!res.ok) {
+      if (!isCurrentRequest() || !res.ok) {
+        void res.body?.cancel().catch(() => {});
+        if (!isCurrentRequest()) return;
         clearLogs();
         return;
       }
@@ -245,7 +247,7 @@ export function createProcessesViewer(options: ViewerOptions<ProcessesViewerElem
       const url = new URL(`${origin}/v1/processes`);
       url.searchParams.set("includeCompleted", showCompletedEl.checked ? "true" : "false");
       url.searchParams.set("limit", String(limit));
-      const res = await (fetchImpl ?? daemonFetch)(url.toString(), {
+      const res = await fetchDaemonSnapshot(fetchImpl ?? daemonFetch, url.toString(), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {

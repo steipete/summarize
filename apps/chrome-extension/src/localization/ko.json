@@ -410,7 +410,6 @@
   "error.agentFailed": "에이전트 실패",
   "error.agentTimeout": "에이전트 요청 시간 초과",
   "error.chatHistoryTimeout": "채팅 기록 요청 시간 초과",
-  "error.healthFailed": "상태 확인 실패",
   "error.aborted": "중단됨",
   "error.contextWindow": "입력이 온디바이스 컨텍스트 창을 초과합니다",
   "brand.name": "Summarize",

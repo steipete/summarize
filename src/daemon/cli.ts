@@ -101,8 +101,13 @@ export async function handleDaemonRequest({
     const program = await resolveDaemonProgramArguments({ dev });
     const verifyInstallation = async () => {
       await waitForHealthWithRetries(fetchImpl, port, "install");
-      if (!(await checkAuthWithRetries(fetchImpl, port, token)))
-        throw new CliError("error.daemonAuth");
+      const auth = await checkAuthWithRetries(fetchImpl, port, token);
+      if (auth === "timeout") throw new CliError("daemon.authTimeout");
+      if (auth === "unavailable")
+        throw new CliError("service.healthUnreachable", {
+          address: `http://${DAEMON_HOST}:${port}/v1/ping`,
+        });
+      if (auth === "rejected") throw new CliError("error.daemonAuth");
     };
     if (inWindowsContainer()) {
       await startDetachedContainerDaemon({ env: envForRun, ...program });
@@ -168,7 +173,11 @@ export async function handleDaemonRequest({
         stdout.write(`${t("daemon.manualAutostart")}\n`);
       }
       stdout.write(t("daemon.health", { healthy, address: `${DAEMON_HOST}:${cfg.port}` }) + "\n");
-      stdout.write(t("daemon.auth", { ok: authed }) + "\n");
+      stdout.write(
+        (authed === "timeout"
+          ? t("daemon.authTimeout")
+          : t("daemon.auth", { ok: authed === "ok" })) + "\n",
+      );
       return true;
     }
 
@@ -193,7 +202,9 @@ export async function handleDaemonRequest({
     }
     const ready =
       healthy && (await checkAuthWithRetries(fetchImpl, cfg.port, daemonConfigPrimaryToken(cfg)));
-    stdout.write(`${ready ? t("daemon.restarted") : t("daemon.starting")}\n`);
+    stdout.write(
+      `${ready === "timeout" ? t("daemon.authTimeout") : ready === "ok" ? t("daemon.restarted") : t("daemon.starting")}\n`,
+    );
     return true;
   }
 

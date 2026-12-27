@@ -197,6 +197,7 @@
   "daemon.nativePath": "Chrome ネイティブメッセージングホスト: {value}",
   "daemon.nativeUnavailable": "Chrome ネイティブメッセージングホスト: 利用不可（{reason}）",
   "daemon.health": "デーモン: {healthy, select, true {{address} で稼働中} other {停止中}}",
+  "daemon.authTimeout": "デーモンの認証がタイムアウトしました。数秒後に「summarize daemon status」を再実行してください。",
   "daemon.auth": "認証: {ok, select, true {成功} other {失敗}}",
   "daemon.service": "{service}: {state, select, loaded {読み込み済み} not_loaded {未読み込み} enabled {有効} not_enabled {未有効化} registered {登録済み} not_registered {未登録} installed {インストール済み} not_installed {未インストール} other {無効}}",
   "daemon.nativeStatus": "Chrome ネイティブメッセージングホスト: {installed, select, true {インストール済み} other {なし}}",

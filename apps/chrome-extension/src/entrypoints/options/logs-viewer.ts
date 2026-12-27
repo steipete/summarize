@@ -1,4 +1,5 @@
 import { daemonFetch } from "../../lib/daemon-fetch";
+import { fetchDaemonSnapshot } from "../../lib/daemon-probe";
 import { getDaemonOrigin } from "../../lib/daemon-url";
 import { readExtensionLogs } from "../../lib/extension-logs";
 import { uiDate, uiRelativeTime, type LocalizedText } from "../../lib/i18n";
@@ -307,7 +308,7 @@ export function createLogsViewer(options: ViewerOptions<LogsViewerElements>) {
       const url = new URL(`${origin}/v1/logs`);
       url.searchParams.set("source", source);
       url.searchParams.set("tail", String(tail));
-      const res = await (fetchImpl ?? daemonFetch)(url.toString(), {
+      const res = await fetchDaemonSnapshot(fetchImpl ?? daemonFetch, url.toString(), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {

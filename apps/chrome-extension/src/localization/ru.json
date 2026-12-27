@@ -410,7 +410,6 @@
   "error.agentFailed": "Ошибка агента",
   "error.agentTimeout": "Истекло время запроса агента",
   "error.chatHistoryTimeout": "Истекло время запроса истории чата",
-  "error.healthFailed": "Проверка работоспособности не пройдена",
   "error.aborted": "Прервано",
   "error.contextWindow": "Ввод превышает контекстное окно модели на устройстве",
   "brand.name": "Summarize",
