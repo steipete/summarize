@@ -211,6 +211,102 @@ export async function getYoutubeMediaContextInTab(
   return { ...context, directAudio };
 }
 
+// Chrome injects this function by source text. The deadline stays in the
+// parameter list so the page does not depend on extension bindings.
+export async function fetchYoutubeAndroidVrAudioInPage({
+  apiKey,
+  originalUrl,
+  videoId,
+  visitorData,
+  timeoutMs = 20_000,
+}: {
+  apiKey: string;
+  originalUrl: string;
+  videoId: string;
+  visitorData: string | null;
+  timeoutMs?: number;
+}): Promise<NonNullable<BrowserYoutubeMediaContext["directAudio"]>> {
+  const client: Record<string, unknown> = {
+    clientName: "ANDROID_VR",
+    clientVersion: "1.65.10",
+    deviceMake: "Oculus",
+    deviceModel: "Quest 3",
+    androidSdkVersion: 32,
+    osName: "Android",
+    osVersion: "12L",
+    userAgent:
+      "com.google.android.youtube/1.65.10 (Linux; U; Android 12L; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip",
+    originalUrl,
+    hl: "en",
+    gl: "US",
+  };
+  if (visitorData) client.visitorData = visitorData;
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "X-Youtube-Client-Name": "28",
+    "X-Youtube-Client-Version": "1.65.10",
+  };
+  if (visitorData) headers["X-Goog-Visitor-Id"] = visitorData;
+
+  const response = await fetch(`/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`, {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: JSON.stringify({
+      context: { client },
+      videoId,
+      contentCheckOk: true,
+      racyCheckOk: true,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(`YouTube player request failed (${response.status}).`);
+  }
+  const payload = (await response.json()) as {
+    playabilityStatus?: { status?: string };
+    streamingData?: {
+      adaptiveFormats?: Array<{
+        url?: string;
+        mimeType?: string;
+        bitrate?: number;
+        contentLength?: string;
+      }>;
+    };
+  };
+  if (payload.playabilityStatus?.status !== "OK") {
+    throw new Error("YouTube player did not return playable media.");
+  }
+  const formats = (payload.streamingData?.adaptiveFormats ?? [])
+    .filter(
+      (format) =>
+        typeof format.url === "string" &&
+        typeof format.mimeType === "string" &&
+        format.mimeType.startsWith("audio/"),
+    )
+    .sort((left, right) => {
+      const mimeRank = (mimeType?: string) =>
+        mimeType?.startsWith("audio/mp4") ? 0 : mimeType?.startsWith("audio/webm") ? 1 : 2;
+      return (
+        mimeRank(left.mimeType) - mimeRank(right.mimeType) ||
+        (right.bitrate ?? 0) - (left.bitrate ?? 0)
+      );
+    });
+  const selected = formats[0];
+  if (!selected?.url || !selected.mimeType) {
+    throw new Error("YouTube player returned no direct audio format.");
+  }
+  const contentLength = Number(selected.contentLength);
+  return {
+    url: selected.url,
+    mimeType: selected.mimeType,
+    contentLength: Number.isSafeInteger(contentLength) && contentLength > 0 ? contentLength : null,
+    resolver: "android-vr" as const,
+  };
+}
+
 async function resolveYoutubeDirectAudioInTab(
   tabId: number,
   context: BrowserYoutubeMediaContext,
@@ -226,94 +322,7 @@ async function resolveYoutubeDirectAudioInTab(
         visitorData: context.visitorData,
       },
     ],
-    func: async ({
-      apiKey,
-      originalUrl,
-      videoId,
-      visitorData,
-    }: {
-      apiKey: string;
-      originalUrl: string;
-      videoId: string;
-      visitorData: string | null;
-    }) => {
-      const client: Record<string, unknown> = {
-        clientName: "ANDROID_VR",
-        clientVersion: "1.65.10",
-        deviceMake: "Oculus",
-        deviceModel: "Quest 3",
-        androidSdkVersion: 32,
-        osName: "Android",
-        osVersion: "12L",
-        userAgent:
-          "com.google.android.youtube/1.65.10 (Linux; U; Android 12L; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip",
-        originalUrl,
-        hl: "en",
-        gl: "US",
-      };
-      if (visitorData) client.visitorData = visitorData;
-      const headers: Record<string, string> = {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "X-Youtube-Client-Name": "28",
-        "X-Youtube-Client-Version": "1.65.10",
-      };
-      if (visitorData) headers["X-Goog-Visitor-Id"] = visitorData;
-
-      const response = await fetch(`/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`, {
-        method: "POST",
-        credentials: "include",
-        headers,
-        body: JSON.stringify({
-          context: { client },
-          videoId,
-          contentCheckOk: true,
-          racyCheckOk: true,
-        }),
-      });
-      if (!response.ok) throw new Error(`YouTube player request failed (${response.status}).`);
-      const payload = (await response.json()) as {
-        playabilityStatus?: { status?: string };
-        streamingData?: {
-          adaptiveFormats?: Array<{
-            url?: string;
-            mimeType?: string;
-            bitrate?: number;
-            contentLength?: string;
-          }>;
-        };
-      };
-      if (payload.playabilityStatus?.status !== "OK") {
-        throw new Error("YouTube player did not return playable media.");
-      }
-      const formats = (payload.streamingData?.adaptiveFormats ?? [])
-        .filter(
-          (format) =>
-            typeof format.url === "string" &&
-            typeof format.mimeType === "string" &&
-            format.mimeType.startsWith("audio/"),
-        )
-        .sort((left, right) => {
-          const mimeRank = (mimeType?: string) =>
-            mimeType?.startsWith("audio/mp4") ? 0 : mimeType?.startsWith("audio/webm") ? 1 : 2;
-          return (
-            mimeRank(left.mimeType) - mimeRank(right.mimeType) ||
-            (right.bitrate ?? 0) - (left.bitrate ?? 0)
-          );
-        });
-      const selected = formats[0];
-      if (!selected?.url || !selected.mimeType) {
-        throw new Error("YouTube player returned no direct audio format.");
-      }
-      const contentLength = Number(selected.contentLength);
-      return {
-        url: selected.url,
-        mimeType: selected.mimeType,
-        contentLength:
-          Number.isSafeInteger(contentLength) && contentLength > 0 ? contentLength : null,
-        resolver: "android-vr" as const,
-      };
-    },
+    func: fetchYoutubeAndroidVrAudioInPage,
   });
   return result?.result ?? null;
 }
