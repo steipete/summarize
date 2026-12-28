@@ -178,6 +178,15 @@ export OPENAI_API_KEY="your-runcrate-api-key"
 summarize https://example.com --model openai/meta-llama/Llama-3.3-70B-Instruct-Turbo
 ```
 
+[Sidehop](https://sidehop.com) works the same way. It serves open models, including uncensored ones for
+pages that other models decline to summarize:
+
+```bash
+export OPENAI_BASE_URL=https://api.sidehop.com/v1
+export OPENAI_API_KEY="your-sidehop-api-key"
+summarize https://example.com --model openai/deepseek-v4.1-flash-1214-uncensored
+```
+
 Custom hosts use chat completions by default. The model id after `openai/` is passed through
 verbatim.
 
