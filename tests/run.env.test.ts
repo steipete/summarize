@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   parseBooleanEnv,
@@ -88,7 +88,7 @@ describe("run/env", () => {
       mkdirSync(join(folder, "ffmpeg.exe"));
       const link = mkdtempSync(join(tmpdir(), "summarize-run-env-"));
       symlinkSync(folder, join(link, "ffmpeg.exe"), "junction");
-      const Path = [folder, link, ffmpeg.dir].join(delimiter);
+      const Path = [folder, link, ffmpeg.dir].join(";");
       expect(resolveExecutableInPath("ffmpeg", { Path })).toBe(ffmpeg.file);
     } finally {
       Object.defineProperty(process, "platform", { value: originalPlatform });
@@ -125,6 +125,8 @@ describe("run/env", () => {
     Object.defineProperty(process, "platform", { value: "win32" });
     try {
       expect(resolveExecutableInPath("codex", { PATH: dir })).toBeNull();
+      expect(resolveExecutableInPath("codex.cmd", { PATH: dir })).toBeNull();
+      expect(resolveExecutableInPath(join(dir, "codex.cmd"), {})).toBeNull();
     } finally {
       Object.defineProperty(process, "platform", { value: originalPlatform });
     }
@@ -202,7 +204,7 @@ describe("run/env", () => {
 
   it("detects OpenCode availability from PATH and respects cli.enabled", () => {
     const opencode = makeBin("opencode");
-    const pathEnv = [opencode.dir].join(delimiter);
+    const pathEnv = opencode.dir;
 
     expect(resolveCliAvailability({ env: { PATH: pathEnv }, config: null }).opencode).toBe(true);
     expect(

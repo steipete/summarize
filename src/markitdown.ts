@@ -2,15 +2,21 @@ import type { ExecFileOptions } from "node:child_process";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { resolveLaunchCommand } from "./shared/executable.js";
+import { resolveExecutableInPath, resolveLaunchCommand } from "./shared/executable.js";
 
 export type ExecFileFn = typeof import("node:child_process").execFile;
 
-function deriveUvCommand(uvxCmd: string): string {
-  const dir = path.dirname(uvxCmd);
+function resolveUvCommand(uvxCmd: string, env: Record<string, string | undefined>): string {
+  const dir = path.normalize(path.dirname(uvxCmd));
   const base = path.basename(uvxCmd);
   const uvBase = base.replace(/^uvx(\..*)?$/, "uv$1");
-  return dir === "." ? uvBase : path.join(dir, uvBase);
+  if (dir !== ".") return resolveLaunchCommand(path.join(dir, uvBase), env);
+  // Windows looks for uv beside "./uvx" first, then in Path.
+  const beside =
+    process.platform === "win32" && base !== uvxCmd
+      ? resolveExecutableInPath(`./${uvBase}`, env)
+      : null;
+  return beside ?? resolveLaunchCommand(uvBase, env);
 }
 
 const OCR_HELPER_SCRIPT = `\
@@ -188,7 +194,7 @@ export async function convertToMarkdownWithMarkitdown({
     }
 
     if (execOptions.env.OPENAI_API_KEY) {
-      const uv = resolveLaunchCommand(deriveUvCommand(uvx), env);
+      const uv = resolveUvCommand(uvx, env);
       const scriptPath = path.join(dir, "ocr_helper.py");
       await fs.writeFile(scriptPath, OCR_HELPER_SCRIPT, "utf8");
       const ocrMarkdown = await execFileText(

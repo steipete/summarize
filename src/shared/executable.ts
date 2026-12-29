@@ -16,12 +16,26 @@ function isExecutable(filePath: string): boolean {
   }
 }
 
+// On Windows, look for the file that Node starts (libuv, search_path): .com before .exe, and a name
+// with a dot also as it is. It cannot start .cmd and .bat files, such as npm shims, without a shell.
+function findProgram(filePath: string): string | null {
+  if (process.platform !== "win32") return isExecutable(filePath) ? filePath : null;
+  // The program may be started in another folder, so always give the full path.
+  const fullPath = path.resolve(filePath);
+  if (/\.(cmd|bat)$/i.test(fullPath)) return null;
+  const candidates = [`${fullPath}.com`, `${fullPath}.exe`];
+  if (path.basename(fullPath).includes(".")) candidates.unshift(fullPath);
+  return candidates.find(isExecutable) ?? null;
+}
+
 // Windows names the variable "Path", and a copy of process.env is case-sensitive.
-// Its entries may be quoted; a file name cannot contain a quote there.
-function readPathEnv(env: Record<string, string | undefined>): string {
-  if (process.platform !== "win32") return env.PATH ?? "";
+// Its entries may be quoted, also to contain a semicolon.
+function readPathEntries(env: Record<string, string | undefined>): string[] {
+  if (process.platform !== "win32") return (env.PATH ?? "").split(path.delimiter);
   const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
-  return (env.PATH ?? (key && env[key]) ?? "").replaceAll('"', "");
+  const value = env.PATH ?? (key && env[key]) ?? "";
+  const entries = value.match(/(?:"[^"]*|'[^']*)?[^;]*/g) ?? [];
+  return entries.map((entry) => entry.replace(/^["']|["']$/g, ""));
 }
 
 export function resolveExecutableInPath(
@@ -33,15 +47,11 @@ export function resolveExecutableInPath(
     explicitEnvKey && typeof env[explicitEnvKey] === "string" ? env[explicitEnvKey]?.trim() : "";
   if (explicit) binary = explicit;
   if (!binary) return null;
-  if (path.isAbsolute(binary)) {
-    return isExecutable(binary) ? binary : null;
-  }
-  // Without a shell, Windows starts a bare name only as an .exe file, not as an npm .cmd shim.
-  const fileName = process.platform === "win32" && !path.extname(binary) ? `${binary}.exe` : binary;
-  for (const entry of readPathEnv(env).split(path.delimiter)) {
-    if (!entry) continue;
-    const candidate = path.join(entry, fileName);
-    if (isExecutable(candidate)) return candidate;
+  const hasFolder = process.platform === "win32" && path.basename(binary) !== binary;
+  if (hasFolder || path.isAbsolute(binary)) return findProgram(binary);
+  for (const entry of readPathEntries(env)) {
+    const found = entry && findProgram(path.join(entry, binary));
+    if (found) return found;
   }
   return null;
 }
@@ -51,8 +61,6 @@ export function resolveLaunchCommand(
   command: string,
   env: Record<string, string | undefined>,
 ): string {
-  if (process.platform !== "win32" || path.basename(command) !== command) return command;
-  const found = resolveExecutableInPath(command, env);
-  // The program may be started in another folder, so a relative Path entry needs the full path.
-  return found ? path.resolve(found) : command;
+  if (process.platform !== "win32") return command;
+  return resolveExecutableInPath(command, env) ?? command;
 }
