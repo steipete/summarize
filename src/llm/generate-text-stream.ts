@@ -40,12 +40,26 @@ import type { LlmTokenUsage } from "./types.js";
 // i18n-ignore: Stable stream error used to preserve the first deadline failure.
 const TIMEOUT_MESSAGE = "LLM request timed out";
 
+const APPEND_ONLY_ORIGINS = new Set([
+  "https://api.anthropic.com",
+  "https://api.openai.com",
+  "https://generativelanguage.googleapis.com",
+  "https://openrouter.ai",
+]);
+
+// Gateways can resend text over the same protocols, so only the official endpoints qualify.
+function isAppendOnlyEndpoint(baseUrl: string): boolean {
+  return APPEND_ONLY_ORIGINS.has(URL.parse(baseUrl)?.origin ?? "");
+}
+
 export type StreamTextWithContextArgs = LlmRequestOptions & {
   context: Context;
 };
 
 export type StreamTextResult = {
   textStream: AsyncIterable<string>;
+  /** Every chunk is new text. When false, a chunk may resend text that was already streamed. */
+  appendOnly: boolean;
   canonicalModelId: string;
   provider: LlmProvider;
   usage: Promise<LlmTokenUsage | null>;
@@ -228,7 +242,10 @@ export async function streamTextWithContext({
   const streamSimpleText = (
     model: Parameters<typeof streamSimple>[0],
     options: Parameters<typeof streamSimple>[2],
-    normalizeError: (error: unknown) => unknown = (error) => error,
+    {
+      appendOnly = false,
+      normalizeError = (error) => error,
+    }: { appendOnly?: boolean; normalizeError?: (error: unknown) => unknown } = {},
   ): StreamTextResult => {
     const stream = streamSimple(model, context, {
       ...(typeof effectiveTemperature === "number" ? { temperature: effectiveTemperature } : {}),
@@ -245,6 +262,7 @@ export async function streamTextWithContext({
           },
         }),
       ),
+      appendOnly,
       canonicalModelId: parsed.canonical,
       provider: parsed.provider,
       ...resolveStreamCompletion(stream, timeoutMs),
@@ -279,11 +297,14 @@ export async function streamTextWithContext({
       return streamSimpleText(
         model,
         { apiKey },
-        (error) =>
-          normalizeGoogleAssistantError(
-            error as { stopReason?: string; errorMessage?: string },
-            parsed.model,
-          ) ?? error,
+        {
+          appendOnly: isAppendOnlyEndpoint(model.baseUrl),
+          normalizeError: (error) =>
+            normalizeGoogleAssistantError(
+              error as { stopReason?: string; errorMessage?: string },
+              parsed.model,
+            ) ?? error,
+        },
       );
     }
 
@@ -303,7 +324,11 @@ export async function streamTextWithContext({
       return streamSimpleText(
         model,
         { apiKey, ...(reasoning ? { reasoning } : {}), onPayload: normalizeAnthropicPayload },
-        (error) => normalizeAnthropicModelAccessError(error, parsed.model) ?? error,
+        {
+          appendOnly: isAppendOnlyEndpoint(model.baseUrl),
+          normalizeError: (error) =>
+            normalizeAnthropicModelAccessError(error, parsed.model) ?? error,
+        },
       );
     }
 
@@ -356,6 +381,7 @@ export async function streamTextWithContext({
               };
         return {
           textStream: timedStream(captured.textStream),
+          appendOnly: isAppendOnlyEndpoint(openaiConfig.baseURL ?? "https://api.openai.com/v1"),
           canonicalModelId: result.resolvedModelId
             ? `${provider}/${result.resolvedModelId}`
             : parsed.canonical,

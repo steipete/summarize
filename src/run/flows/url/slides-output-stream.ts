@@ -92,6 +92,7 @@ export function createSlidesSummaryStreamHandler({
   let stream = createStream();
 
   return {
+    acceptsRawDeltas: true,
     onChunk: async ({ appended }) => {
       emittedInChunk = false;
       await stream.push(appended);

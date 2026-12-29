@@ -2,6 +2,17 @@ import type { LlmProvider } from "../llm/model-id.js";
 
 export { mergeStreamingChunk } from "@steipete/summarize-core/runtime";
 
+/** Appends deltas that never resend text, normalizing CRLF and CR even when a CRLF is split. */
+export function createDeltaAppender() {
+  let endedWithCr = false;
+  return (previous: string, delta: string): { next: string; appended: string } => {
+    const text = endedWithCr && delta.startsWith("\n") ? delta.slice(1) : delta;
+    if (delta) endedWithCr = delta.endsWith("\r");
+    const appended = text.replace(/\r\n?/g, "\n");
+    return { next: previous + appended, appended };
+  };
+}
+
 export function isGoogleStreamingUnsupportedError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const maybe = error as Record<string, unknown>;

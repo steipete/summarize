@@ -24,6 +24,7 @@ import type { SummaryStreamHandler } from "./events.js";
 import { resolveModelIdForLlmCall } from "./model-call.js";
 import {
   canStream,
+  createDeltaAppender,
   isGoogleStreamingUnsupportedError,
   isStreamingTimeoutError,
   mergeStreamingChunk,
@@ -87,6 +88,8 @@ async function consumeSummaryStream(
   let streamed = "";
   let handlerStarted = false;
   let outputEmitted = false;
+  const mergeChunk =
+    result.appendOnly && handler?.acceptsRawDeltas ? createDeltaAppender() : mergeStreamingChunk;
   const emitChunk = async (next: string, appended: string) => {
     const previous = streamed;
     streamed = next;
@@ -115,7 +118,7 @@ async function consumeSummaryStream(
         sawFirstDelta = true;
         trace?.("summary:first-delta");
       }
-      const merged = mergeStreamingChunk(streamed, delta);
+      const merged = mergeChunk(streamed, delta);
       await emitChunk(merged.next, merged.appended);
     }
     throwIfFailed();

@@ -40,6 +40,20 @@ describe("mergeStreamingChunk", () => {
     });
   });
 
+  it("ignores a stale snapshot much shorter than the text so far", () => {
+    expect(mergeStreamingChunk("Hello world today", "Hello")).toEqual({
+      next: "Hello world today",
+      appended: "",
+    });
+  });
+
+  it("joins an overlap much shorter than the text so far", () => {
+    expect(mergeStreamingChunk("Hi! Hello world", "world!")).toEqual({
+      next: "Hi! Hello world!",
+      appended: "!",
+    });
+  });
+
   it("appends unrelated deltas", () => {
     expect(mergeStreamingChunk("hello ", "world")).toEqual({
       next: "hello world",

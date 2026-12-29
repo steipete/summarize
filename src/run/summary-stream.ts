@@ -30,6 +30,7 @@ export function createTerminalSummaryStream({
       restoreProgressAfterStdout,
     });
     return {
+      acceptsRawDeltas: true,
       onChunk: ({ appended }) => markdown.push(appended),
       onDone: () => markdown.finish(),
       onReset: markdown.reset,
@@ -47,6 +48,7 @@ export function createTerminalSummaryStream({
     restoreDuringStream: !delta,
   });
   return {
+    acceptsRawDeltas: true,
     onChunk: ({ streamed, prevStreamed }) => output.handleChunk(streamed, prevStreamed),
     onDone: (finalText) => {
       const emitted = output.finalize(finalText);
