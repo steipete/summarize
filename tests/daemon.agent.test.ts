@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { completeAgentResponse, streamAgentResponse } from "../src/daemon/agent.js";
 import { runCliModel } from "../src/llm/cli.js";
 import * as modelAuto from "../src/model-auto.js";
+import { executableName } from "./helpers/executable-name.js";
 
 const { mockCompleteSimple, mockGetModel, mockStreamSimple } = vi.hoisted(() => ({
   mockCompleteSimple: vi.fn(),
@@ -70,7 +71,7 @@ const writeHomeConfig = (home: string, config: unknown) => {
 
 const makeFakeCliBin = (binary: string) => {
   const dir = mkdtempSync(join(tmpdir(), `summarize-daemon-cli-${binary}-`));
-  const file = join(dir, binary);
+  const file = join(dir, executableName(binary));
   writeFileSync(file, "#!/bin/sh\nexit 0\n");
   chmodSync(file, 0o755);
   return { dir, file };

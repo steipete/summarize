@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
+import { executableName } from "./helpers/executable-name.js";
 import { captureStream as collectStream } from "./helpers/streams.js";
 
 vi.mock("../packages/core/src/content/transcript/providers/youtube/yt-dlp.js", () => ({
@@ -18,7 +19,7 @@ describe("cli YouTube auto transcript yt-dlp fallback", () => {
     const binDir = join(root, "bin");
     mkdirSync(binDir, { recursive: true });
 
-    const fakeYtDlp = join(binDir, "yt-dlp");
+    const fakeYtDlp = join(binDir, executableName("yt-dlp"));
     writeFileSync(fakeYtDlp, "#!/bin/sh\nexit 0\n", "utf8");
     chmodSync(fakeYtDlp, 0o755);
 

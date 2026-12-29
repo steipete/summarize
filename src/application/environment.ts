@@ -13,6 +13,13 @@ function isExecutable(filePath: string): boolean {
   }
 }
 
+// Windows names the variable "Path", and a copy of process.env is case-sensitive.
+function readPathEnv(env: Record<string, string | undefined>): string {
+  if (env.PATH !== undefined || process.platform !== "win32") return env.PATH ?? "";
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
+  return (key && env[key]) || "";
+}
+
 export function resolveExecutableInPath(
   binary: string,
   env: Record<string, string | undefined>,
@@ -25,10 +32,11 @@ export function resolveExecutableInPath(
   if (path.isAbsolute(binary)) {
     return isExecutable(binary) ? binary : null;
   }
-  const pathEnv = env.PATH ?? "";
-  for (const entry of pathEnv.split(path.delimiter)) {
+  // Without a shell, Windows starts a bare name only as an .exe file, not as an npm .cmd shim.
+  const fileName = process.platform === "win32" && !path.extname(binary) ? `${binary}.exe` : binary;
+  for (const entry of readPathEnv(env).split(path.delimiter)) {
     if (!entry) continue;
-    const candidate = path.join(entry, binary);
+    const candidate = path.join(entry, fileName);
     if (isExecutable(candidate)) return candidate;
   }
   return null;

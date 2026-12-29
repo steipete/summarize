@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildModelPickerOptions } from "../src/daemon/models.js";
+import { executableName } from "./helpers/executable-name.js";
 
 describe("daemon /v1/models", () => {
   it("includes each GPT-6 model once when OpenAI is configured", async () => {
@@ -67,12 +68,12 @@ describe("daemon /v1/models", () => {
 
   it("includes available CLI model options", async () => {
     const binDir = mkdtempSync(path.join(tmpdir(), "summarize-cli-bin-"));
-    const claudePath = path.join(binDir, "claude");
-    const opencodePath = path.join(binDir, "opencode");
-    const copilotPath = path.join(binDir, "copilot");
-    const piPath = path.join(binDir, "pi");
-    const devinPath = path.join(binDir, "devin");
-    const grokPath = path.join(binDir, "grok");
+    const claudePath = path.join(binDir, executableName("claude"));
+    const opencodePath = path.join(binDir, executableName("opencode"));
+    const copilotPath = path.join(binDir, executableName("copilot"));
+    const piPath = path.join(binDir, executableName("pi"));
+    const devinPath = path.join(binDir, executableName("devin"));
+    const grokPath = path.join(binDir, executableName("grok"));
     writeFileSync(claudePath, "#!/bin/sh\nexit 0\n", "utf8");
     writeFileSync(opencodePath, "#!/bin/sh\nexit 0\n", "utf8");
     writeFileSync(copilotPath, "#!/bin/sh\nexit 0\n", "utf8");

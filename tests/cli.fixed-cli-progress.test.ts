@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { ExecFileFn } from "../src/markitdown.js";
 import { runCli } from "../src/run.js";
+import { executableName } from "./helpers/executable-name.js";
 import { captureStream, discardStream } from "./helpers/streams.js";
 
 describe("CLI selection with TTY progress", () => {
@@ -15,7 +16,9 @@ describe("CLI selection with TTY progress", () => {
   ])("runs $binary for $args", async ({ binary, args }) => {
     const binDir = await fs.mkdtemp(path.join(tmpdir(), "summarize-bin-"));
     onTestFinished(() => fs.rm(binDir, { recursive: true, force: true }));
-    await fs.writeFile(path.join(binDir, binary), "#!/bin/sh\necho ok\n", { mode: 0o755 });
+    await fs.writeFile(path.join(binDir, executableName(binary)), "#!/bin/sh\necho ok\n", {
+      mode: 0o755,
+    });
     const html = `<!doctype html><html><head><title>Ok</title></head><body><article><p>${"A".repeat(2000)}</p></article></body></html>`;
     const commands: string[] = [];
     const execFile = ((cmd, _args, _options, cb) => {

@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/run.js";
+import { executableName } from "./helpers/executable-name.js";
 import { captureStream as collectStream } from "./helpers/streams.js";
 
 function makeExecutable(dir: string, name: string): string {
-  const file = join(dir, name);
+  const file = join(dir, executableName(name));
   writeFileSync(file, "#!/bin/sh\nexit 0\n");
   chmodSync(file, 0o755);
   return file;

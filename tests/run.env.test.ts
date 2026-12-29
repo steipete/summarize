@@ -13,10 +13,11 @@ import {
   parseCliProviderArg,
   parseCliUserModelId,
 } from "../src/run/env.js";
+import { executableName } from "./helpers/executable-name.js";
 
 const makeBin = (name: string) => {
   const dir = mkdtempSync(join(tmpdir(), "summarize-run-env-"));
-  const file = join(dir, name);
+  const file = join(dir, executableName(name));
   writeFileSync(file, "#!/bin/sh\nexit 0\n");
   chmodSync(file, 0o755);
   return { dir, file };
@@ -42,6 +43,32 @@ describe("run/env", () => {
     expect(
       resolveExecutableInPath("uvx", { PATH: uvx.dir, TOOL_PATH: "missing" }, "TOOL_PATH"),
     ).toBeNull();
+  });
+
+  it("finds .exe files through the Windows Path variable", () => {
+    const originalPlatform = process.platform;
+    Object.defineProperty(process, "platform", { value: "win32" });
+    try {
+      const claude = makeBin("claude");
+      expect(resolveExecutableInPath("claude", { Path: claude.dir })).toBe(claude.file);
+      expect(resolveExecutableInPath("claude.exe", { Path: claude.dir })).toBe(claude.file);
+      expect(resolveExecutableInPath("claude", { Path: claude.dir, PATH: "" })).toBeNull();
+      expect(resolveCliAvailability({ env: { Path: claude.dir }, config: null }).claude).toBe(true);
+    } finally {
+      Object.defineProperty(process, "platform", { value: originalPlatform });
+    }
+  });
+
+  it("does not report an npm shell script as a Windows program", () => {
+    const originalPlatform = process.platform;
+    const dir = mkdtempSync(join(tmpdir(), "summarize-run-env-"));
+    writeFileSync(join(dir, "codex"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    Object.defineProperty(process, "platform", { value: "win32" });
+    try {
+      expect(resolveExecutableInPath("codex", { PATH: dir })).toBeNull();
+    } finally {
+      Object.defineProperty(process, "platform", { value: originalPlatform });
+    }
   });
 
   it("detects uvx from either UVX_PATH or PATH", () => {
