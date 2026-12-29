@@ -26,6 +26,8 @@ function collectStream() {
   return { stream, getText: () => text, chunks };
 }
 
+const GATEWAY = "https://gateway.example/v1";
+
 const mocks = vi.hoisted(() => ({
   streamSimple: vi.fn(),
   getModel: vi.fn(() => {
@@ -59,6 +61,9 @@ async function runStreamedSummary(
   chunks: string[],
   options?: {
     finalText?: string;
+    model?: string;
+    env?: Record<string, string>;
+    config?: unknown;
     perfTrace?: boolean;
     stdoutIsTty?: boolean;
     writeLiteLlmCatalog?: boolean;
@@ -78,6 +83,10 @@ async function runStreamedSummary(
   if (options?.writeLiteLlmCatalog !== false) {
     writeLiteLlmCache(root);
   }
+  if (options?.config) {
+    mkdirSync(join(root, ".summarize"), { recursive: true });
+    writeFileSync(join(root, ".summarize", "config.json"), JSON.stringify(options.config), "utf8");
+  }
   const globalFetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
     throw new Error("unexpected LiteLLM catalog fetch");
   });
@@ -89,6 +98,15 @@ async function runStreamedSummary(
         "<!doctype html><html><head><title>Hello</title></head>" +
           "<body><article><p>Hi</p></article></body></html>",
       );
+    }
+    if (url.endsWith("/v1/chat/completions")) {
+      const events = [
+        ...chunks.map((content) => ({ choices: [{ delta: { content } }] })),
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+      ];
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+        headers: { "Content-Type": "text/event-stream" },
+      });
     }
     throw new Error(`Unexpected fetch call: ${url}`);
   });
@@ -105,7 +123,7 @@ async function runStreamedSummary(
     await runCli(
       [
         "--model",
-        "openai/gpt-5.2",
+        options?.model ?? "openai/gpt-5.2",
         "--timeout",
         "2s",
         "--stream",
@@ -117,6 +135,10 @@ async function runStreamedSummary(
         env: {
           HOME: root,
           OPENAI_API_KEY: "test",
+          ANTHROPIC_API_KEY: "test",
+          GEMINI_API_KEY: "test",
+          OPENROUTER_API_KEY: "test",
+          ...options?.env,
           ...(options?.perfTrace ? { SUMMARIZE_PERF_TRACE: "1" } : {}),
           ...(options?.stdoutIsTty ? { NO_COLOR: "1" } : {}),
         },
@@ -152,6 +174,97 @@ describe("cli stream chunk merge", () => {
       finalText: "repeatrepeat",
     });
     expect(out).toBe("repeatrepeat\n");
+  }, 20_000);
+
+  describe.each([
+    "anthropic/claude-sonnet-5-6",
+    "google/gemini-2.5-flash",
+    "openrouter/openai/gpt-6-luna",
+  ])("append-only stream from %s", (model) => {
+    it.each([
+      ["digits", ["Revenue was $", "10", "0", " million"]],
+      ["the first digit", ["1", "10", " million"]],
+      ["doubled letters", ["The bal", "loon rose"]],
+      ["list markers", ["-", " first\n", "-", " second"]],
+      ["the whole text so far", ["had ", "had ", "delays"]],
+    ])(
+      "keeps deltas that repeat %s",
+      async (_name, deltas) => {
+        const text = deltas.join("");
+        const { stdout: out } = await runStreamedSummary(deltas, { finalText: text, model });
+        expect(out).toBe(`${text}\n`);
+      },
+      20_000,
+    );
+
+    it.each([
+      ["a lone CR", ["Left\rRight"], "Left\nRight\n"],
+      ["CRLF", ["a\r\nb"], "a\nb\n"],
+      ["CRLF split across deltas", ["a\r", "\nb"], "a\nb\n"],
+      ["a split CRLF before a blank line", ["a\r", "\n\r", "\nb"], "a\n\nb\n"],
+      ["a trailing CR", ["a", "b\r"], "ab\n"],
+    ])(
+      "normalizes %s",
+      async (_name, deltas, expected) => {
+        const finalText = deltas.join("").trim();
+        const { stdout: out } = await runStreamedSummary(deltas, { finalText, model });
+        expect(out).toBe(expected);
+      },
+      20_000,
+    );
+  });
+
+  it("keeps repeated deltas when the official endpoint is configured explicitly", async () => {
+    const { stdout: out } = await runStreamedSummary(["$", "10", "0"], {
+      finalText: "$100",
+      model: "anthropic/claude-sonnet-5-6",
+      env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com/" },
+    });
+    expect(out).toBe("$100\n");
+  }, 20_000);
+
+  describe.each([
+    ["ANTHROPIC_BASE_URL", "anthropic/claude-sonnet-5-6", { ANTHROPIC_BASE_URL: GATEWAY }, null],
+    ["GOOGLE_BASE_URL", "google/gemini-2.5-flash", { GOOGLE_BASE_URL: GATEWAY }, null],
+    ["anthropic.baseUrl", "anthropic/claude-sonnet-5-6", {}, { anthropic: { baseUrl: GATEWAY } }],
+    ["google.baseUrl", "google/gemini-2.5-flash", {}, { google: { baseUrl: GATEWAY } }],
+    [
+      "an OpenRouter-like OPENAI_BASE_URL",
+      "openai/gpt-6-luna",
+      { OPENAI_BASE_URL: "https://openrouter.ai.gateway.example/v1" },
+      null,
+    ],
+  ])("custom gateway from %s", (_name, model, env, config) => {
+    it.each([
+      ["a stale snapshot", ["Hello world today", "Hello", "!"], "Hello world today!"],
+      ["an overlap", ["Hi! Hello world", "world!"], "Hi! Hello world!"],
+    ])(
+      "merges %s",
+      async (_shape, chunks, text) => {
+        const { stdout: out } = await runStreamedSummary(chunks, {
+          finalText: text,
+          model,
+          env,
+          config,
+        });
+        expect(out).toBe(`${text}\n`);
+      },
+      20_000,
+    );
+  });
+
+  it("ignores a stale snapshot much shorter than the text so far", async () => {
+    const { stdout: out } = await runStreamedSummary(["Hello world today", "Hello"], {
+      finalText: "Hello world today",
+    });
+    expect(out).toBe("Hello world today\n");
+  }, 20_000);
+
+  it("merges an overlap much shorter than the text so far", async () => {
+    const { stdout: out } = await runStreamedSummary(["Hi! Hello world", "world!"], {
+      finalText: "Hi! Hello world!",
+    });
+    expect(out).toBe("Hi! Hello world!\n");
   }, 20_000);
 
   it("writes the first plain stdout chunk before a newline arrives", async () => {
