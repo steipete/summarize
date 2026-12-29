@@ -2,6 +2,7 @@ import type { ExecFileOptions } from "node:child_process";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { resolveLaunchCommand } from "./shared/executable.js";
 
 export type ExecFileFn = typeof import("node:child_process").execFile;
 
@@ -174,7 +175,7 @@ export async function convertToMarkdownWithMarkitdown({
     await fs.writeFile(filePath, bytes);
     const markdown = await execFileText(
       execFileImpl,
-      uvx,
+      resolveLaunchCommand(uvx, env),
       ["--from", from, "markitdown", filePath],
       execOptions,
     );
@@ -187,7 +188,7 @@ export async function convertToMarkdownWithMarkitdown({
     }
 
     if (execOptions.env.OPENAI_API_KEY) {
-      const uv = deriveUvCommand(uvx);
+      const uv = resolveLaunchCommand(deriveUvCommand(uvx), env);
       const scriptPath = path.join(dir, "ocr_helper.py");
       await fs.writeFile(scriptPath, OCR_HELPER_SCRIPT, "utf8");
       const ocrMarkdown = await execFileText(

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { CliConfig, CliProvider } from "../config.js";
 import type { ExecFileFn } from "../markitdown.js";
+import { resolveLaunchCommand } from "../shared/executable.js";
 import { runCodexCli } from "./cli-runners/codex.js";
 import { runDevinCli } from "./cli-runners/devin.js";
 import { runGrokCli } from "./cli-runners/grok.js";
@@ -77,7 +78,7 @@ export async function runCliModel({
       ? { ...env, GEMINI_CLI_NO_RELAUNCH: "true" }
       : env;
   const options: ResolvedCliRunOptions = {
-    binary: resolveCliBinary(provider, config, env),
+    binary: resolveLaunchCommand(resolveCliBinary(provider, config, env), env),
     prompt,
     requestedModel,
     allowTools,

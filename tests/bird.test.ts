@@ -14,6 +14,9 @@ import { executableName } from "./helpers/executable-name.js";
 
 const TEST_CLI_TIMEOUT_MS = 10_000;
 
+// These cases start shell scripts, which Windows cannot run as programs.
+const itPosix = it.skipIf(process.platform === "win32");
+
 const makeCliScript = (binary: "bird" | "xurl", script: string) => {
   const root = mkdtempSync(join(tmpdir(), `summarize-${binary}-`));
   const binDir = join(root, "bin");
@@ -30,7 +33,7 @@ const scriptForJson = (payload: unknown) => {
 };
 
 describe("tweet CLI helpers", () => {
-  it("reads tweets and extracts media from bird extended entities", async () => {
+  itPosix("reads tweets and extracts media from bird extended entities", async () => {
     const payload = {
       id: "1",
       text: "Hello from bird",
@@ -78,7 +81,7 @@ describe("tweet CLI helpers", () => {
     expect(result.media?.urls).toContain("https://video.twimg.com/low.mp4");
   });
 
-  it("reads tweets and extracts media from xurl responses", async () => {
+  itPosix("reads tweets and extracts media from xurl responses", async () => {
     const payload = {
       data: {
         id: "2",
@@ -126,7 +129,7 @@ describe("tweet CLI helpers", () => {
     expect(result.media?.preferredUrl).toBe("https://video.twimg.com/high.mp4");
   });
 
-  it("prefers long-form note_tweet or article text from xurl payloads", async () => {
+  itPosix("prefers long-form note_tweet or article text from xurl payloads", async () => {
     const noteTweetPayload = {
       data: {
         id: "5",
@@ -172,52 +175,51 @@ describe("tweet CLI helpers", () => {
     expect(articleResult.text).toContain("Article body");
   });
 
-  it("prefers xurl when both CLIs are installed and falls back to bird on xurl failure", async () => {
-    const root = mkdtempSync(join(tmpdir(), "summarize-tweet-cli-"));
-    const binDir = join(root, "bin");
-    mkdirSync(binDir, { recursive: true });
+  itPosix(
+    "prefers xurl when both CLIs are installed and falls back to bird on xurl failure",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "summarize-tweet-cli-"));
+      const binDir = join(root, "bin");
+      mkdirSync(binDir, { recursive: true });
 
-    writeFileSync(
-      join(binDir, executableName("xurl")),
-      '#!/bin/sh\necho "xurl boom" 1>&2\nexit 1\n',
-      "utf8",
-    );
-    writeFileSync(
-      join(binDir, executableName("bird")),
-      '#!/bin/sh\necho \'{"id":"3","text":"bird fallback","author":{"username":"birdy"}}\'\n',
-      "utf8",
-    );
-    chmodSync(join(binDir, executableName("xurl")), 0o755);
-    chmodSync(join(binDir, executableName("bird")), 0o755);
+      writeFileSync(join(binDir, "xurl"), '#!/bin/sh\necho "xurl boom" 1>&2\nexit 1\n', "utf8");
+      writeFileSync(
+        join(binDir, "bird"),
+        '#!/bin/sh\necho \'{"id":"3","text":"bird fallback","author":{"username":"birdy"}}\'\n',
+        "utf8",
+      );
+      chmodSync(join(binDir, "xurl"), 0o755);
+      chmodSync(join(binDir, "bird"), 0o755);
 
-    const result = await readTweetWithPreferredClient({
-      url: "https://x.com/user/status/3",
-      timeoutMs: TEST_CLI_TIMEOUT_MS,
-      env: { PATH: binDir },
-    });
-    expect(result.client).toBe("bird");
-    expect(result.text).toBe("bird fallback");
+      const result = await readTweetWithPreferredClient({
+        url: "https://x.com/user/status/3",
+        timeoutMs: TEST_CLI_TIMEOUT_MS,
+        env: { PATH: binDir },
+      });
+      expect(result.client).toBe("bird");
+      expect(result.text).toBe("bird fallback");
 
-    writeFileSync(
-      join(binDir, executableName("xurl")),
-      scriptForJson({
-        data: { id: "4", text: "xurl wins", author_id: "9" },
-        includes: { users: [{ id: "9", username: "xurl-user", name: "Xurl User" }] },
-      }),
-      "utf8",
-    );
-    chmodSync(join(binDir, executableName("xurl")), 0o755);
+      writeFileSync(
+        join(binDir, "xurl"),
+        scriptForJson({
+          data: { id: "4", text: "xurl wins", author_id: "9" },
+          includes: { users: [{ id: "9", username: "xurl-user", name: "Xurl User" }] },
+        }),
+        "utf8",
+      );
+      chmodSync(join(binDir, "xurl"), 0o755);
 
-    const preferred = await readTweetWithPreferredClient({
-      url: "https://x.com/user/status/4",
-      timeoutMs: TEST_CLI_TIMEOUT_MS,
-      env: { PATH: binDir },
-    });
-    expect(preferred.client).toBe("xurl");
-    expect(preferred.text).toBe("xurl wins");
-  });
+      const preferred = await readTweetWithPreferredClient({
+        url: "https://x.com/user/status/4",
+        timeoutMs: TEST_CLI_TIMEOUT_MS,
+        env: { PATH: binDir },
+      });
+      expect(preferred.client).toBe("xurl");
+      expect(preferred.text).toBe("xurl wins");
+    },
+  );
 
-  it("surfaces CLI errors, empty output, and invalid payloads", async () => {
+  itPosix("surfaces CLI errors, empty output, and invalid payloads", async () => {
     const { binDir: errorBird } = makeCliScript("bird", '#!/bin/sh\necho "boom" 1>&2\nexit 1\n');
     await expect(
       readTweetWithBird({
@@ -276,10 +278,10 @@ describe("tweet CLI helpers", () => {
     expect(authError.format("tr")).not.toContain("xurl is installed");
   });
 
-  it("preserves both clients' localized failures through aggregation and JSON", async () => {
+  itPosix("preserves both clients' localized failures through aggregation and JSON", async () => {
     const { binDir } = makeCliScript("xurl", "#!/bin/sh\n");
-    writeFileSync(join(binDir, executableName("bird")), "#!/bin/sh\n");
-    chmodSync(join(binDir, executableName("bird")), 0o755);
+    writeFileSync(join(binDir, "bird"), "#!/bin/sh\n");
+    chmodSync(join(binDir, "bird"), 0o755);
     const error = await readTweetWithPreferredClient({
       url: "https://x.com/fixture/status/1",
       timeoutMs: TEST_CLI_TIMEOUT_MS,

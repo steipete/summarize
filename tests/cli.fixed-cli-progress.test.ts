@@ -35,7 +35,7 @@ describe("CLI selection with TTY progress", () => {
       stdout: stdout.stream,
       stderr: Object.assign(discardStream(), { isTTY: true, columns: 120 }),
     });
-    expect(commands).toContain(binary);
+    expect(commands).toContain(executableName(binary));
     expect(stdout.getText()).toContain("ok");
   });
 });

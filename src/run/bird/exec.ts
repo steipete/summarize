@@ -1,5 +1,6 @@
 import { CliError } from "../../locale.js";
 import { execFileTracked } from "../../processes.js";
+import { resolveLaunchCommand } from "../../shared/executable.js";
 
 const stripAnsi = (value: string): string => value.replace(/\u001b\[[0-9;]*m/g, "");
 
@@ -14,7 +15,7 @@ export function execTweetCli(
       typeof value === "string" ? value : value ? value.toString("utf8") : "";
 
     execFileTracked(
-      binary,
+      resolveLaunchCommand(binary, env),
       args,
       {
         timeout: timeoutMs,
