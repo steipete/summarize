@@ -80,8 +80,10 @@ export async function resolveRunnableTool({
     return (await canSpawnCommand({ command: explicit, args: probeArgs, env })) ? explicit : null;
   }
   const resolved = resolveExecutableInPath(binary, env, explicitEnvKey);
-  if (resolved) return resolved;
-  if (await canSpawnCommand({ command: binary, args: probeArgs, env })) return binary;
+  // A broken Windows program must not hide the bundled ffmpeg.
+  if (resolved && process.platform !== "win32") return resolved;
+  const command = resolved ?? binary;
+  if (await canSpawnCommand({ command, args: probeArgs, env })) return command;
   if (binary === "ffmpeg" || binary === "ffprobe") {
     return resolveBundledFfmpegCommand(binary);
   }

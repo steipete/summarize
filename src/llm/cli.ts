@@ -49,7 +49,7 @@ export function resolveCliBinary(
   if (isNonEmptyString(env[pathKey])) return env[pathKey].trim();
   const envKey = `SUMMARIZE_CLI_${provider.toUpperCase()}`;
   if (isNonEmptyString(env[envKey])) return env[envKey].trim();
-  return provider;
+  return resolveLaunchCommand(provider, env);
 }
 
 export async function runCliModel({
@@ -78,7 +78,7 @@ export async function runCliModel({
       ? { ...env, GEMINI_CLI_NO_RELAUNCH: "true" }
       : env;
   const options: ResolvedCliRunOptions = {
-    binary: resolveLaunchCommand(resolveCliBinary(provider, config, env), env),
+    binary: resolveCliBinary(provider, config, env),
     prompt,
     requestedModel,
     allowTools,

@@ -2,10 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CliConfig } from "../src/config.js";
 import { runCliModel } from "../src/llm/cli.js";
 import { convertToMarkdownWithMarkitdown, type ExecFileFn } from "../src/markitdown.js";
 import { readTweetWithBird, readTweetWithXurl } from "../src/run/bird.js";
-import { resolveExecutableInPath, resolveLaunchCommand } from "../src/shared/executable.js";
+import { resolveExecutableInPath } from "../src/shared/executable.js";
+import { resolveRunnableTool } from "../src/slides/runtime.js";
 
 const launched = vi.hoisted((): string[] => []);
 vi.mock("../src/processes.js", async (importOriginal) => ({
@@ -16,9 +18,18 @@ vi.mock("../src/processes.js", async (importOriginal) => ({
   }),
 }));
 
+const probe = vi.hoisted(() => vi.fn());
+vi.mock("../src/run/env.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/run/env.js")>()),
+  canSpawnCommand: probe,
+}));
+vi.mock("@steipete/summarize-core/ffmpeg", () => ({
+  resolveBundledFfmpegCommand: () => "bundled",
+}));
+
 const originalPlatform = process.platform;
 const dir = mkdtempSync(join(tmpdir(), "summarize-launch-"));
-for (const name of ["claude", "uvx", "uv", "xurl", "bird"]) {
+for (const name of ["claude", "uvx", "uv", "xurl", "bird", "ffmpeg"]) {
   writeFileSync(join(dir, `${name}.exe`), "", { mode: 0o755 });
 }
 
@@ -27,7 +38,7 @@ const execFileImpl = ((file: string, _args, _options, callback) => {
   callback(null, file.includes("uvx") ? "" : "ok", "");
 }) as unknown as ExecFileFn;
 
-const runClaude = (env: Record<string, string>) =>
+const runClaude = (env: Record<string, string>, config: CliConfig | null = null) =>
   runCliModel({
     provider: "claude",
     prompt: "hi",
@@ -36,7 +47,7 @@ const runClaude = (env: Record<string, string>) =>
     timeoutMs: 1000,
     env,
     execFileImpl,
-    config: null,
+    config,
   });
 
 const convert = (uvxCommand: string | null) =>
@@ -82,23 +93,36 @@ describe("launching the discovered Windows program", () => {
     expect(launched).toEqual([join(dir, "xurl.exe"), join(dir, "bird.exe")]);
   });
 
-  it("looks for uv beside a relative uvx, then in Path", async () => {
-    const work = mkdtempSync(join(tmpdir(), "summarize-launch-"));
-    const cwd = vi.spyOn(process, "cwd").mockReturnValue(work);
+  it("starts a configured command as it is written", async () => {
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(dir);
     try {
-      await convert("./uvx.exe");
-      expect(launched).toEqual(["./uvx.exe", join(dir, "uv.exe")]);
-      launched.length = 0;
-      writeFileSync(join(work, "uv.exe"), "", { mode: 0o755 });
-      await convert("./uvx.exe");
-      await convert("././uvx.exe");
-      expect(launched.filter((file) => file.endsWith("uv.exe"))).toEqual([
-        join(work, "uv.exe"),
-        join(work, "uv.exe"),
-      ]);
+      await runClaude({ Path: dir }, { claude: { binary: "./claude.exe" } });
+      await runClaude({ Path: dir, CLAUDE_PATH: "claude" });
+      expect(launched).toEqual(["./claude.exe", "claude"]);
     } finally {
       cwd.mockRestore();
     }
+  });
+
+  it("starts a bare UVX_PATH as it is written", async () => {
+    await convert("uvx");
+    expect(launched).toEqual(["uvx", "uv"]);
+  });
+
+  it("uses the bundled ffmpeg when the discovered one does not run", async () => {
+    const file = join(dir, "ffmpeg.exe");
+    const findFfmpeg = (env: Record<string, string>) =>
+      resolveRunnableTool({ binary: "ffmpeg", env, probeArgs: ["-version"] });
+    probe.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect(await findFfmpeg({ Path: dir })).toBe("bundled");
+    expect(await findFfmpeg({ Path: dir })).toBe(file);
+    expect(probe.mock.calls.map(([{ command }]) => command)).toEqual([file, file]);
+
+    // Other platforms use the program in PATH without a probe.
+    Object.defineProperty(process, "platform", { value: "linux" });
+    writeFileSync(join(dir, "ffmpeg"), "", { mode: 0o755 });
+    expect(await findFfmpeg({ PATH: dir })).toBe(join(dir, "ffmpeg"));
+    expect(probe).toHaveBeenCalledTimes(2);
   });
 
   it("keeps explicit paths, and bare names on other platforms", async () => {
@@ -161,7 +185,6 @@ describe("launching the discovered Windows program", () => {
         const command = `${relative(process.cwd(), tools)}/claude`;
         expect(resolveExecutableInPath("tools/claude", { Path: parent })).toBeNull();
         expect(resolveExecutableInPath(command, { Path: "" })).toBe(join(tools, "claude.exe"));
-        expect(resolveLaunchCommand(command, { Path: "" })).toBe(join(tools, "claude.exe"));
         expect(resolveExecutableInPath(join(tools, "claude"), {})).toBe(join(tools, "claude.exe"));
       } finally {
         rmSync(parent, { recursive: true });
