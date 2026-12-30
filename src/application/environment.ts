@@ -1,38 +1,9 @@
-import { accessSync, constants as fsConstants } from "node:fs";
-import path from "node:path";
 import type { CliProvider, SummarizeConfig } from "../config.js";
 import { isCliDisabled, resolveCliBinary } from "../llm/cli.js";
 import { CLI_PROVIDERS } from "../llm/provider-registry.js";
+import { resolveExecutableInPath } from "../shared/executable.js";
 
-function isExecutable(filePath: string): boolean {
-  try {
-    accessSync(filePath, fsConstants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function resolveExecutableInPath(
-  binary: string,
-  env: Record<string, string | undefined>,
-  explicitEnvKey?: string,
-): string | null {
-  const explicit =
-    explicitEnvKey && typeof env[explicitEnvKey] === "string" ? env[explicitEnvKey]?.trim() : "";
-  if (explicit) binary = explicit;
-  if (!binary) return null;
-  if (path.isAbsolute(binary)) {
-    return isExecutable(binary) ? binary : null;
-  }
-  const pathEnv = env.PATH ?? "";
-  for (const entry of pathEnv.split(path.delimiter)) {
-    if (!entry) continue;
-    const candidate = path.join(entry, binary);
-    if (isExecutable(candidate)) return candidate;
-  }
-  return null;
-}
+export { resolveExecutableInPath };
 
 export function resolveCliExecutable(
   provider: CliProvider,

@@ -20,6 +20,7 @@ vi.mock("../src/slides/index.js", async () => {
 
 import { executeUrlFlow } from "../src/run/flows/url/flow.js";
 import * as slidesModule from "../src/slides/index.js";
+import { executableName } from "./helpers/executable-name.js";
 
 const extractSlidesForSource = vi.mocked(slidesModule.extractSlidesForSource);
 
@@ -179,7 +180,7 @@ describe("executeUrlFlow slides done hook", () => {
     const root = mkdtempSync(join(tmpdir(), "summarize-slides-done-"));
     const binDir = join(root, "bin");
     mkdirSync(binDir);
-    const ytDlpPath = join(binDir, "yt-dlp");
+    const ytDlpPath = join(binDir, executableName("yt-dlp"));
     writeFileSync(ytDlpPath, "#!/bin/sh\nexit 0\n");
     chmodSync(ytDlpPath, 0o755);
     const url = "https://www.youtube.com/watch?v=abc123def45";

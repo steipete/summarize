@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { CliConfig, CliProvider } from "../config.js";
 import type { ExecFileFn } from "../markitdown.js";
+import { resolveLaunchCommand } from "../shared/executable.js";
 import { runCodexCli } from "./cli-runners/codex.js";
 import { runDevinCli } from "./cli-runners/devin.js";
 import { runGrokCli } from "./cli-runners/grok.js";
@@ -48,7 +49,7 @@ export function resolveCliBinary(
   if (isNonEmptyString(env[pathKey])) return env[pathKey].trim();
   const envKey = `SUMMARIZE_CLI_${provider.toUpperCase()}`;
   if (isNonEmptyString(env[envKey])) return env[envKey].trim();
-  return provider;
+  return resolveLaunchCommand(provider, env);
 }
 
 export async function runCliModel({
