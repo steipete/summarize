@@ -30,7 +30,7 @@
     "preact": "11.3.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/chrome": "^0.3.10",
     "typescript": "^7.0.2",
     "web-ext": "10.10.0",
