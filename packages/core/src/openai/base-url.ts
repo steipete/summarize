@@ -7,7 +7,8 @@ export function normalizeBaseUrl(raw: string | null | undefined): string | null 
 
 export function isOpenRouterBaseUrl(baseUrl: string): boolean {
   try {
-    return new URL(baseUrl).host.toLowerCase().includes("openrouter.ai");
+    const hostname = new URL(baseUrl).hostname.toLowerCase();
+    return hostname === "openrouter.ai" || hostname.endsWith(".openrouter.ai");
   } catch {
     return /openrouter\.ai/i.test(baseUrl);
   }
